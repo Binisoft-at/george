@@ -35,6 +35,10 @@ public struct WeekStat: Identifiable, Hashable, Sendable {
     /// Days as the streak counts them: `workoutDays`, plus one for a rescue workout when it counts
     /// double (`StreakConfig.rescueCountsDouble`) – what decides whether the week met its goal.
     public var effectiveDays: Int = 0
+    /// Gym, cardio and other units of the week's workouts (`SessionRecord.units`).
+    public var units = UnitCounts()
+    /// Some workout of the week has parts (strength and cardio counted apart).
+    public var hasParts = false
 }
 
 public struct ExercisePoint: Identifiable, Hashable, Sendable {
@@ -170,7 +174,7 @@ public enum StatsEngine {
     /// so workout days match the streak – a too-short routine doesn't count, an Apple Health workout
     /// does when it counts for the streak; without them every performed session's day counts.
     /// `effectiveDays` follows the streak's rescue rule (`rescueCountsDouble`), from the rescue flags
-    /// of `trainingDays`.
+    /// of `trainingDays`. `units` count a workout's performed parts (gym and cardio) – days don't.
     public static func weekly(_ sessions: [SessionRecord], calendar: Calendar = .training(), weeks: Int = 12, now: Date = Date(),
                               trainingDays: [ActivityEntry]? = nil, rescueCountsDouble: Bool = true) -> [WeekStat] {
         let current = calendar.weekStart(for: now)
@@ -188,6 +192,8 @@ public enum StatsEngine {
             stat.volumeKg += session.content.workingVolumeKg
             stat.sets += session.content.workingSets
             stat.energyKcal += session.energyKcal
+            stat.units += session.units
+            if session.content.hasParts { stat.hasParts = true }
             stats[start] = stat
             if trainingDays == nil { days[start, default: []].insert(calendar.startOfDay(for: session.date)) }
         }
@@ -412,12 +418,30 @@ public struct PeriodTotals: Hashable, Sendable {
     public var seconds: Double
     public var sets: Int
     public var volumeKg: Double
+    /// Gym, cardio and other units (`SessionRecord.units`): a workout with a strength and a cardio
+    /// part is one workout and two units.
+    public var units: UnitCounts
+    /// Some workout of the period has parts – the Workouts tile then shows the units too.
+    public var hasParts: Bool
 
-    public init(workouts: Int = 0, seconds: Double = 0, sets: Int = 0, volumeKg: Double = 0) {
+    public init(workouts: Int = 0, seconds: Double = 0, sets: Int = 0, volumeKg: Double = 0, units: UnitCounts = UnitCounts(),
+                hasParts: Bool = false) {
         self.workouts = workouts
         self.seconds = seconds
         self.sets = sets
         self.volumeKg = volumeKg
+        self.units = units
+        self.hasParts = hasParts
+    }
+}
+
+extension UnitCounts {
+    /// "Gym 9 · Cardio 8" (with "Other 2" when there are other units) – the Workouts tile and the
+    /// week tooltip on Progress.
+    public var breakdownText: String {
+        var parts = ["Gym \(gym)", "Cardio \(cardio)"]
+        if other > 0 { parts.append("Other \(other)") }
+        return parts.joined(separator: " · ")
     }
 }
 
@@ -440,7 +464,7 @@ public struct TypeTime: Hashable, Sendable, Identifiable {
 }
 
 public extension StatsEngine {
-    /// Workouts, active time, done sets and volume of the sessions in an interval.
+    /// Workouts, active time, done sets, volume and units of the sessions in an interval.
     static func totals(of sessions: [SessionRecord], in interval: DateInterval) -> PeriodTotals {
         var totals = PeriodTotals()
         for session in sessions where session.date >= interval.start && session.date < interval.end {
@@ -449,6 +473,8 @@ public extension StatsEngine {
             // Working sets and volume (no warm-ups; each-side moves count both sides).
             totals.sets += session.content.workingSets
             totals.volumeKg += session.content.workingVolumeKg
+            totals.units += session.units
+            if session.content.hasParts { totals.hasParts = true }
         }
         return totals
     }

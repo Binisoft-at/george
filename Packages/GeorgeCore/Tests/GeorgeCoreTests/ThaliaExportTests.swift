@@ -89,6 +89,27 @@ final class ThaliaExportTests: XCTestCase {
         XCTAssertEqual(unnamed.title, "Ohne Namen")
     }
 
+    /// Workouts without parts (all older data, every plain workout) are written exactly as before v8:
+    /// one `workout.done` each, the same bytes.
+    func testWorkoutsWithoutPartsAreWrittenByteForByteAsBefore() throws {
+        let plain = workout(1, template: push, end: date(2026, 11, 22, 7, 40))
+        XCTAssertNil(plain.parts)
+        XCTAssertEqual(ThaliaExport.facts(for: plain, timeZone: vienna), [try XCTUnwrap(ThaliaExport.fact(for: plain, timeZone: vienna))])
+        let facts = ThaliaExport.factsByDay([
+            plain,
+            workout(2, title: "Morning", template: nil, end: date(2026, 11, 22, 17, 10)),
+            plain, // a sync duplicate
+        ], today: "2026-11-22", timeZone: vienna)
+        XCTAssertTrue(try ThaliaExchangeWriter.sync(facts, source: "george", appFolder: folder, today: "2026-11-22",
+                                                    now: date(2026, 11, 22, 19, 30), timeZone: vienna))
+        XCTAssertEqual(try String(contentsOf: dayFile("2026-11-22"), encoding: .utf8),
+                       #"{"day":"2026-11-22","facts":[{"at":"2026-11-22T07:40:00+01:00","id":"wo-5A100000-0000-4000-8000-000000000001","#
+                       + #""kind":"workout.done","origin":"app","ref":"0A1B2C3D-0000-4000-8000-000000000001","refTitle":"Push","title":"Push"},"#
+                       + #"{"at":"2026-11-22T17:10:00+01:00","id":"wo-5A100000-0000-4000-8000-000000000002","kind":"workout.done","#
+                       + #""origin":"app","ref":"frei","refTitle":"Freies Workout","title":"Morning"}],"#
+                       + #""generatedAt":"2026-11-22T19:30:00+01:00","source":"george","v":1}"#)
+    }
+
     // MARK: 2. Day by time zone
 
     func testDayFollowsTheDeviceTimeZone() throws {

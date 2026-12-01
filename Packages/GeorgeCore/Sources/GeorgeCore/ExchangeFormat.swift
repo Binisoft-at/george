@@ -135,6 +135,9 @@ public struct ExchangeKind: RawRepresentable, Codable, Hashable, Sendable, Expre
     public static let taskDone: ExchangeKind = "task.done"
     /// A finished workout; `ref` = its template.
     public static let workoutDone: ExchangeKind = "workout.done"
+    /// A performed cardio part of a George workout; `ref` = its template. Not in `known`: Thalia
+    /// doesn't count it yet (docs/THALIA.md, proposed change).
+    public static let cardioDone: ExchangeKind = "cardio.done"
     /// A habit done; `ref` = the habit.
     public static let habitDone: ExchangeKind = "habit.done"
     /// Power hours (`value` in PH with unit "PH", or minutes with unit "min"); `ref` = group.
