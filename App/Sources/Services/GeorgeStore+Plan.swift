@@ -58,11 +58,21 @@ extension GeorgeStore {
     }
 
     /// After a date change: an automatic title follows the new date ("W46: 2 UPPER - 10.11" →
-    /// "W47: 1 UPPER - 16.11"). Typed titles are never touched.
+    /// "W47: 1 UPPER - 16.11"). Typed titles are never touched. A session from a plan keeps its first
+    /// planned day and the week it was planned for ("Week 5 plan · moved to Mon 4 Jan").
     func retitleIfAuto(_ session: WorkoutSession, previousDate: Date) {
-        guard !calendar.isDate(previousDate, inSameDayAs: session.date),
-              let name = autoTitleName(of: session, on: previousDate) else { return }
+        guard !calendar.isDate(previousDate, inSameDayAs: session.date) else { return }
+        keepFirstPlannedDay(of: session, previousDate: previousDate)
+        guard let name = autoTitleName(of: session, on: previousDate) else { return }
         session.title = title(for: name, on: session.date, excluding: session.id)
+    }
+
+    /// The first move of a session from a plan records the day it was planned for
+    /// (`origin.originalDate`); its calendar week and stage stay. Plain workouts aren't even decoded.
+    private func keepFirstPlannedDay(of session: WorkoutSession, previousDate: Date) {
+        guard WorkoutContent.storedData(session.contentData, mayContain: .origin), session.contentReadState.isEditable,
+              let moved = session.content.recordingMove(from: previousDate) else { return }
+        session.storeContent(moved)
     }
 
     // MARK: Done, but not logged
@@ -118,20 +128,29 @@ extension GeorgeStore {
     /// energy estimated. `bodyMassKg`: Apple Health's latest value when there is one.
     /// `exactTime`: `date` is a start someone picked (the Log sheet) – otherwise a bare day (week plans
     /// sit at midnight) gets the usual time of day, and either way the workout ends by now.
-    func markPerformed(_ session: WorkoutSession, date requested: Date, minutes: Int, bodyMassKg: Double? = nil, exactTime: Bool = false, saving: Bool = true) {
+    /// `parts`: for a workout with parts, the parts that were done ("Strength only"); the others are
+    /// skipped and don't count. Nil: the parts its plan choice kept (`plannedParts`). A workout without
+    /// parts ticks every set, as always.
+    func markPerformed(_ session: WorkoutSession, date requested: Date, minutes: Int, bodyMassKg: Double? = nil, exactTime: Bool = false,
+                       saving: Bool = true, parts: Set<WorkoutPart>? = nil) {
         let date = exactTime ? requested : pastLogStart(for: requested, minutes: minutes)
         let previousDate = session.date
         let seconds = Double(max(1, minutes) * 60)
         var content = session.content
-        for item in content.allItems { content.setAllSets(of: item.id, done: true, at: date) }
-        content.markAllDone(at: date)
+        if content.hasParts {
+            content.markPerformed(parts: parts ?? Set(content.plannedParts), at: date)
+        } else {
+            for item in content.allItems { content.setAllSets(of: item.id, done: true, at: date) }
+            content.markAllDone(at: date)
+        }
         session.content = content
         session.plannedDate = date
         session.startedAt = date
         session.resumedAt = nil
         session.endedAt = date.addingTimeInterval(seconds)
         session.accumulatedSeconds = seconds
-        session.status = .completed
+        // The finish rule: a part left out on purpose still completes the workout.
+        session.status = !content.hasParts || content.finishedCompletely() || content.totalSets == 0 ? .completed : .partial
         session.energyKcal = EnergyEstimator.kilocalories(
             kind: session.kind, durationSeconds: seconds, bodyMassKg: bodyMassKg ?? healthBodyMassKg ?? settings.bodyMassKg,
             effort: session.effort > 0 ? session.effort : nil
@@ -424,5 +443,180 @@ extension GeorgeStore {
         template.content = content
         template.program?.touch()
         save()
+    }
+
+    // MARK: Weeks of a plan on lists
+
+    /// What a Start of a plan template would run, for lists, Up Next and the template page: the
+    /// default week (`stageChoice`) and its planned minutes ("W9 · FULL BODY C · ~110 min").
+    struct WeekLine {
+        var choice: StageChoice
+        var seconds: Int
+        var text: String
+    }
+
+    /// The week line of `template` for a Start on `date`; nil for a template without a plan in a
+    /// program without one. Kept per revision and day (`PlanListCache`): lists ask per row.
+    func weekLine(for template: WorkoutTemplate, on date: Date = Date()) -> WeekLine? {
+        PlanListCache.shared.weekLine(for: template, on: date, store: self)
+    }
+
+    /// The same, worked out now. `lastStages`: `lastPerformedStages()`, read once for many templates.
+    func uncachedWeekLine(for template: WorkoutTemplate, on date: Date, lastStages: [UUID: Int]) -> WeekLine? {
+        let plan = programPlan(for: template)
+        // A plain template in a program without a plan isn't even decoded.
+        guard plan != nil || WorkoutContent.storedData(template.contentData, mayContain: .plan) else { return nil }
+        let content = template.content
+        guard content.hasPlan || plan != nil else { return nil }
+        let choice = content.stageChoice(position: plan?.position(on: date, calendar: calendar), plan: plan,
+                                         lastStage: lastStages[template.id])
+        let seconds = content.estimatedSeconds(forWeek: choice.selection.stage)
+        return WeekLine(choice: choice, seconds: seconds, text: PlanText.line(label: choice.label, name: template.name, seconds: seconds))
+    }
+
+    /// The stage of every template's latest performed plan session (template id → week), in one pass
+    /// over the history – what `lastPerformedStage(of:before:)` gives for one template.
+    func lastPerformedStages() -> [UUID: Int] {
+        var templateOf: [UUID: UUID] = [:]
+        for session in fetchPerformedSessions(scalarsOnly: true) {
+            if let templateID = session.templateID { templateOf[session.id] = templateID }
+        }
+        guard !templateOf.isEmpty else { return [:] }
+        var seen = Set<UUID>()
+        var stages: [UUID: Int] = [:]
+        // Oldest first: the newest session with an origin decides, as for one template.
+        for record in SessionHistory.shared.records(self).reversed() {
+            guard let templateID = templateOf[record.id], !seen.contains(templateID), let origin = record.content.origin else { continue }
+            seen.insert(templateID)
+            if let stage = origin.selection.stage { stages[templateID] = stage }
+        }
+        return stages
+    }
+
+    /// The latest performed plan session of `template`: its week and day (Start options: "last done:
+    /// week 8 (Fri 22 Jan)"). Nil when none was performed from a plan.
+    func lastPlanSession(of template: WorkoutTemplate) -> (stage: Int, date: Date)? {
+        let ids = Set(fetchPerformedSessions(scalarsOnly: true).filter { $0.templateID == template.id }.map(\.id))
+        guard !ids.isEmpty else { return nil }
+        for record in SessionHistory.shared.records(self).reversed() where ids.contains(record.id) {
+            guard let origin = record.content.origin else { continue }
+            return origin.selection.stage.map { (stage: $0, date: record.date) }
+        }
+        return nil
+    }
+
+    /// What lists show about a session made from a plan: its week, planned minutes, part chips once
+    /// performed, and where it was first planned.
+    struct SessionPlanInfo {
+        /// "W9", "W6 · calendar W8".
+        var stageLabel: String?
+        var seconds: Int
+        /// "Strength ✓ · Cardio skipped" (performed, with parts).
+        var chips: String?
+        var stage: Int?
+        /// The calendar week it was planned for, and its first planned day once moved.
+        var programWeek: Int?
+        var originalDate: Date?
+    }
+
+    /// The plan facts of `session` for its row; nil for a workout not made from a plan. Kept per
+    /// session until it changes (`PlanListCache`).
+    func planInfo(for session: WorkoutSession) -> SessionPlanInfo? {
+        PlanListCache.shared.planInfo(for: session)
+    }
+
+    /// "W9 · FULL BODY C · ~110 min" for a planned session from a plan; nil for any other.
+    func plannedLine(for session: WorkoutSession) -> String? {
+        guard session.status == .planned, let info = planInfo(for: session), let label = info.stageLabel else { return nil }
+        return PlanText.line(label: label, name: displayName(of: session), seconds: info.seconds)
+    }
+
+    /// "Week 9 · Gym 2 of 3 · Cardio 1 of 3" for the active program's week that `date` falls in: units
+    /// done in that program week (it may start on any weekday) of the units its workouts prescribe.
+    /// Nil when the program has no plan or `date` is in none of its weeks. Kept per revision and day.
+    func programWeekUnitsLine(on date: Date = Date()) -> String? {
+        PlanListCache.shared.unitsLine(on: date, store: self)
+    }
+
+    /// The same, worked out now.
+    func uncachedProgramWeekUnitsLine(on date: Date) -> String? {
+        guard let program = activeProgram, let plan = program.plan,
+              case .week(let week)? = plan.position(on: date, calendar: calendar),
+              let interval = plan.dates(ofWeek: week, calendar: calendar) else { return nil }
+        let planned = program.orderedTemplates.filter(\.isPlannable).reduce(UnitCounts()) { total, template in
+            total + template.content.plannedUnits(forWeek: week, kind: template.kind)
+        }
+        return PlanText.unitsLine(week: week, done: unitCounts(in: interval), planned: planned)
+    }
+}
+
+/// Plan lines for lists, kept between redraws: a list asks per row, and a line decodes its template
+/// and looks through the history. Template lines and the units line are kept per revision and day;
+/// a session's facts until it changes (`updatedAt`).
+@MainActor
+final class PlanListCache {
+    static let shared = PlanListCache()
+
+    private struct Key: Equatable {
+        var store: ObjectIdentifier
+        var revision: Int
+        var day: Date
+    }
+
+    private struct LineKey: Hashable {
+        var template: UUID
+        var day: Date
+    }
+
+    private var key: Key?
+    private var lines: [LineKey: GeorgeStore.WeekLine?] = [:]
+    private var lastStages: [UUID: Int]?
+    private var units: [Date: String?] = [:]
+    private var sessions: [UUID: (updatedAt: Date, info: GeorgeStore.SessionPlanInfo?)] = [:]
+
+    func weekLine(for template: WorkoutTemplate, on date: Date, store: GeorgeStore) -> GeorgeStore.WeekLine? {
+        refresh(store)
+        let lineKey = LineKey(template: template.id, day: store.calendar.startOfDay(for: date))
+        if let kept = lines[lineKey] { return kept }
+        if lastStages == nil { lastStages = store.lastPerformedStages() }
+        let line = store.uncachedWeekLine(for: template, on: date, lastStages: lastStages ?? [:])
+        lines[lineKey] = line
+        return line
+    }
+
+    func unitsLine(on date: Date, store: GeorgeStore) -> String? {
+        refresh(store)
+        let day = store.calendar.startOfDay(for: date)
+        if let kept = units[day] { return kept }
+        let line = store.uncachedProgramWeekUnitsLine(on: date)
+        units[day] = line
+        return line
+    }
+
+    func planInfo(for session: WorkoutSession) -> GeorgeStore.SessionPlanInfo? {
+        if let kept = sessions[session.id], kept.updatedAt == session.updatedAt { return kept.info }
+        var info: GeorgeStore.SessionPlanInfo?
+        // Plain workouts (most of the log) aren't decoded.
+        if WorkoutContent.storedData(session.contentData, mayContain: .origin) {
+            let content = session.content
+            if let origin = content.origin {
+                info = GeorgeStore.SessionPlanInfo(stageLabel: origin.stageLabel, seconds: content.estimatedSeconds(),
+                                                   chips: session.status.isPerformed ? content.partChipsLine() : nil,
+                                                   stage: origin.selection.stage, programWeek: origin.programWeek,
+                                                   originalDate: origin.originalDate)
+            }
+        }
+        sessions[session.id] = (session.updatedAt, info)
+        return info
+    }
+
+    /// Template lines and the units line start over when the data or the day changes (a new week).
+    private func refresh(_ store: GeorgeStore) {
+        let current = Key(store: ObjectIdentifier(store), revision: store.revision, day: store.calendar.startOfDay(for: Date()))
+        guard current != key else { return }
+        key = current
+        lines = [:]
+        lastStages = nil
+        units = [:]
     }
 }

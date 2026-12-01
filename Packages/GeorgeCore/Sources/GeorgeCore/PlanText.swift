@@ -295,6 +295,20 @@ extension WorkoutContent {
                           cardio: content.countingSets(of: .cardio).isEmpty ? 0 : 1)
     }
 
+    /// The parts the workout has, strength first; [] without parts.
+    public var presentParts: [WorkoutPart] {
+        WorkoutPart.allCases.filter { part in blocks.indices.contains { self.part(ofBlock: $0) == part } }
+    }
+
+    /// The parts "Mark as done" ticks unless asked otherwise: those the workout has, minus the ones
+    /// its plan choice left out ("Strength only") – all of them when that would leave none.
+    public var plannedParts: [WorkoutPart] {
+        let present = presentParts
+        let skipped = Set(origin?.selection.skipParts ?? [])
+        let chosen = present.filter { !skipped.contains($0) }
+        return chosen.isEmpty ? present : chosen
+    }
+
     /// Whether `week` (its prescription with these alternatives) has tempo phases – "Tempo as
     /// Zone 2" is offered only then.
     public func hasTempoPhases(week: Int?, alternatives: [String]) -> Bool {

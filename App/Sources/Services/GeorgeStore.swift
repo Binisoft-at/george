@@ -468,11 +468,13 @@ final class GeorgeStore {
     }
 
     /// Log a workout after the fact (marks every set done). `bodyMassKg`: Apple Health's latest
-    /// value when there is one – otherwise the one from Settings is used.
+    /// value when there is one – otherwise the one from Settings is used. `parts`: what was done of a
+    /// workout with parts ("Strength only"); the rest is skipped (`markPerformed`).
     @discardableResult
-    func logPastSession(from template: WorkoutTemplate, date: Date, minutes: Int, bodyMassKg: Double? = nil, exactTime: Bool = false) -> WorkoutSession {
+    func logPastSession(from template: WorkoutTemplate, date: Date, minutes: Int, bodyMassKg: Double? = nil, exactTime: Bool = false,
+                        parts: Set<WorkoutPart>? = nil) -> WorkoutSession {
         let session = makeSession(from: template, date: date, start: false)
-        markPerformed(session, date: date, minutes: minutes, bodyMassKg: bodyMassKg, exactTime: exactTime)
+        markPerformed(session, date: date, minutes: minutes, bodyMassKg: bodyMassKg, exactTime: exactTime, parts: parts)
         return session
     }
 
@@ -565,11 +567,13 @@ final class GeorgeStore {
     /// "Mark As". A session that wasn't done becomes a real completed workout (every set ticked, its
     /// planned length, an energy estimate) instead of an empty one lasting days; views offer the
     /// Log sheet first (`LogPastWorkoutSheet(session:)`) so the date and minutes can be changed.
-    func setStatus(_ status: SessionStatus, for sessions: [WorkoutSession]) {
+    /// `parts`: what was done of a workout with parts; nil ticks the parts its plan choice kept.
+    func setStatus(_ status: SessionStatus, for sessions: [WorkoutSession], parts: Set<WorkoutPart>? = nil) {
         for session in sessions {
             if status == .completed && !session.status.isPerformed && session.status != .active {
                 // A week-planned day (midnight) gets a real time; markPerformed makes it end by now.
-                markPerformed(session, date: session.plannedDate ?? session.date, minutes: defaultMinutes(for: session), saving: false)
+                markPerformed(session, date: session.plannedDate ?? session.date, minutes: defaultMinutes(for: session), saving: false,
+                              parts: parts)
                 continue
             }
             if session.status == .active && status != .active {

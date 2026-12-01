@@ -453,6 +453,30 @@ final class V8PlanTests: XCTestCase {
         XCTAssertNil(freeEdited.recordingHandEdit(from: free).origin)
     }
 
+    // MARK: - Marking done afterwards
+
+    func testMarkingDoneAskedPerPart() {
+        let full = session(stage: 9, programWeek: 9)
+        XCTAssertEqual(full.presentParts, [.strength, .cardio])
+        XCTAssertEqual(full.plannedParts, [.strength, .cardio])
+        XCTAssertEqual(session(stage: 9, programWeek: 9, skipParts: [.cardio]).plannedParts, [.strength], "the choice made before")
+        XCTAssertEqual(session(stage: 9, programWeek: 9, skipParts: [.strength, .cardio]).plannedParts, [.strength, .cardio])
+        XCTAssertEqual(session(plainPlanTemplate(), stage: 2, programWeek: 2).presentParts, [], "no parts, no question")
+
+        // "Strength only": the strength part ticked with its planned numbers, cardio skipped – a gym unit, finished.
+        var strengthOnly = full
+        strengthOnly.markPerformed(parts: [.strength], at: Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(strengthOnly.units(sessionKind: .gym, isPerformed: true), UnitCounts(gym: 1))
+        XCTAssertTrue(strengthOnly.finishedCompletely())
+        XCTAssertEqual(strengthOnly.partChipsLine(), "Strength ✓ · Cardio skipped")
+        XCTAssertEqual(strengthOnly.allItems.first { $0.name == "Hack Squat" }?.sets.first?.reps, 8)
+        // "Cardio only" after a planned "Strength only": the left-out cardio is done after all.
+        var cardioOnly = session(stage: 9, programWeek: 9, skipParts: [.cardio])
+        cardioOnly.markPerformed(parts: [.cardio], at: Date())
+        XCTAssertEqual(cardioOnly.units(sessionKind: .gym, isPerformed: true), UnitCounts(cardio: 1))
+        XCTAssertEqual(cardioOnly.partChipsLine(), "Strength skipped · Cardio ✓")
+    }
+
     // MARK: - Wording
 
     func testListLinesAndUnits() throws {
