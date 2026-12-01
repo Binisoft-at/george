@@ -233,6 +233,30 @@ final class V8LiveTests: XCTestCase {
         XCTAssertEqual(plain.requiredVersion, 2)
     }
 
+    func testRoundPositionsAndTheWaitBeforeCardio() {
+        var content = partSession()
+        let ids = phaseIDs(content)
+        let recovery = content.locate(setID: ids[4])!
+        XCTAssertEqual(content.roundPosition(of: recovery)?.round, 2)
+        XCTAssertEqual(content.roundPosition(of: recovery)?.count, 4)
+        XCTAssertNil(content.roundPosition(of: content.locate(setID: ids[0])!))
+        XCTAssertNil(content.roundPosition(of: WorkoutContent.SetRef(blockIndex: 0, itemIndex: 0, setIndex: 0)))
+        // Strength done: cardio waits for a tap; once a phase starts, it doesn't.
+        XCTAssertFalse(content.awaitsCardio)
+        for set in content.blocks[0].items[0].sets { content.toggleSet(id: set.id, at: start) }
+        XCTAssertTrue(content.awaitsCardio)
+        content.updateSet(id: ids[0]) { $0.startedAt = self.start }
+        XCTAssertFalse(content.awaitsCardio)
+        // "Skip strength" live asks too; "Cardio only" chosen when planning (no time) doesn't.
+        var skippedLive = partSession()
+        skippedLive.skipOpenSets(in: .strength, at: start)
+        XCTAssertTrue(skippedLive.awaitsCardio)
+        var cardioOnly = partSession()
+        for i in cardioOnly.blocks[0].items[0].sets.indices { cardioOnly.blocks[0].items[0].sets[i].outcome = .skipped }
+        XCTAssertFalse(cardioOnly.awaitsCardio)
+        XCTAssertEqual(cardioOnly.nextPendingSet().flatMap { cardioOnly.set(at: $0)?.id }, ids[0])
+    }
+
     // MARK: - Coach
 
     func testCoachSaysPhasesAndLoads() {

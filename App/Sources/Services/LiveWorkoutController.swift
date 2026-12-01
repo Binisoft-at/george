@@ -7,6 +7,8 @@ import GeorgeCore
 #if os(iOS)
 import UIKit
 import AudioToolbox
+#elseif os(macOS)
+import AppKit
 #endif
 
 /// Runs the "currently working out" mode: the clock, set completion, rest timer,
@@ -266,6 +268,11 @@ final class LiveWorkoutController {
     @ObservationIgnored private var lastSeenData: Data?
     /// "Continued on your Mac" – the workout moved to another device; RootView shows it once.
     var handOverNotice: String?
+    /// The phase notifications scheduled last (`refreshPhaseNotifications`), one after the other.
+    @ObservationIgnored private var phaseNotificationTask: Task<Void, Never>?
+    @ObservationIgnored private var phaseNotificationKey = ""
+    /// Week labels and minutes of templates and planned sessions for the watch (`stageSummary`).
+    @ObservationIgnored private var stageCache: (key: String, values: [UUID: (label: String?, minutes: Int)]) = ("", [:])
 
     init(store: GeorgeStore, health: HealthKitManager, watch: PhoneWatchConnector, library: ExerciseLibrary) {
         self.store = store
@@ -285,9 +292,19 @@ final class LiveWorkoutController {
         importObserver = NotificationCenter.default.addObserver(forName: CloudImportRefresher.didRefresh, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.syncedStatusChanged(fromImport: true) }
         }
+        // Back in the foreground: cardio phases that ended while the app slept are ticked.
+        #if os(macOS)
+        let foreground = NSApplication.didBecomeActiveNotification
+        #else
+        let foreground = UIApplication.willEnterForegroundNotification
+        #endif
+        foregroundObserver = NotificationCenter.default.addObserver(forName: foreground, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.catchUpPhases() }
+        }
     }
 
     @ObservationIgnored private var importObserver: NSObjectProtocol?
+    @ObservationIgnored private var foregroundObserver: NSObjectProtocol?
 
     var isActive: Bool { session != nil }
     /// The exercise catalog (routines, alternatives).
@@ -686,7 +703,7 @@ final class LiveWorkoutController {
         // After a relaunch: how it looked before Start, for Discard (`start` sets it otherwise).
         preStart = restoring ? LiveResume.loadPreStart(for: newSession.id) : nil
         let resume = restoring ? LiveResume.load(for: newSession.id) : nil
-        if let id = resume?.currentSetID, let ref = content.locate(setID: id), content.set(at: ref)?.isDone == false {
+        if let id = resume?.currentSetID, let ref = content.locate(setID: id), content.set(at: ref)?.isClosed == false {
             currentRef = ref
         } else {
             currentRef = content.nextPendingSet()
@@ -714,7 +731,9 @@ final class LiveWorkoutController {
         // A set that was started before the app closed keeps running – a paused hold stays paused
         // with the time it had left, a running one continues where it is (pauses left out).
         let wasPaused = resume?.isPaused == true || newSession.resumedAt == nil
-        if let set = currentSet, let started = set.startedAt, !set.isDone {
+        // Cardio phases that ran on while the app was closed: where the running one ended.
+        var endedPhase: Date?
+        if let set = currentSet, let started = set.startedAt, !set.isClosed {
             var holdStart = started
             if let item = currentItem, item.mode == .time, let seconds = set.targetSeconds ?? set.seconds {
                 let total = Double(seconds) * (item.perSide ? 2 : 1)
@@ -728,7 +747,11 @@ final class LiveWorkoutController {
                         holdStart = end.addingTimeInterval(-total)
                     }
                     let left = total - Date().timeIntervalSince(holdStart)
-                    if left > 1 { startTimedSet(seconds: seconds, setID: set.id, startedAt: holdStart, perSide: item.perSide, silent: true) }
+                    if left > 1 {
+                        startTimedSet(seconds: seconds, setID: set.id, startedAt: holdStart, perSide: item.perSide, silent: true)
+                    } else if item.phase != nil, resume?.phaseChainRunning == true {
+                        endedPhase = holdStart.addingTimeInterval(total)
+                    }
                 }
             }
             pace.seed(lastSetAt: lastDone, startedAt: holdStart)
@@ -760,6 +783,7 @@ final class LiveWorkoutController {
         // Worked out at the first weighted tick (`currentBestWeights`), not here: live mode opens first.
         bestWeights = nil
         startNudges()
+        if let endedPhase { catchUpPhases(runningEnd: endedPhase, now: Date()) }
         LiveActivityBridge.shared.start(liveState())
     }
 
@@ -1029,11 +1053,13 @@ final class LiveWorkoutController {
         // Continued on another device in the meantime: it keeps running there.
         guard confirmOwnership() else { return }
         mergeOutsideChanges()
+        // A running cardio phase is kept with the time it ran.
+        closeRunningPhaseForFinish(at: Date())
         session.accumulatedSeconds = session.elapsedSeconds()
         session.resumedAt = nil
         session.endedAt = Date()
         session.content = content
-        session.status = content.completedSets > 0 ? .partial : .planned
+        session.status = content.hasWorkedSets ? .partial : .planned
         store.save()
         LiveResume.clear(for: session.id)
         self.session = nil
@@ -1065,6 +1091,8 @@ final class LiveWorkoutController {
         store.save(bumping: false)
         saveResume()
         syncLive()
+        // A paused phase doesn't move on: its notifications go until Resume.
+        refreshPhaseNotifications()
     }
 
     func resume() {
@@ -1096,6 +1124,7 @@ final class LiveWorkoutController {
         store.save(bumping: false)
         saveResume()
         syncLive()
+        refreshPhaseNotifications()
     }
 
     func togglePause() { isPaused ? resume() : pause() }
@@ -1154,7 +1183,9 @@ final class LiveWorkoutController {
         Haptics.tap()
         VoiceCoach.shared.moveOn(to: set.id)
         if item.mode == .time, let seconds = set.targetSeconds ?? set.seconds, seconds > 0 {
-            startTimedSet(seconds: seconds, setID: set.id, startedAt: now, perSide: item.perSide)
+            // A cardio phase says what it is ("Hard, round 2 of 4. 4 minutes. RPE 7 to 8.").
+            if item.phase != nil, let ref = currentRef { announcePhase(at: ref) }
+            startTimedSet(seconds: seconds, setID: set.id, startedAt: now, perSide: item.perSide, silent: item.phase != nil)
         }
         persist()
     }
@@ -1210,10 +1241,15 @@ final class LiveWorkoutController {
                 await sleep(until: sideEnd)
                 guard !Task.isCancelled else { return }
             }
-            guard let self, self.currentSet?.id == setID, self.currentSet?.isDone == false else { return }
+            guard let self, self.currentSet?.id == setID, self.currentSet?.isClosed == false else { return }
             self.timedSide = nil
-            VoiceCoach.shared.say("Done.", cue: .timedSet, context: setID, priority: .high)
-            Haptics.success()
+            // Woken late (the app slept): it isn't "done" now. A phase that chains into the next one
+            // lets that one speak.
+            let chains = self.currentRef.flatMap { self.content.chainedPhase(after: $0) } != nil
+            if Date().timeIntervalSince(end) < 3, !chains {
+                VoiceCoach.shared.say("Done.", cue: .timedSet, context: setID, priority: .high)
+                Haptics.success()
+            }
             self.updateSet(setID) { $0.seconds = seconds }
             // Done when the timer ran out, even if this task woke up late.
             self.toggleSet(setID, at: end)
@@ -1237,6 +1273,9 @@ final class LiveWorkoutController {
         let adoptOffPlan = offPlan && ref.flatMap { content.item(at: $0)?.id } == lastOffPlanItemID && content.set(id: id)?.isDone == false
         if adoptOffPlan { offPlan = false }
         let snapshot = (setID: id, pace: pace, restBeforeNext: restBeforeNext, currentSetID: currentSet?.id, best: bestWeights)
+        // A running cardio phase that ends (its timer, or Done): the next phase of its segment starts
+        // at once, from its end – no rest, no Start tap.
+        let runningPhase = wasCurrent && timedSetEndsAt != nil && ref.flatMap { content.item(at: $0)?.phase } != nil
         let nowDone = content.toggleSet(id: id, at: now)
         if nowDone, let ref {
             GeorgeTips.firstSetDone()
@@ -1251,7 +1290,7 @@ final class LiveWorkoutController {
                     let took = Int(now.timeIntervalSince(started).rounded()) / (item.perSide ? 2 : 1)
                     if took > 0 { content.updateSet(id: id) { $0.seconds = took } }
                 }
-                let work = PaceTracker.workSeconds(for: set, mode: item.mode) * (item.perSide ? 2 : 1)
+                let work = PaceTracker.workSeconds(for: set, item: item) * (item.perSide && item.phase == nil ? 2 : 1)
                 if !wasCurrent { pace.setUndone(previous: pace.lastSetAt) }
                 // A late tick that arrives after a newer one never moves the pace backwards.
                 pace.setCompleted(at: max(now, pace.lastSetAt ?? now), plannedRest: pace.lastSetAt == nil ? nil : restBeforeNext, workSeconds: work)
@@ -1266,7 +1305,8 @@ final class LiveWorkoutController {
             Haptics.success()
             // On plan: the thread moves on (a superset finishes its round first). Off plan, or a set
             // ahead of the one that's due (set 3 before set 2, B1 before A1): what was due stays due.
-            let next = content.currentAfterTick(ref, previous: currentRef, offPlan: offPlan)
+            let chained = runningPhase ? content.chainedPhase(after: ref) : nil
+            let next = chained ?? content.currentAfterTick(ref, previous: currentRef, offPlan: offPlan)
             let keepsCurrent = !wasCurrent && next != nil && next == currentRef
             let autoRest = UserDefaults.standard.object(forKey: Prefs.autoRest) as? Bool ?? true
             // A superset or circuit rests once its whole round is done, whichever set came last.
@@ -1293,8 +1333,11 @@ final class LiveWorkoutController {
             celebrate(afterSetAt: ref)
             // The rest counts from when the set was really done (a late watch tick rested part of it).
             let resting = autoRest && rest.map { startRest($0, from: now) } == true
-            if !resting && next != nil && !offPlan {
-                if isFlow && CoachPrefs.autoStartHolds && currentItem?.mode == .time {
+            if chained != nil {
+                startChainedPhase(at: now)
+            } else if !resting && next != nil && !offPlan {
+                // Cardio after strength never starts by itself (the transition card asks).
+                if isFlow && CoachPrefs.autoStartHolds && currentItem?.mode == .time && !content.awaitsCardio {
                     startSet()
                 } else {
                     announceSetUp(isFirst: false)
@@ -1307,6 +1350,8 @@ final class LiveWorkoutController {
             // Unticked (a mistaken tick): this set is due again, and what that tick started goes away.
             Haptics.tap()
             content.updateSet(id: id) { $0.startedAt = nil }
+            // The phase that tick started runs; once the plan is back, it waits again (below).
+            let chainedSetID = timedSetEndsAt != nil ? currentSet?.id : nil
             let wasLastTick = id == lastCompletedSetID
             // The set that was due before the tick being undone (nil when it's gone or done since).
             var dueBefore: WorkoutContent.SetRef?
@@ -1342,6 +1387,12 @@ final class LiveWorkoutController {
                     focusedItemID = content.item(at: again)?.id
                 }
             }
+            if let chainedSetID, chainedSetID != currentSet?.id {
+                timedSetTask?.cancel()
+                timedSetEndsAt = nil
+                timedSide = nil
+                content.updateSet(id: chainedSetID) { $0.startedAt = nil }
+            }
             VoiceCoach.shared.moveOn(to: currentSet?.id)
             persist()
         }
@@ -1364,10 +1415,23 @@ final class LiveWorkoutController {
         }
     }
 
-    /// "Bench Press, set 2 of 4: 8 reps at 60 kilos." for the set that's due.
+    /// "Bench Press, set 2 of 4: 8 reps at 60 kilos." for the set that's due; a cardio phase waiting
+    /// for Start: "Next: Warm-up, 8 minutes."
     private func announceSetUp(isFirst: Bool) {
         guard let item = currentItem, let set = currentSet else { return }
+        if item.phase != nil, let ref = currentRef {
+            announcePhase(at: ref, prefix: isFirst ? "First up: " : "Next: ", priority: .normal)
+            return
+        }
         VoiceCoach.shared.say(CoachScript.setUp(item: item, set: set, unit: unit, isFirst: isFirst), cue: .setUp, context: set.id)
+    }
+
+    /// "Hard, round 2 of 4. 4 minutes. RPE 7 to 8." for the phase at `ref`.
+    private func announcePhase(at ref: WorkoutContent.SetRef, prefix: String = "", priority: VoiceCoach.Priority = .high) {
+        guard let item = content.item(at: ref), let set = content.set(at: ref) else { return }
+        let round = content.roundPosition(of: ref)
+        let line = CoachScript.phaseStart(item: item, set: set, round: round?.round, of: round?.count)
+        VoiceCoach.shared.say(prefix + line, cue: .phaseStart, context: set.id, priority: priority)
     }
 
     // MARK: Coach
@@ -1375,7 +1439,7 @@ final class LiveWorkoutController {
     /// Planned rest before the current set plus the time the set itself takes.
     func expectedGap() -> Double {
         guard let item = currentItem, let set = currentSet else { return restBeforeNext + 60 }
-        return restBeforeNext + PaceTracker.workSeconds(for: set, mode: item.mode)
+        return restBeforeNext + PaceTracker.workSeconds(for: set, item: item)
     }
 
     /// Seconds past the plan for the next set (0 while on time, resting or working).
@@ -1493,7 +1557,10 @@ final class LiveWorkoutController {
         // The answer belongs to the last working set, not to a drop set that followed it (a drop set
         // is all-out by design and would make the progression say "go lighter").
         let target = content.item(id: request.itemID).flatMap { EffortPrompt.target(in: $0)?.id } ?? request.setID
-        updateSet(target) { $0.rpe = EffortPrompt.rpe(forRepsInReserve: rir) }
+        // A set with a planned RIR keeps the answer as RIR (never as an RPE); others as an RPE, as before.
+        updateSet(target) { set in
+            if set.targetRIR != nil { set.rir = rir } else { set.rpe = EffortPrompt.rpe(forRepsInReserve: rir) }
+        }
         AppLog.info("Effort logged: \(rir) reps in reserve", category: "workout")
         request.repsInReserve = rir
         Haptics.tap()
@@ -1536,11 +1603,13 @@ final class LiveWorkoutController {
     private func askForFeedbackIfUseful(afterSet id: UUID) {
         guard !skipFeedbackThisWorkout, let session,
               let ref = content.locate(setID: id), let item = content.item(at: ref), let set = content.set(at: ref),
-              item.isComplete, item.sets.last?.id == set.id || item.sets.allSatisfy(\.isDone) else { return }
+              item.isExerciseItem, item.isComplete, item.sets.last?.id == set.id || item.sets.allSatisfy(\.isDone) else { return }
         // Holds in a stretch/yoga/mobility flow and cardio don't tire muscles in a way worth asking about.
         let kind = item.kind ?? session.kind
         let calmKind = kind.isFlow || kind == .cardio
+        // Asked once: an answer stored as RIR (a set with a planned RIR) counts as answered too.
         let asksReps = !calmKind && CoachPrefs.askEffort && EffortPrompt.shouldAsk(after: set, in: item, askedSoFar: effortAsked, limit: 99)
+            && EffortPrompt.target(in: item)?.rir == nil
         let asksFatigue = !calmKind && CoachPrefs.askFatigue && set.kind != .warmup
         guard asksReps || asksFatigue else { return }
         if asksReps { effortAsked += 1 }
@@ -1576,7 +1645,8 @@ final class LiveWorkoutController {
             }
             return
         }
-        if let weight = set.effectiveWeight, weight > 0, set.kind != .warmup,
+        // Cardio phases are no exercises: no "New best", no "done" banner of their own.
+        if item.isExerciseItem, let weight = set.effectiveWeight, weight > 0, set.kind != .warmup,
            let best = currentBestWeights()[item.exerciseKey], weight > best {
             bestWeights?[item.exerciseKey] = weight
             moment = Celebration(kind: .record, title: "New best: \(Format.weight(weight, unit: unit))",
@@ -1586,7 +1656,11 @@ final class LiveWorkoutController {
         } else if content.isComplete {
             moment = Celebration(kind: .allDone, title: "All sets done", subtitle: "Finish when you're ready", symbol: "flag.checkered")
             VoiceCoach.shared.say("That's every set. Great work – finish when you're ready.", cue: .summary, priority: .high)
-        } else if item.isComplete {
+        } else if content.part(ofBlock: ref.blockIndex) == .strength, content.awaitsCardio {
+            // The strength part is done: the cardio waits for a tap (the transition card).
+            moment = Celebration(kind: .allDone, title: "Strength done", subtitle: "Cardio next – start it when you're ready", symbol: "flag.checkered")
+            VoiceCoach.shared.say("Strength done. Start the cardio when you're ready.", cue: .summary, priority: .high)
+        } else if item.isComplete, item.isExerciseItem {
             let volume = item.sets.filter(\.isDone).reduce(0.0) { $0 + Double($1.effectiveReps ?? 0) * ($1.effectiveWeight ?? 0) }
             let detail = volume > 0 ? "\(item.completedSets) sets · \(Format.volume(volume, unit: unit))" : "\(item.completedSets) sets"
             moment = Celebration(kind: .exercise, title: "\(item.name) done", subtitle: detail, symbol: "checkmark.seal.fill")
@@ -1785,6 +1859,7 @@ final class LiveWorkoutController {
             }
         }
         refreshRestNotification()
+        refreshPhaseNotifications()
         syncLive()
     }
 
@@ -1828,7 +1903,7 @@ final class LiveWorkoutController {
         var updated = content
         guard let dropID = updated.dropWeight(setID: set.id, repsDone: repsDone, newWeightKg: newWeightKg, applyToRemaining: applyToRemaining, at: now) else { return }
         content = updated
-        let work = PaceTracker.workSeconds(for: set, mode: item.mode)
+        let work = PaceTracker.workSeconds(for: set, item: item)
         pace.setCompleted(at: now, plannedRest: pace.lastSetAt == nil ? nil : restBeforeNext, workSeconds: work)
         restBeforeNext = 0
         cancelRest()
@@ -1939,6 +2014,7 @@ final class LiveWorkoutController {
         pace.setUndone(previous: pace.lastSetAt)
         VoiceCoach.shared.moveOn(to: setID)
         refreshRestNotification()
+        refreshPhaseNotifications()
         syncLive()
     }
 
@@ -1969,6 +2045,8 @@ final class LiveWorkoutController {
         lastSeenData = session.contentData
         // A weight or exercise changed during the rest: the "Rest is over" notification says the new one.
         refreshRestNotification()
+        // A phase started, skipped or caught up: its notifications follow.
+        refreshPhaseNotifications()
         // Where the workout stands is written with the live sync (once per turn, also when a rest
         // started with the same tick).
         syncLive()
@@ -1998,7 +2076,8 @@ final class LiveWorkoutController {
             timedSetEndsAt: timedSetEndsAt,
             pauses: pauseLog.isEmpty ? nil : pauseLog,
             watchExpected: watchExpected, watchRecording: watchIsRecording,
-            watchStoppedAt: watchStoppedAt, watchWorkoutID: watchWorkoutID
+            watchStoppedAt: watchStoppedAt, watchWorkoutID: watchWorkoutID,
+            phaseChainRunning: currentItem?.phase != nil && timedSetEndsAt != nil ? true : nil
         ).save(for: session.id)
     }
 
@@ -2131,7 +2210,7 @@ final class LiveWorkoutController {
             let next = currentItem.flatMap { item in currentSet.map { (item: item, set: $0) } }
             VoiceCoach.shared.say(CoachScript.go(next: next, unit: unit), cue: .go, context: currentSet?.id, priority: .high)
         }
-        if isFlow, CoachPrefs.autoStartHolds, currentItem?.mode == .time, currentSet?.isDone == false {
+        if isFlow, CoachPrefs.autoStartHolds, currentItem?.mode == .time, currentSet?.isDone == false, !content.awaitsCardio {
             startSet()
         }
         // Saves where the workout stands too (once per turn, also with the hold `startSet` began).
@@ -2200,6 +2279,9 @@ final class LiveWorkoutController {
         // Sets saved to it elsewhere in the meantime are part of what's saved now.
         mergeOutsideChanges()
         cancelRest()
+        // A running cardio phase is recorded as stopped with the time it ran (a running hold of a
+        // plain workout stays as it is, so it keeps format 2).
+        closeRunningPhaseForFinish(at: Date())
         timedSetTask?.cancel()
         // The history before this workout, from the shared index (usually ready), taken before anything
         // is saved: new records and "compared with last time" below don't decode the whole log again.
@@ -2214,8 +2296,9 @@ final class LiveWorkoutController {
         session.resumedAt = nil
         session.endedAt = end
         session.content = content
-        // A workout without sets (tennis, a run, "just track time") is complete when it's finished.
-        session.status = content.isComplete || content.totalSets == 0 ? .completed : .partial
+        // A workout without sets (tennis, a run, "just track time") is complete when it's finished; one
+        // with parts when each part is completed or skipped (and one completed).
+        session.status = content.finishesComplete ? .completed : .partial
         // No rating (0, the watch's "Save without rating"): a rating the workout already had stays.
         if effort > 0 { session.effort = effort }
         if let notes, !notes.isEmpty {
@@ -2346,11 +2429,13 @@ final class LiveWorkoutController {
 
         let record = session.record()
         let records = StatsEngine.newRecords(in: record, comparedTo: history)
-        let template = store.template(id: session.templateID)
         // What "Update Loads" would write (heavier weights, longer holds and distances, to-failure
-        // sets too) – the same rule the workout's page offers it by.
-        let loadChanges = template.map { content.templateChanges(into: $0.content, mode: .loads, unit: unit) } ?? []
-        let canUpdate = settings.askToUpdateTemplate && (store.sessionDiffersFromTemplate(session) || !loadChanges.isEmpty)
+        // sets too) – the same rule the workout's page offers it by. A plan template takes loads
+        // only (into every week version), never "Save all changes".
+        let updateModes = store.templateUpdateModes(for: session)
+        let loadChanges = updateModes.contains(.loads) ? store.templateChanges(from: session, mode: .loads) : []
+        let changesStructure = updateModes.contains(.everything) && store.sessionDiffersFromTemplate(session)
+        let canUpdate = settings.askToUpdateTemplate && (changesStructure || !loadChanges.isEmpty)
         // Each earlier workout's template, without loading the workouts.
         let templateOf = store.performedTemplateIDs()
         let comparison = StatsEngine.compare(record, templateID: session.templateID, previous: history) { id in
@@ -2549,6 +2634,8 @@ final class LiveWorkoutController {
         focusedItemID = nil
         isPresented = false
         setIdleTimer(disabled: false)
+        // No workout: no phase notifications left.
+        refreshPhaseNotifications()
         syncWatch()
     }
 
@@ -2582,7 +2669,8 @@ final class LiveWorkoutController {
             asksEnergy: needsEnergyCheckIn,
             voiceMuted: isVoiceMuted,
             viewingExerciseID: isViewingElsewhere ? focusedItemID : nil,
-            timedSides: timedTarget != nil && currentItem?.perSide == true ? 2 : nil
+            timedSides: timedTarget != nil && currentItem?.perSide == true ? 2 : nil,
+            phaseSchedule: watchPhaseSchedule()
         )
     }
 
@@ -2596,14 +2684,17 @@ final class LiveWorkoutController {
             .prefix(8)
         templates.append(contentsOf: others)
         let watchTemplates = templates.map { template in
-            WatchTemplate(
+            // The week a Start from the watch uses (the default stage) and its minutes.
+            let stage = stageSummary(of: template)
+            return WatchTemplate(
                 id: template.id, name: template.name, subtitle: template.subtitle, kind: template.kind,
                 programName: template.program?.name ?? "", exerciseCount: template.exerciseCount,
-                estimatedMinutes: template.estimatedMinutes, isSuggested: template.id == suggested?.id
+                estimatedMinutes: stage.minutes, isSuggested: template.id == suggested?.id, stageLabel: stage.label
             )
         }
         let upcoming = store.upcomingSessions(limit: 6).map {
-            WatchSessionSummary(id: $0.id, title: $0.title, kind: $0.kind, date: $0.plannedDate ?? $0.date, status: $0.statusRaw)
+            WatchSessionSummary(id: $0.id, title: $0.title, kind: $0.kind, date: $0.plannedDate ?? $0.date, status: $0.statusRaw,
+                                stageLabel: stageLabel(of: $0))
         }
         let streak = store.streakSummary(healthEntries: health.externalWorkouts)
         // The same count as the phone ("3/3" after a rescue), with the week it belongs to so the watch,
@@ -2678,6 +2769,8 @@ final class LiveWorkoutController {
         // Launched in the background for this message (arriving at the gym, or iOS ended the app
         // mid-workout): the running workout is attached first, as for App Intents.
         if session == nil { restore() }
+        // Woken by the watch while phases ran: they are caught up before the command applies.
+        catchUpPhases()
         guard envelope.isFresh(activeSessionID: session?.id) else {
             AppLog.info("Ignored a stale watch command", category: "watch")
             syncWatch()
@@ -2765,6 +2858,7 @@ final class LiveWorkoutController {
             if let fatigue { recordFatigue(fatigue) }
             if let rir { recordReps(inReserve: rir) }
         case .recordEnergy(let level): recordEnergy(level)
+        case .skipSet(let id): skipPhase(setID: id)
         }
     }
 
@@ -3188,6 +3282,358 @@ extension LiveWorkoutController {
             lastDiscardedSessionID = session.id
         case .keep:
             break
+        }
+    }
+}
+
+// MARK: - Cardio phases and parts
+
+@MainActor
+extension LiveWorkoutController {
+    /// What the card between the parts says: the strength part is closed and the cardio waits.
+    struct PartTransition: Equatable {
+        /// Strength sets done (0 when it was skipped).
+        var doneSets: Int
+        /// "Cardio C" and "4 × 4 · 38 min" (the cardio part's first outline row).
+        var title: String
+        var detail: String
+    }
+
+    /// Set while the strength part is closed and the cardio part hasn't begun: the cardio page shows
+    /// the transition card ([Start cardio] [Skip cardio] [Finish workout]) – it never starts by itself.
+    var partTransition: PartTransition? {
+        guard content.awaitsCardio else { return nil }
+        let doneSets = content.blocks.indices.filter { content.part(ofBlock: $0) == .strength }
+            .reduce(0) { total, b in total + content.blocks[b].items.reduce(0) { $0 + $1.completedSets } }
+        let row = content.outline().first { $0.part == .cardio }
+        let title = row.map { $0.title.capitalized } ?? WorkoutPart.cardio.displayName
+        return PartTransition(doneSets: doneSets, title: title, detail: row?.detail ?? content.cardioSummary() ?? "")
+    }
+
+    /// The part the current set belongs to (nil without parts).
+    var currentPart: WorkoutPart? { currentRef.flatMap { content.part(ofBlock: $0.blockIndex) } }
+
+    /// The current set is a cardio phase whose timer runs or is paused mid-way.
+    var isPhaseRunning: Bool {
+        guard let set = currentSet, currentItem?.phase != nil else { return false }
+        return timedSetEndsAt != nil || pausedTimed?.setID == set.id
+    }
+
+    /// Phase guides show their heart-rate guide (Coach settings, "Show heart-rate guides").
+    var showsHRGuides: Bool { store.settings.extras.showsHRGuides }
+
+    /// "Z4 · RPE 7–8 · Level 6" for a phase set: its guide (the heart rate only when shown) and load.
+    func phaseDetail(setID: UUID) -> String {
+        guard let ref = content.locate(setID: setID), let item = content.item(at: ref), let phase = item.phase else { return "" }
+        var parts = [phase.intensityText(showHeartRate: showsHRGuides)]
+        if let load = content.set(at: ref)?.effectiveLoad, !load.isEmpty { parts.append(load) }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    // MARK: Chain
+
+    /// Back in the foreground (or woken by the watch): the phases of the running segment that ended
+    /// while the app slept are ticked at their computed ends, and the one running now carries on.
+    func catchUpPhases(now: Date = Date()) {
+        guard let end = timedSetEndsAt, end <= now else { return }
+        catchUpPhases(runningEnd: end, now: now)
+    }
+
+    /// The running phase ended at `end` (a relaunch knows only that): catches the chain up to `now`
+    /// (`PhaseChain.catchUp` – not while paused, never past the segment, not after six hours).
+    func catchUpPhases(runningEnd end: Date, now: Date) {
+        guard !isFinishing, session != nil, !isPaused, let set = currentSet, currentItem?.phase != nil else { return }
+        let result = PhaseChain.catchUp(content, runningSetID: set.id, endsAt: end, now: now)
+        guard let last = result.ticks.last else { return }
+        guard confirmOwnership() else { return }
+        timedSetTask?.cancel()
+        timedSetEndsAt = nil
+        timedSide = nil
+        PhaseChain.apply(result.ticks, to: &content)
+        lastCompletedSetID = last.setID
+        lastCompletedItemID = content.locate(setID: last.setID).flatMap { content.item(at: $0)?.id }
+        completionPulse += 1
+        restBeforeNext = 0
+        let following = focusedItemID == nil || result.ticks.contains { tick in content.locate(setID: tick.setID).flatMap { content.item(at: $0)?.id } == focusedItemID }
+        if let running = result.current, let ref = content.locate(setID: running.setID) {
+            currentRef = ref
+            content.updateSet(id: running.setID) { $0.startedAt = running.startedAt }
+            pace.seed(lastSetAt: last.doneAt, startedAt: running.startedAt)
+            let seconds = Int(running.endsAt.timeIntervalSince(running.startedAt).rounded())
+            startTimedSet(seconds: seconds, setID: running.setID, startedAt: running.startedAt, silent: true)
+        } else {
+            pace.seed(lastSetAt: last.doneAt, startedAt: nil)
+            currentRef = content.locate(setID: last.setID).flatMap { content.nextPendingSet(after: $0) }
+        }
+        if following { focusedItemID = currentItem?.id ?? focusedItemID }
+        VoiceCoach.shared.moveOn(to: currentSet?.id)
+        AppLog.info("Caught up \(result.ticks.count) cardio phases that ended in the background", category: "workout")
+        persist()
+    }
+
+    /// The next phase of the segment starts at `start` (the end of the one before): no rest, no
+    /// Start tap, no over-rest nudge. Said only when it starts now (woken late, the notification
+    /// said it already).
+    func startChainedPhase(at start: Date) {
+        guard let ref = currentRef, let item = currentItem, let set = currentSet, item.phase != nil,
+              let seconds = PhaseChain.seconds(of: set) else { return }
+        pace.seed(lastSetAt: pace.lastSetAt, startedAt: start)
+        content.updateSet(id: set.id) { $0.startedAt = start }
+        nudgesGiven = 2
+        VoiceCoach.shared.moveOn(to: set.id)
+        if Date().timeIntervalSince(start) < 3 {
+            Haptics.heavy()
+            announcePhase(at: ref)
+        }
+        startTimedSet(seconds: seconds, setID: set.id, startedAt: start, silent: true)
+    }
+
+    /// "Skip phase": a running phase stops with the time it ran and the next phase of the segment
+    /// starts at once; one that hasn't started is skipped and the next one waits for Start. Neither
+    /// is ever marked done. `setID`: the phase the watch skipped (ignored unless it is current).
+    func skipPhase(setID: UUID? = nil) {
+        guard !isFinishing, session != nil, let ref = currentRef, let set = currentSet, currentItem?.phase != nil,
+              !set.isClosed, setID == nil || setID == set.id else {
+            if setID != nil { syncWatch() }
+            return
+        }
+        guard confirmOwnership() else { return }
+        flushPersist()
+        // Skipping a paused phase carries on, as a tick does.
+        if isPaused { resume() }
+        let now = Date()
+        let wasRunning = closeCurrentPhase(at: now)
+        let chained = content.chainedPhase(after: ref)
+        currentRef = chained ?? content.nextPendingSet(after: ref)
+        if focusedItemID == content.item(at: ref)?.id { focusedItemID = currentItem?.id ?? focusedItemID }
+        Haptics.tap()
+        AppLog.info(wasRunning ? "Cardio phase stopped early" : "Cardio phase skipped", category: "workout")
+        if wasRunning, chained != nil {
+            startChainedPhase(at: now)
+        } else {
+            VoiceCoach.shared.moveOn(to: currentSet?.id)
+            if currentSet != nil { announceSetUp(isFirst: false) }
+        }
+        persist()
+    }
+
+    /// Closes the current phase without marking it done: stopped with the seconds it ran when its
+    /// timer ran (or was paused mid-way), else skipped. True when it was running.
+    @discardableResult
+    func closeCurrentPhase(at now: Date) -> Bool {
+        guard let item = currentItem, let set = currentSet, item.phase != nil, !set.isClosed else { return false }
+        let total = Double(PhaseChain.seconds(of: set) ?? 0)
+        var remaining: Double?
+        if let end = timedSetEndsAt {
+            remaining = max(0, end.timeIntervalSince(now))
+        } else if let paused = pausedTimed, paused.setID == set.id {
+            remaining = paused.remaining
+            pausedTimed = nil
+        }
+        timedSetTask?.cancel()
+        timedSetEndsAt = nil
+        timedSide = nil
+        guard let remaining else {
+            content.skipSet(id: set.id, at: now)
+            return false
+        }
+        content.stopSet(id: set.id, elapsedSeconds: Int(max(0, total - remaining).rounded()), at: now)
+        // The work ends here: the next phase (or the break) is measured from now.
+        pace.setCompleted(at: now, plannedRest: nil, workSeconds: 0)
+        return true
+    }
+
+    /// "End cardio": the running phase stops with the time it ran and every open set of the cardio
+    /// part (without parts: of this run of phases) is skipped. Nothing is marked done.
+    func endCardio() {
+        guard !isFinishing, session != nil, let ref = currentRef else { return }
+        let inCardio = content.hasParts
+            ? content.part(ofBlock: ref.blockIndex) == .cardio
+            : content.liveSegment(ofBlock: ref.blockIndex)?.isPhases == true
+        guard inCardio, confirmOwnership() else { return }
+        flushPersist()
+        let now = Date()
+        closeCurrentPhase(at: now)
+        if content.hasParts {
+            content.skipOpenSets(in: .cardio, at: now)
+        } else if let segment = content.liveSegment(ofBlock: ref.blockIndex) {
+            for step in content.phaseSteps(of: segment) { content.skipSet(id: step.setID, at: now) }
+        }
+        AppLog.info("Cardio ended early", category: "workout")
+        moveOnAfterClosing(line: "Cardio ended.")
+    }
+
+    /// Finish (and "save and start"): a running – or paused – cardio phase is kept as stopped with the
+    /// time it ran. A running hold of a plain workout stays as it is, so that workout keeps format 2.
+    func closeRunningPhaseForFinish(at now: Date) {
+        guard isPhaseRunning else { return }
+        closeCurrentPhase(at: now)
+    }
+
+    /// "Finish strength now", "Skip strength", "Skip cardio": every open set of `part` is skipped (a
+    /// running phase of it stops with its time) and the plan moves on – to the other part, which
+    /// never starts by itself.
+    func skipOpenSets(of part: WorkoutPart) {
+        guard !isFinishing, session != nil, content.hasParts, confirmOwnership() else { return }
+        flushPersist()
+        let now = Date()
+        if currentPart == part {
+            closeCurrentPhase(at: now)
+            timedSetTask?.cancel()
+            timedSetEndsAt = nil
+            timedSide = nil
+        }
+        content.skipOpenSets(in: part, at: now)
+        AppLog.info("Open \(part.rawValue) sets skipped", category: "workout")
+        moveOnAfterClosing(line: nil)
+    }
+
+    /// After sets were closed in bulk: the first open set is due (the transition card asks before
+    /// the cardio), and the voice says what's next.
+    private func moveOnAfterClosing(line: String?) {
+        let previous = currentSet?.id
+        currentRef = content.nextPendingSet()
+        if currentSet?.id != previous {
+            pace.setUndone(previous: pace.lastSetAt)
+            focusedItemID = currentItem?.id ?? focusedItemID
+        }
+        Haptics.tap()
+        VoiceCoach.shared.moveOn(to: currentSet?.id)
+        if let line {
+            VoiceCoach.shared.say(currentSet == nil ? "\(line) Finish when you're ready." : line, cue: .summary)
+        } else if currentSet != nil, !content.awaitsCardio {
+            announceSetUp(isFirst: false)
+        }
+        persist()
+    }
+
+    /// [Start cardio] on the transition card: the cardio's first set is due and starts now.
+    func startCardio() {
+        guard content.awaitsCardio else { return }
+        if currentPart != .cardio, let first = content.blocks.indices.first(where: { content.part(ofBlock: $0) == .cardio }),
+           let set = content.blocks[first].items.first?.sets.first {
+            makeCurrent(setID: set.id)
+        }
+        startSet()
+    }
+
+    /// The running segment from the current phase, for notifications (nothing while paused).
+    private func runningPhaseSchedule(limit: Int) -> [PhaseChain.Scheduled] {
+        guard session != nil, !isPaused, let set = currentSet, let end = timedSetEndsAt, currentItem?.phase != nil else { return [] }
+        return PhaseChain.schedule(content, runningSetID: set.id, endsAt: end, limit: limit)
+    }
+
+    /// The rest of the running phase segment for the watch and the Lock Screen. Paused: with the time
+    /// left of the current phase, the times as if it resumed now.
+    func watchPhaseSchedule(now: Date = Date()) -> WatchPhaseSchedule? {
+        guard let set = currentSet, currentItem?.phase != nil else { return nil }
+        var end = timedSetEndsAt
+        var pausedRemaining: Int?
+        if end == nil, let paused = pausedTimed, paused.setID == set.id {
+            end = now.addingTimeInterval(paused.remaining)
+            pausedRemaining = Int(paused.remaining.rounded(.up))
+        }
+        guard let end else { return nil }
+        let phases = PhaseChain.schedule(content, runningSetID: set.id, endsAt: end).map {
+            WatchPhase(setID: $0.setID, title: $0.title, detail: phaseDetail(setID: $0.setID), round: $0.round,
+                       roundCount: $0.roundCount, startsAt: $0.startsAt, endsAt: $0.endsAt)
+        }
+        return phases.isEmpty ? nil : WatchPhaseSchedule(phases: phases, pausedRemaining: pausedRemaining)
+    }
+
+    // MARK: Phase notifications
+
+    private static let phaseNotificationPrefix = "george.phase."
+
+    /// One local notification per remaining phase boundary of the running segment
+    /// (`george.phase.<setID>`: "Hard · round 2 of 4 – 4:00 · RPE 7–8"), so a phone asleep in a pocket
+    /// still says when the next phase starts; none while paused, after a skip or the end. Rebuilt
+    /// only when the schedule changed; requests go out one after the other.
+    func refreshPhaseNotifications() {
+        let schedule = runningPhaseSchedule(limit: 64)
+        let key = schedule.map { "\($0.setID)@\(Int($0.startsAt.timeIntervalSince1970))" }.joined(separator: ",")
+        guard key != phaseNotificationKey else { return }
+        phaseNotificationKey = key
+        let title = session?.title ?? ""
+        var requests: [UNNotificationRequest] = []
+        for phase in schedule.dropFirst() where phase.startsAt.timeIntervalSinceNow > 1 {
+            let note = UNMutableNotificationContent()
+            note.title = title
+            note.body = CoachScript.phaseNotice(title: phase.title, round: phase.round, of: phase.roundCount,
+                                                seconds: phase.seconds, intensity: phaseDetail(setID: phase.setID))
+            note.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: phase.startsAt.timeIntervalSinceNow, repeats: false)
+            requests.append(UNNotificationRequest(identifier: Self.phaseNotificationPrefix + phase.setID.uuidString, content: note, trigger: trigger))
+        }
+        if let last = schedule.last, last.endsAt.timeIntervalSinceNow > 1 {
+            let note = UNMutableNotificationContent()
+            note.title = title
+            note.body = "\(last.title) done."
+            note.sound = .default
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: last.endsAt.timeIntervalSinceNow, repeats: false)
+            requests.append(UNNotificationRequest(identifier: Self.phaseNotificationPrefix + last.setID.uuidString + ".end", content: note, trigger: trigger))
+        }
+        let previous = phaseNotificationTask
+        phaseNotificationTask = Task {
+            await previous?.value
+            let center = UNUserNotificationCenter.current()
+            let stale = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(Self.phaseNotificationPrefix) }
+            if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
+            for request in requests { try? await center.add(request) }
+        }
+    }
+
+    // MARK: Week labels
+
+    /// The week label and minutes a Start of `template` uses ("W9", that week's minutes); the
+    /// template's own minutes without a plan. Cached per change of the store and day – the watch
+    /// snapshot is built often.
+    func stageSummary(of template: WorkoutTemplate) -> (label: String?, minutes: Int) {
+        let key = "\(store.revision)|\(Int(store.calendar.startOfDay(for: Date()).timeIntervalSince1970))"
+        if stageCache.key != key { stageCache = (key, [:]) }
+        if let cached = stageCache.values[template.id] { return cached }
+        var summary: (label: String?, minutes: Int) = (nil, template.estimatedMinutes)
+        if store.programPlan(for: template) != nil, template.contentReadState.isEditable {
+            let choice = store.stageChoice(for: template)
+            if choice.label != nil {
+                let seconds = template.content.estimatedSeconds(forWeek: choice.selection.stage)
+                summary = (choice.label, Int((Double(seconds) / 60).rounded()))
+            }
+        }
+        stageCache.values[template.id] = summary
+        return summary
+    }
+
+    /// "W9", "W7 · Deload", "W6 · calendar W8" for a session made from a plan week; nil otherwise.
+    func stageLabel(of session: WorkoutSession) -> String? {
+        let key = "\(store.revision)|\(Int(store.calendar.startOfDay(for: Date()).timeIntervalSince1970))"
+        if stageCache.key != key { stageCache = (key, [:]) }
+        if let cached = stageCache.values[session.id] { return cached.label }
+        let label = session.contentReadState.isEditable ? Self.stageLabel(of: session.content.origin) : nil
+        stageCache.values[session.id] = (label, 0)
+        return label
+    }
+
+    static func stageLabel(of origin: SessionOrigin?) -> String? {
+        guard let origin, let stage = origin.selection.stage else { return nil }
+        var label = "W\(stage)"
+        if let kind = origin.weekKind, kind != .normal { label += " · \(kind.displayName)" }
+        if let week = origin.programWeek, week != stage { label += " · calendar W\(week)" }
+        return label
+    }
+
+    /// The plan week a Start of `target` uses (Siri and the widgets say it); nil without a plan.
+    func startWeek(of target: StartTarget) -> Int? {
+        switch target {
+        case .template(let template):
+            let choice = store.stageChoice(for: template)
+            return choice.label == nil ? nil : choice.selection.stage
+        case .selected(_, let selection):
+            return selection.stage
+        case .session(let session):
+            return session.contentReadState.isEditable ? session.content.origin?.selection.stage : nil
+        case .empty:
+            return nil
         }
     }
 }

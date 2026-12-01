@@ -89,6 +89,25 @@ extension WorkoutContent {
     public var hasWorkedSets: Bool {
         completedSets > 0 || allItems.contains { $0.sets.contains { $0.outcome == .stopped && ($0.seconds ?? 0) > 0 } }
     }
+
+    /// The 1-based round of a set in a superset, circuit or interval and the block's round count
+    /// ("Round 2 of 4"); nil for straight sets and warm-ups.
+    public func roundPosition(of ref: SetRef) -> (round: Int, count: Int)? {
+        guard let index = roundIndex(of: ref), index >= 0 else { return nil }
+        return (index + 1, blocks[ref.blockIndex].roundCount)
+    }
+
+    /// The strength part was closed during the workout (every counting set done or skipped, one of
+    /// them live) and the cardio part hasn't begun: live mode asks before the cardio, which never
+    /// starts by itself. A part left out when the session was planned ("Cardio only") was closed
+    /// without a time, so it doesn't ask then.
+    public var awaitsCardio: Bool {
+        guard hasParts else { return false }
+        let strength = countingSets(of: .strength).map(\.set)
+        guard !strength.isEmpty, strength.allSatisfy(\.isClosed), strength.contains(where: { $0.doneAt != nil }) else { return false }
+        let cardio = blocks.indices.filter { part(ofBlock: $0) == .cardio }.flatMap { blocks[$0].items.flatMap(\.sets) }
+        return !cardio.isEmpty && cardio.allSatisfy { !$0.isClosed && $0.startedAt == nil }
+    }
 }
 
 /// Running cardio phases on the clock: what ended while the app slept, and what comes next.
