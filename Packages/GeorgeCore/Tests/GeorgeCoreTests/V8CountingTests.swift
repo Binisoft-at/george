@@ -447,4 +447,20 @@ final class V8CountingTests: XCTestCase {
         let week = StatsEngine.weekly([record(full, on: date(2026, 11, 22))], calendar: calendar, weeks: 1, now: date(2026, 11, 22))[0]
         XCTAssertEqual(week.volumeKg, full.workingVolumeKg)
     }
+
+    /// "Working sets" counts exercises only: the done cardio phases of a session are no sets.
+    func testWorkingSetsLeaveOutPhases() {
+        var full = appointments()[0]
+        full.markPerformed(parts: [.strength, .cardio], at: date(2026, 11, 22))
+        let phaseSets = full.allItems.filter { $0.phase != nil }.flatMap(\.sets).filter(\.isDone).count
+        XCTAssertGreaterThan(phaseSets, 0)
+        // Three exercises with two working sets each (their warm-up sets left out), and the bike before
+        // lifting – an exercise, not a phase.
+        XCTAssertEqual(full.workingSets, 3 * 2 + 1)
+        let totals = StatsEngine.totals(of: [record(full, on: date(2026, 11, 22))],
+                                        in: DateInterval(start: date(2026, 11, 22, 0), end: date(2026, 11, 23, 0)))
+        XCTAssertEqual(totals.sets, 3 * 2 + 1)
+        let week = StatsEngine.weekly([record(full, on: date(2026, 11, 22))], calendar: calendar, weeks: 1, now: date(2026, 11, 22))[0]
+        XCTAssertEqual(week.sets, 3 * 2 + 1)
+    }
 }

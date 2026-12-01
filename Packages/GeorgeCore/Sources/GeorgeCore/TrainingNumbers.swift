@@ -22,8 +22,9 @@ public extension WorkoutItem {
 }
 
 public extension WorkoutContent {
-    /// Done sets without warm-ups – what Progress counts as "Working sets".
-    var workingSets: Int { allItems.reduce(0) { $0 + $1.workingSets } }
+    /// Done sets without warm-ups – what Progress counts as "Working sets". Exercises only: a cardio
+    /// phase is timed, not a set.
+    var workingSets: Int { exerciseItems.reduce(0) { $0 + $1.workingSets } }
 
     /// Volume of the done working sets (no warm-ups, × 2 for each-side moves) – what Progress, the
     /// finish screen, the share card and the exercise chart call "Volume".
