@@ -3310,6 +3310,20 @@ extension LiveWorkoutController {
         return PartTransition(doneSets: doneSets, title: title, detail: row?.detail ?? content.cardioSummary() ?? "")
     }
 
+    /// "Week 9 of 12 · Deload · Adjusted" for a session made from a plan week (the live header);
+    /// "repeat" when it runs an earlier week's prescription.
+    var originLine: String? {
+        guard let origin = content.origin, let stage = origin.selection.stage else { return nil }
+        var parts = ["Week \(stage)" + (origin.weekCount.map { " of \($0)" } ?? "")]
+        if let kind = origin.weekKind, kind != .normal { parts.append(kind.displayName) }
+        if origin.isRepeat { parts.append("repeat") }
+        let selection = origin.selection
+        if !selection.alternatives.isEmpty || selection.easyTempo || !selection.skipParts.isEmpty || origin.userEdited == true {
+            parts.append("Adjusted")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     /// The part the current set belongs to (nil without parts).
     var currentPart: WorkoutPart? { currentRef.flatMap { content.part(ofBlock: $0.blockIndex) } }
 

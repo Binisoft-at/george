@@ -233,6 +233,14 @@ struct LiveWorkoutView: View {
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .multilineTextAlignment(.center)
+                    if let origin = live.originLine {
+                        // The plan week this workout runs ("Week 9 of 12 · Adjusted").
+                        Text(origin)
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         HStack(spacing: 8) {
                             Text(Format.clock(Int(live.elapsed(at: context.date))))
