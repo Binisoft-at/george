@@ -24,9 +24,10 @@ public enum RunningWorkout {
     }
 
     /// What a workout that is ended from outside becomes (a stale one, or one ended from another
-    /// device with "Start anyway"): stopped early when sets were done, otherwise planned again.
+    /// device with "Start anyway"): stopped early when something was trained (a set done, a phase
+    /// stopped after it ran), otherwise planned again.
     public static func endedStatusIsPartial(_ content: WorkoutContent) -> Bool {
-        content.completedSets > 0
+        content.hasWorkedSets
     }
 
     /// "UPPER · 7/17 sets" – the line for a workout running on another device.
