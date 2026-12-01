@@ -300,7 +300,7 @@ struct WelcomeView: View {
                         finish { router.startTour() }
                     }
                     Picker("Sample", selection: $sample) {
-                        ForEach(GeorgeStore.SampleProgram.allCases) { Text($0.title).tag($0) }
+                        ForEach(GeorgeStore.SampleProgram.allCases) { Text($0.shortTitle).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     .labelsHidden()

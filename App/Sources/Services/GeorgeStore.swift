@@ -862,6 +862,14 @@ final class GeorgeStore {
             case .strengthCardio: return "A 4-week plan: strength, then cardio phases, with a deload and a test week"
             }
         }
+        /// The name in Welcome's segmented picker: three segments fit side by side on a small iPhone.
+        var shortTitle: String {
+            switch self {
+            case .gym: return "Gym"
+            case .bandsTennis: return "Bands"
+            case .strengthCardio: return "Gym + Cardio"
+            }
+        }
         /// The SF Symbol next to the sample in the menus that add it.
         var symbol: String {
             switch self {
