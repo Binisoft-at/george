@@ -71,7 +71,8 @@ struct PlanWeekSheet: View {
                         ForEach(upcoming) { session in
                             HStack(spacing: 12) {
                                 DayBadge(date: store.plannedDay(of: session))
-                                Text(store.displayName(of: session))
+                                // From a plan: "W9 · FULL BODY C · ~110 min".
+                                Text(store.plannedLine(for: session) ?? store.displayName(of: session))
                                     .font(.subheadline.weight(.semibold))
                                 Spacer()
                             }
