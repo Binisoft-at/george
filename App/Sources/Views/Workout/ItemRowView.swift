@@ -19,6 +19,8 @@ struct ItemRowView: View {
     var checkable: Bool = true
     /// "Last" (live, plans) or "Previous" (a performed workout: the one before it).
     var previousLabel: String = "Last"
+    /// False for a cardio phase: its sets are on the phase timeline above.
+    var showsSets = true
 
     @Environment(GeorgeStore.self) private var store
     @Environment(ExerciseLibrary.self) private var library
@@ -73,36 +75,8 @@ struct ItemRowView: View {
             }
             .buttonStyle(.plain)
 
-            FlowLayout(spacing: 6) {
-                ForEach(item.sets) { set in
-                    SetChip(
-                        index: item.displayIndex(of: set),
-                        label: set.label(mode: item.mode, unit: store.unit, preferActual: mode.isSession),
-                        isDone: set.isDone,
-                        checkable: mode.isSession && checkable,
-                        tint: tint
-                    )
-                    .onTapGesture {
-                        guard checkable else { return }
-                        if mode.isSession { onToggleSet(set.id) } else { onEditSet(set.id) }
-                    }
-                    .onLongPressGesture(minimumDuration: 0.35) {
-                        Haptics.tap()
-                        onEditSet(set.id)
-                    }
-                    .sensoryFeedback(.success, trigger: set.isDone) { _, new in new }
-                }
-                if checkable {
-                    Button(action: onAddSet) {
-                        Image(systemName: "plus")
-                            .font(.caption.weight(.bold))
-                            .frame(width: 30, height: 30)
-                            .foregroundStyle(.secondary)
-                            .background(Color.secondary.opacity(0.1), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Add set")
-                }
+            if showsSets {
+                setChips
             }
         }
         .padding(.vertical, 4)
@@ -113,6 +87,40 @@ struct ItemRowView: View {
                     .frame(width: 3)
                     .padding(.vertical, 2)
                     .offset(x: -12)
+            }
+        }
+    }
+
+    private var setChips: some View {
+        FlowLayout(spacing: 6) {
+            ForEach(item.sets) { set in
+                SetChip(
+                    index: item.displayIndex(of: set),
+                    label: set.label(mode: item.mode, unit: store.unit, preferActual: mode.isSession),
+                    isDone: set.isDone,
+                    checkable: mode.isSession && checkable,
+                    tint: tint
+                )
+                .onTapGesture {
+                    guard checkable else { return }
+                    if mode.isSession { onToggleSet(set.id) } else { onEditSet(set.id) }
+                }
+                .onLongPressGesture(minimumDuration: 0.35) {
+                    Haptics.tap()
+                    onEditSet(set.id)
+                }
+                .sensoryFeedback(.success, trigger: set.isDone) { _, new in new }
+            }
+            if checkable {
+                Button(action: onAddSet) {
+                    Image(systemName: "plus")
+                        .font(.caption.weight(.bold))
+                        .frame(width: 30, height: 30)
+                        .foregroundStyle(.secondary)
+                        .background(Color.secondary.opacity(0.1), in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add set")
             }
         }
     }

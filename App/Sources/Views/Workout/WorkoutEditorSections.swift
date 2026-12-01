@@ -31,31 +31,44 @@ struct WorkoutEditorSections: View {
 
     @Environment(GeorgeStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
+    /// Supersets and circuits as a board of rounds (true) or as rows per exercise.
+    @AppStorage("editor.groupsByRound") private var groupsByRound = true
+    @AppStorage(CollapsedOutline.key) private var collapsedRaw = ""
 
     var body: some View {
-        ForEach(Array(content.blocks.enumerated()), id: \.element.id) { index, block in
+        // A long or structured workout gets an outline card and sections that fold away
+        // (owner correction 2); anything else looks exactly as before.
+        let outline = content.outline()
+        let showsOutline = content.wantsOutline && outline.count > 1
+        let collapsed = showsOutline ? CollapsedOutline.ids(collapsedRaw) : []
+        if showsOutline {
             Section {
-                if block.items.count > 1 || block.style.isGrouped {
-                    BlockHeaderRow(block: block, letter: groupLetter(for: block.id)) { updated in
-                        content.updateBlock(id: block.id) { $0 = updated }
-                    } onUngroup: {
-                        content.ungroup(blockID: block.id)
-                    } onMatch: {
-                        withAnimation(.snappy) { content.matchSetCounts(blockID: block.id) }
-                        Haptics.success()
+                WorkoutOutlineView(rows: outline, content: content, collapsed: collapsed) { row in
+                    show(row, collapsed: collapsed)
+                }
+            }
+        }
+        ForEach(Array(content.blocks.enumerated()), id: \.element.id) { index, block in
+            let row = outline.first { $0.blockIndices.contains(index) }
+            let isFirstOfRow = row?.blockIndices.first == index
+            let isFolded = row.map { collapsed.contains($0.id) } ?? false
+            if !isFolded || isFirstOfRow {
+                Section {
+                    if showsOutline, isFirstOfRow, let row {
+                        OutlineSectionRow(row: row, content: content, isCollapsed: isFolded) {
+                            withAnimation(.snappy) { collapsedRaw = CollapsedOutline.toggling(row.id, in: collapsedRaw) }
+                        }
+                        .id(Self.anchor(row))
+                        .contextMenu { sectionMenu(block.section) }
                     }
-                    .disabled(!isEditing)
-                    .listRowBackground(Color.accentColor.opacity(0.08))
+                    if !isFolded {
+                        blockRows(block, index: index, row: row, isFirstOfRow: isFirstOfRow)
+                    }
+                } header: {
+                    if !showsOutline {
+                        sectionHeader(for: index)
+                    }
                 }
-                ForEach(block.items) { item in
-                    itemRow(item, in: block)
-                        .listRowBackground(block.items.count > 1 ? Color.accentColor.opacity(0.05) : nil)
-                }
-                .onMove { source, destination in
-                    content.moveItems(inBlock: block.id, fromOffsets: source, toOffset: destination)
-                }
-            } header: {
-                sectionHeader(for: index)
             }
         }
 
@@ -112,6 +125,67 @@ struct WorkoutEditorSections: View {
 
     // MARK: Pieces
 
+    /// A block's rows: the cardio phases' timeline (once, before the first block of a run of phases),
+    /// a superset/circuit's header and its round board (or its exercises one by one), else the
+    /// exercises.
+    @ViewBuilder
+    private func blockRows(_ block: WorkoutBlock, index: Int, row: OutlineRow?, isFirstOfRow: Bool) -> some View {
+        if block.isPhaseBlock, isFirstOfRow, let row {
+            PhaseTimelineView(
+                entries: content.phaseTimeline(blockIndices: row.blockIndices), content: content, mode: mode, checkable: isEditing,
+                onToggleSet: toggle, onOpenItem: { state.editingItemID = $0 }
+            )
+        }
+        let board = block.isPhaseBlock ? nil : block.roundBoard()
+        if block.items.count > 1 || block.style.isGrouped {
+            BlockHeaderRow(block: block, letter: groupLetter(for: block.id), isEditing: isEditing,
+                           slots: slotChoices(for: block), onSlot: { setSlot($0, of: block.id) },
+                           byRound: board == nil ? nil : $groupsByRound) { updated in
+                content.updateBlock(id: block.id) { $0 = updated }
+            } onUngroup: {
+                content.ungroup(blockID: block.id)
+            } onMatch: {
+                withAnimation(.snappy) { content.matchSetCounts(blockID: block.id) }
+                Haptics.success()
+            }
+            .listRowBackground(Color.accentColor.opacity(0.08))
+        }
+        if let board, groupsByRound {
+            RoundBoardView(
+                block: block, board: board, letter: groupLetter(for: block.id), mode: mode, checkable: isEditing,
+                onToggleSet: toggle,
+                onEditSet: { setID, itemID in state.editingSet = SetEditRequest(setID: setID, itemID: itemID) },
+                onOpenItem: { state.editingItemID = $0 }
+            ) { item in
+                itemMenu(item, in: block)
+            }
+            .listRowBackground(Color.accentColor.opacity(0.05))
+        } else {
+            ForEach(block.items) { item in
+                itemRow(item, in: block)
+                    .listRowBackground(block.items.count > 1 ? Color.accentColor.opacity(0.05) : nil)
+            }
+            .onMove { source, destination in
+                content.moveItems(inBlock: block.id, fromOffsets: source, toOffset: destination)
+            }
+        }
+    }
+
+    private func toggle(_ setID: UUID) {
+        if let onToggleSet { onToggleSet(setID) } else { content.toggleSet(id: setID) }
+    }
+
+    /// The scroll target of an outline row (its first row in the list).
+    static func anchor(_ row: OutlineRow) -> String { "outline-" + row.id }
+
+    /// Outline card → that section: unfolded, then scrolled to.
+    private func show(_ row: OutlineRow, collapsed: Set<String>) {
+        if collapsed.contains(row.id) {
+            withAnimation(.snappy) { collapsedRaw = CollapsedOutline.toggling(row.id, in: collapsedRaw) }
+        }
+        state.scrollTarget = Self.anchor(row)
+    }
+
     @ViewBuilder
     private func sectionHeader(for index: Int) -> some View {
         let blocks = content.blocks
@@ -121,19 +195,47 @@ struct WorkoutEditorSections: View {
             Text(section)
                 .font(.subheadline.weight(.bold))
                 .foregroundStyle(.primary)
-                .contextMenu {
-                    Button {
-                        state.newSectionName = section
-                        state.renamingSection = RenameRequest(old: section)
-                    } label: {
-                        Label("Rename Section", systemImage: "pencil")
-                    }
-                    Button {
-                        content.renameSection(from: section, to: nil)
-                    } label: {
-                        Label("Remove Section Title", systemImage: "text.badge.minus")
-                    }
-                }
+                .contextMenu { sectionMenu(section) }
+        }
+    }
+
+    @ViewBuilder
+    private func sectionMenu(_ section: String?) -> some View {
+        if let section, !section.isEmpty {
+            Button {
+                state.newSectionName = section
+                state.renamingSection = RenameRequest(old: section)
+            } label: {
+                Label("Rename Section", systemImage: "pencil")
+            }
+            Button {
+                content.renameSection(from: section, to: nil)
+            } label: {
+                Label("Remove Section Title", systemImage: "text.badge.minus")
+            }
+        }
+    }
+
+    // MARK: Parts and roles
+
+    /// The (part, role) groups a block can move to: those the plan version being edited supplies
+    /// (anything else would land in the base and change other weeks), else every one. A block the
+    /// version shows from the base can't move here at all: taking it out of its slot would change
+    /// every week that runs the base.
+    private func slotChoices(for block: WorkoutBlock) -> [BlockSlot] {
+        guard let owned = state.planVersion?.slots else {
+            return WorkoutPart.allCases.flatMap { part in BlockRole.allCases.map { BlockSlot(part: part, role: $0) } }
+        }
+        // In a plan with parts a block without one counts as strength (as in `slotsOwned`).
+        let usesParts = owned.contains { $0.part != nil }
+        let current = BlockSlot(part: block.part ?? (usesParts ? .strength : nil), role: block.role ?? .main)
+        return owned.contains(current) ? owned : []
+    }
+
+    private func setSlot(_ slot: BlockSlot, of blockID: UUID) {
+        content.updateBlock(id: blockID) { block in
+            block.part = slot.part
+            block.role = slot.role == .main ? nil : slot.role
         }
     }
 
@@ -159,7 +261,9 @@ struct WorkoutEditorSections: View {
             onAddSet: { content.addSet(to: item.id) },
             onOpen: { state.editingItemID = item.id },
             checkable: isEditing,
-            previousLabel: excludingSessionID == nil ? "Last" : "Previous"
+            previousLabel: excludingSessionID == nil ? "Last" : "Previous",
+            // Phases show on the timeline above, not as chips.
+            showsSets: !block.isPhaseBlock
         )
         .swipeActions(edge: .trailing) {
             if isEditing {
@@ -227,6 +331,10 @@ struct WorkoutEditorSections: View {
         if block.items.count > 1 {
             Button { content.detach(itemID: item.id) } label: { Label("Remove from Group", systemImage: "link.badge.plus") }
         }
+        let slots = slotChoices(for: block)
+        if !(block.items.count > 1 || block.style.isGrouped), !slots.isEmpty {
+            SlotMenu(current: block.slot, hasParts: content.hasParts, choices: slots) { setSlot($0, of: block.id) }
+        }
         Button { content.moveItem(id: item.id, by: -1) } label: { Label("Move Up", systemImage: "arrow.up") }
         Button { content.moveItem(id: item.id, by: 1) } label: { Label("Move Down", systemImage: "arrow.down") }
         Button {
@@ -242,7 +350,7 @@ struct WorkoutEditorSections: View {
     }
 
     private func previousSets(for item: WorkoutItem) -> [WorkoutSet]? {
-        guard mode.isSession, store.settings.prefillFromLastTime else { return nil }
+        guard mode.isSession, store.settings.prefillFromLastTime, item.isExerciseItem else { return nil }
         return PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store,
                                                     before: previousBefore, excluding: excludingSessionID)
     }
@@ -254,10 +362,12 @@ struct URLItem: Identifiable {
     let url: URL
 }
 
-/// "Last time" sets per exercise from one index of the performed history: built again only when the
+/// "Last time" per exercise from one index of the performed history: built again only when the
 /// history really changed (`SessionHistory.version` – not with template edits, plans or a running
 /// workout's sets; iCloud imports too, see `CloudImportRefresher`), newest session first per
-/// exercise, so a row's lookup doesn't rescan or re-sort the history.
+/// exercise, so a row's lookup doesn't rescan or re-sort the history. What a session contributes is
+/// GeorgeCore's one rule for prefill and the progression chip (`PreviousPerformance.entries`):
+/// exercises only, nothing from a deload or test week.
 @MainActor
 final class PreviousPerformanceCache {
     static let shared = PreviousPerformanceCache()
@@ -265,7 +375,7 @@ final class PreviousPerformanceCache {
     private struct Entry {
         let date: Date
         let sessionID: UUID
-        let sets: [WorkoutSet]
+        let performance: PreviousPerformance.Entry
     }
 
     private var index: [String: [Entry]] = [:]
@@ -276,9 +386,14 @@ final class PreviousPerformanceCache {
     /// The running workout is never in the history, so it needs no exclusion; pass `excluding` when
     /// editing a performed session so it doesn't find itself.
     func sets(for key: String, store: GeorgeStore, before date: Date? = nil, excluding sessionID: UUID? = nil) -> [WorkoutSet]? {
+        entry(for: key, store: store, before: date, excluding: sessionID)?.sets
+    }
+
+    /// "Last time" with its week and whether its part was adapted (`ProgressionContext.make`).
+    func entry(for key: String, store: GeorgeStore, before date: Date? = nil, excluding sessionID: UUID? = nil) -> PreviousPerformance.Entry? {
         refresh(store)
         let limit = date ?? Date()
-        return index[key]?.first { $0.date < limit && $0.sessionID != sessionID }?.sets
+        return index[key]?.first { $0.date < limit && $0.sessionID != sessionID }?.performance
     }
 
     private func refresh(_ store: GeorgeStore) {
@@ -288,10 +403,8 @@ final class PreviousPerformanceCache {
         var built: [String: [Entry]] = [:]
         // Oldest first from the shared history – walk it backwards so each list is newest first.
         for record in SessionHistory.shared.records(store).reversed() {
-            var seen = Set<String>()
-            for item in record.content.allItems where item.completedSets > 0 && !seen.contains(item.exerciseKey) {
-                seen.insert(item.exerciseKey)
-                built[item.exerciseKey, default: []].append(Entry(date: record.date, sessionID: record.id, sets: item.sets))
+            for performance in PreviousPerformance.entries(in: record.content) {
+                built[performance.exerciseKey, default: []].append(Entry(date: record.date, sessionID: record.id, performance: performance))
             }
         }
         index = built
@@ -300,10 +413,41 @@ final class PreviousPerformanceCache {
     }
 }
 
+/// What the progression chips of one live workout need from its plan: the template's content and its
+/// program's plan, read once per workout (a plan template is large, and the chips redraw with every
+/// set).
+@MainActor
+final class LivePlanFacts {
+    static let shared = LivePlanFacts()
+
+    private var sessionID: UUID?
+    private var template: WorkoutContent?
+    private var plan: ProgramPlan?
+
+    /// Plan mode for `item` (`ProgressionContext.make`); nil for a workout not made from a plan.
+    func context(for item: WorkoutItem, last: PreviousPerformance.Entry?, live: LiveWorkoutController, store: GeorgeStore) -> ProgressionContext? {
+        guard live.content.origin != nil, let session = live.session else { return nil }
+        if sessionID != session.id {
+            let source = store.template(id: session.templateID)
+            template = source.map(\.content)
+            plan = source.flatMap { store.programPlan(for: $0) }
+            sessionID = session.id
+        }
+        return ProgressionContext.make(session: live.content, item: item, template: template, plan: plan, last: last)
+    }
+}
+
 /// Header row of a superset / circuit block.
 struct BlockHeaderRow: View {
     let block: WorkoutBlock
     let letter: String
+    /// Off for a finished workout until Edit: the menu and Match sets wait; the layout can still change.
+    var isEditing = true
+    /// The (part, role) groups the block can move to.
+    var slots: [BlockSlot] = []
+    var onSlot: ((BlockSlot) -> Void)? = nil
+    /// By round (the board) or by exercise; nil when the block has no board.
+    var byRound: Binding<Bool>? = nil
     let onChange: (WorkoutBlock) -> Void
     let onUngroup: () -> Void
     var onMatch: (() -> Void)? = nil
@@ -318,6 +462,16 @@ struct BlockHeaderRow: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
+            if let byRound {
+                Picker("Show", selection: byRound) {
+                    Image(systemName: "square.grid.3x3").accessibilityLabel("By round").tag(true)
+                    Image(systemName: "list.bullet").accessibilityLabel("By exercise").tag(false)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .fixedSize()
+                .help(byRound.wrappedValue ? "By round" : "By exercise")
+            }
             if block.setCountsDiffer, let onMatch {
                 Button {
                     onMatch()
@@ -328,6 +482,7 @@ struct BlockHeaderRow: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.small)
                 .accessibilityHint("Gives every exercise in this group \(block.maxSetCount) working sets")
+                .disabled(!isEditing)
             }
             Menu {
                 Picker("Style", selection: Binding(get: { block.style }, set: { var b = block; b.style = $0; onChange(b) })) {
@@ -349,6 +504,15 @@ struct BlockHeaderRow: View {
                         }
                     }
                 }
+                // Nothing follows the last round: its rest (or recovery) is left out.
+                Toggle("Recovery Between Rounds", isOn: Binding(get: { block.roundRest == .betweenRounds }, set: { isOn in
+                    var b = block
+                    b.roundRest = isOn ? .betweenRounds : nil
+                    onChange(b)
+                }))
+                if let onSlot, !slots.isEmpty {
+                    SlotMenu(current: block.slot, hasParts: block.part != nil, choices: slots, onSelect: onSlot)
+                }
                 Divider()
                 Button("Ungroup", systemImage: "link.badge.plus", action: onUngroup)
             } label: {
@@ -357,6 +521,7 @@ struct BlockHeaderRow: View {
             }
             .menuStyle(.borderlessButton)
             .fixedSize()
+            .disabled(!isEditing)
         }
     }
 
@@ -377,6 +542,39 @@ struct BlockHeaderRow: View {
         b.matchRounds(to: rounds)
         b.rounds = rounds
         onChange(b)
+    }
+}
+
+/// "Part": which part of the workout (strength or cardio) and which role in it (warm-up, main, cool-
+/// down) a block has – what counting and plan versions go by, never its name.
+struct SlotMenu: View {
+    let current: BlockSlot
+    /// The workout has parts already (else the current block reads as no part yet).
+    let hasParts: Bool
+    let choices: [BlockSlot]
+    let onSelect: (BlockSlot) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(choices, id: \.self) { slot in
+                if hasParts && slot == normalized {
+                    Button(Self.title(slot), systemImage: "checkmark") { onSelect(slot) }
+                } else {
+                    Button(Self.title(slot)) { onSelect(slot) }
+                }
+            }
+        } label: {
+            Label(hasParts ? "Part: \(Self.title(normalized))" : "Part", systemImage: "square.split.2x1")
+        }
+    }
+
+    /// A block without a part in a workout with parts counts as strength.
+    private var normalized: BlockSlot { BlockSlot(part: current.part ?? .strength, role: current.role) }
+
+    /// "Strength", "Strength · Warm-up", "Cardio · Cool-down".
+    static func title(_ slot: BlockSlot) -> String {
+        let part = slot.part?.displayName ?? "Strength"
+        return slot.role == .main ? part : "\(part) · \(slot.role.displayName)"
     }
 }
 
@@ -403,6 +601,25 @@ final class EditorState {
     var newSectionName = ""
     var editingSet: SetEditRequest?
     var tutorial: URL?
+    /// Set by the template page while it edits one version of a plan template.
+    var planVersion: PlanVersionEditing?
+    /// The outline card's jump: the row id to scroll to (`WorkoutEditorSheets` scrolls and clears it).
+    var scrollTarget: String?
+}
+
+/// What the template page tells the editor about the plan version it edits (`VersionKey`): the slots
+/// that version supplies – the block menu offers only these – and "Apply to all weeks" for an
+/// exercise (`WorkoutContent.applyingToAllVersions`, stored on the template, then shown again in the
+/// version being edited). The template page sets it, e.g.:
+///
+///     editor.planVersion = PlanVersionEditing(slots: template.content.slotsOwned(by: version)) { old, new, fields in
+///         template.content = template.content.applyingToAllVersions(from: old, to: new, fields: fields)
+///         content = template.content.editingCopy(for: version)
+///     }
+struct PlanVersionEditing {
+    /// `WorkoutContent.slotsOwned(by:)`; nil: every slot (the base version).
+    var slots: [BlockSlot]?
+    var applyToAllVersions: (_ old: WorkoutItem, _ new: WorkoutItem, _ fields: ItemFields) -> Void
 }
 
 /// Attaches the editor's sheets/alerts. Apply to the List containing `WorkoutEditorSections`.
@@ -415,6 +632,17 @@ struct WorkoutEditorSheets: ViewModifier {
     var onToggleSet: ((UUID) -> Void)? = nil
 
     func body(content view: Content) -> some View {
+        ScrollViewReader { proxy in
+            sheets(view)
+                .onChange(of: state.scrollTarget) { _, target in
+                    guard let target else { return }
+                    withAnimation(.snappy) { proxy.scrollTo(target, anchor: .top) }
+                    state.scrollTarget = nil
+                }
+        }
+    }
+
+    private func sheets(_ view: Content) -> some View {
         view
             .sheet(isPresented: $state.showPicker) {
                 ExercisePickerSheet(defaultKind: defaultKind, singleSelection: state.swapItemID != nil) { items, asGroup in
@@ -439,12 +667,14 @@ struct WorkoutEditorSheets: ViewModifier {
             }
             .sheet(item: Binding(get: { state.editingItemID.map { ItemID(id: $0) } }, set: { state.editingItemID = $0?.id })) { wrapper in
                 NavigationStack {
-                    ItemEditorSheet(content: $content, itemID: wrapper.id, mode: mode, onToggleDone: onToggleSet)
+                    ItemEditorSheet(content: $content, itemID: wrapper.id, mode: mode, onToggleDone: onToggleSet,
+                                    workoutKind: defaultKind, planVersion: state.planVersion)
                 }
             }
             .sheet(item: $state.editingSet) { request in
                 NavigationStack {
-                    SetEditorSheet(content: $content, itemID: request.itemID, setID: request.setID, mode: mode, onToggleDone: onToggleSet)
+                    SetEditorSheet(content: $content, itemID: request.itemID, setID: request.setID, mode: mode, onToggleDone: onToggleSet,
+                                   workoutKind: defaultKind)
                 }
                 .presentationDetents([.medium, .large])
             }
@@ -462,8 +692,9 @@ struct WorkoutEditorSheets: ViewModifier {
                         if let old = request.old {
                             content.renameSection(from: old, to: state.newSectionName)
                         } else if !state.newSectionName.isEmpty {
-                            // New section: exercises added next go into it.
-                            content.blocks.append(WorkoutBlock(section: state.newSectionName, style: .single, items: []))
+                            // New section: exercises added next go into it, in the part of the block before.
+                            content.blocks.append(WorkoutBlock(section: state.newSectionName, style: .single, items: [],
+                                                               part: content.blocks.last?.part))
                             state.showPicker = true
                         }
                     }

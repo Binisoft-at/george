@@ -370,6 +370,8 @@ struct InsightsView: View {
 }
 
 /// Search tab: everything at once — workouts, templates, programs and exercises. Browses when empty.
+/// On an iPad at regular width the results are a list with the chosen one next to it
+/// (`SplitTabStack`), like Workouts and Plans.
 struct SearchView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(ExerciseLibrary.self) private var library
@@ -393,7 +395,7 @@ struct SearchView: View {
         let words = query.lowercased().split(separator: " ").map(String.init)
         // The program label only helps with more than one program.
         let showProgram = programs.filter { !$0.isArchived }.count > 1
-        List {
+        NavList {
             if words.isEmpty {
                 Section("Browse") {
                     ScreenLink(.library) { Label("Exercise Library", systemImage: "books.vertical.fill") }

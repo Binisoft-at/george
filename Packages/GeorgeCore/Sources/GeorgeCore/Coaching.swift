@@ -250,6 +250,8 @@ public struct ProgressionSuggestion: Equatable, Sendable {
     public var reps: Int?
     /// Plain words, e.g. "Last time 3 reps were left in the tank".
     public var reason: String
+    /// A band exercise's next band ("Heavy band", `ProgressionAdvisor.nextBand`); nil otherwise.
+    public var band: String? = nil
 }
 
 /// What the progression chip needs to know about a session made from a plan ("plan mode"): the
@@ -468,5 +470,29 @@ public enum EffortPrompt {
     /// RPE stored for an answer of `rir` reps in reserve (3 means "3 or more").
     public static func rpe(forRepsInReserve rir: Int) -> Double {
         Double(10 - min(4, max(0, rir)))
+    }
+}
+
+// MARK: - Band progression
+
+extension ProgressionAdvisor {
+    /// A band exercise whose step up is due: "Next band: Heavy" instead of one more rep, when every
+    /// judged set last time reached the top of the rep range on one band of the named scale. The aim
+    /// is then the bottom of the range. Applied after `suggest` (plan mode and the day's adjustments
+    /// included), so it only turns a step up into the next band; nil when it doesn't apply – colours
+    /// and custom bands have no order, the heaviest band has no next one, and without a rep range the
+    /// top isn't known.
+    public static func nextBand(after suggestion: ProgressionSuggestion, lastSets: [WorkoutSet], plan: WorkoutSet?,
+                                repRange: ClosedRange<Int>? = nil) -> ProgressionSuggestion? {
+        guard suggestion.kind == .addReps || suggestion.kind == .addWeight else { return nil }
+        let working = judgedSets(lastSets)
+        let bands = working.map(\.bandLevel)
+        guard let band = bands.first ?? nil, band.scale == .named, let next = band.heavier,
+              bands.allSatisfy({ $0.map { $0.isSameBand(as: band) } == true }),
+              let range = repRange ?? plan?.targetRepsRange ?? working.first?.targetRepsRange,
+              working.allSatisfy({ ($0.effectiveReps ?? 0) >= range.upperBound }) else { return nil }
+        return ProgressionSuggestion(kind: .addWeight, weightKg: nil, reps: range.lowerBound,
+                                     reason: "Every set reached \(range.upperBound) reps on the \(band.text.lowercased())",
+                                     band: next.text)
     }
 }

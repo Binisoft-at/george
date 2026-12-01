@@ -44,21 +44,41 @@ struct ReadOnlyContentSection: View {
             .padding(.vertical, 4)
         }
         if !content.isEmpty {
-            Section {
-                ForEach(content.allItems) { item in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(item.name)
-                            .font(.body.weight(.semibold))
-                        Text(item.prescription(unit: store.unit))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            // A long or structured workout keeps its parts and sections.
+            let rows = content.wantsOutline ? content.outline() : []
+            if rows.count > 1 {
+                ForEach(rows) { row in
+                    Section {
+                        ForEach(row.blockIndices.filter { content.blocks.indices.contains($0) }.flatMap { content.blocks[$0].items }) { item in
+                            itemRow(item)
+                        }
+                    } header: {
+                        Text(row.title)
+                    } footer: {
+                        Text(row.id == rows.last?.id ? "\(row.detail)\n\(content.summary(unit: store.unit))" : row.detail)
                     }
                 }
-            } header: {
-                Text("Exercises")
-            } footer: {
-                Text(content.summary(unit: store.unit))
+            } else {
+                Section {
+                    ForEach(content.allItems) { item in
+                        itemRow(item)
+                    }
+                } header: {
+                    Text("Exercises")
+                } footer: {
+                    Text(content.summary(unit: store.unit))
+                }
             }
+        }
+    }
+
+    private func itemRow(_ item: WorkoutItem) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(item.name)
+                .font(.body.weight(.semibold))
+            Text(item.prescription(unit: store.unit))
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 }

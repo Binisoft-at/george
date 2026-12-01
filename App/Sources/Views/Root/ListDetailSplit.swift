@@ -11,8 +11,8 @@ extension AppTab {
     /// Tabs whose list gets its detail next to it on iPad.
     var showsListAndDetail: Bool {
         switch self {
-        case .workouts, .plans, .program: return true
-        case .today, .insights, .search: return false
+        case .workouts, .plans, .program, .search: return true
+        case .today, .insights: return false
         }
     }
 }
@@ -119,6 +119,8 @@ struct SplitTabStack<Root: View>: View {
         switch tab {
         case .workouts: return .allSessions
         case .program(let id): return .program(id)
+        // Search results mix workouts, templates and exercises: the general "choose" message.
+        case .search: return nil
         default: return .templates
         }
     }

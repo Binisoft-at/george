@@ -120,6 +120,10 @@ struct ExerciseDetailView: View {
     @State private var playing: URL?
     /// This exercise's sessions, from the shared history index (refreshed when the history changes).
     @State private var history: [ExercisePoint] = []
+    /// Sessions that ran it as cardio phases: shown as the cardio part's summary, not as sets.
+    @State private var phaseHistory: [PhaseHistoryPoint] = []
+    /// The history is still being read off the main thread (at launch).
+    @State private var isLoadingHistory = false
     @ScaledMetric(relativeTo: .caption) private var stepBadge: CGFloat = 22
 
     var body: some View {
@@ -157,6 +161,18 @@ struct ExerciseDetailView: View {
                 headerSection(exercise)
                 progressSection(exercise)
                 animationSection(exercise)
+            }
+            if isLoadingHistory {
+                Section {
+                    Label {
+                        Text("Loading history…").foregroundStyle(.secondary)
+                    } icon: {
+                        ProgressView()
+                    }
+                }
+            }
+            if !phaseHistory.isEmpty {
+                cardioSection
             }
 
             if !exercise.steps.isEmpty {
@@ -289,7 +305,41 @@ struct ExerciseDetailView: View {
         // autosaved meanwhile) – just leaving the page doesn't make the app recompute.
         .onDisappear { store.save() }
         .task(id: "\(exercise.id)#\(store.historyRevision)") {
-            history = StatsEngine.history(of: exercise.id, in: SessionHistory.shared.records(store))
+            if !SessionHistory.shared.isReady(store) {
+                // At launch the history is still read off the main thread: wait for it instead of a hang.
+                isLoadingHistory = true
+                await SessionHistory.shared.prewarm(store).value
+                isLoadingHistory = false
+            }
+            let records = SessionHistory.shared.records(store)
+            history = StatsEngine.history(of: exercise.id, in: records)
+            phaseHistory = StatsEngine.phaseHistory(of: exercise.id, in: records)
+        }
+    }
+
+    /// The cardio parts it ran in, newest first: what was planned and how long was done.
+    private var cardioSection: some View {
+        Section {
+            ForEach(Array(phaseHistory.reversed().prefix(8))) { point in
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(point.date.formatted(date: .abbreviated, time: .omitted))
+                        Spacer(minLength: 12)
+                        Text("done \(Format.clock(point.doneSeconds))")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Text(point.summary)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        } header: {
+            Text("Cardio")
+        } footer: {
+            Text("Cardio phases have no sets or records – each row is the cardio part as planned.")
         }
     }
 
@@ -338,7 +388,8 @@ struct ExerciseDetailView: View {
 }
 
 /// An exercise's history as a chart: e1RM (default), top set or volume for lifts with weight, total
-/// reps for sessions without weight, the longest hold for timed moves. Records are marked in gold.
+/// reps for sessions without weight, reps per band (a line each) for band exercises, the longest hold
+/// for timed moves. Records are marked in gold (a diamond on a band's line).
 struct ExerciseProgressChart: View {
     let points: [ExercisePoint]
     let mode: ExerciseMode
@@ -376,7 +427,8 @@ struct ExerciseProgressChart: View {
 
     private func summary(_ samples: [ProgressSample], metric: ProgressMetric) -> some View {
         let records = samples.filter(\.isRecord).count
-        let best = samples.max { $0.value < $1.value }
+        // Bands: the strongest comparable session, never the most reps on a lighter band.
+        let best = ExerciseProgress.best(of: samples, metric: metric)
         return HStack(alignment: .firstTextBaseline, spacing: 16) {
             if let last = samples.last {
                 VStack(alignment: .leading, spacing: 0) {
@@ -409,15 +461,29 @@ struct ExerciseProgressChart: View {
         }
         return Chart {
             ForEach(samples) { sample in
-                LineMark(x: .value("Date", sample.date), y: .value(metric.title, plotted(sample.value, metric: metric)))
-                    .foregroundStyle(Tone.accent)
-                    .interpolationMethod(.monotone)
-                PointMark(x: .value("Date", sample.date), y: .value(metric.title, plotted(sample.value, metric: metric)))
-                    .foregroundStyle(sample.isRecord ? Tone.record : Tone.accent)
-                    .symbol(sample.isRecord ? BasicChartSymbolShape.diamond : .circle)
-                    .symbolSize(sample.isRecord ? 90 : 28)
-                    .accessibilityLabel(sample.date.formatted(date: .abbreviated, time: .omitted))
-                    .accessibilityValue(text(sample, metric: metric) + (sample.isRecord ? ", record" : ""))
+                if metric == .band {
+                    // One line per band: reps on a heavier band start lower.
+                    let band = sample.series ?? ""
+                    LineMark(x: .value("Date", sample.date), y: .value(metric.title, sample.value), series: .value("Band", band))
+                        .foregroundStyle(by: .value("Band", band))
+                        .interpolationMethod(.monotone)
+                    PointMark(x: .value("Date", sample.date), y: .value(metric.title, sample.value))
+                        .foregroundStyle(by: .value("Band", band))
+                        .symbol(sample.isRecord ? BasicChartSymbolShape.diamond : .circle)
+                        .symbolSize(sample.isRecord ? 90 : 28)
+                        .accessibilityLabel(sample.date.formatted(date: .abbreviated, time: .omitted))
+                        .accessibilityValue(text(sample, metric: metric) + (sample.isRecord ? ", record" : ""))
+                } else {
+                    LineMark(x: .value("Date", sample.date), y: .value(metric.title, plotted(sample.value, metric: metric)))
+                        .foregroundStyle(Tone.accent)
+                        .interpolationMethod(.monotone)
+                    PointMark(x: .value("Date", sample.date), y: .value(metric.title, plotted(sample.value, metric: metric)))
+                        .foregroundStyle(sample.isRecord ? Tone.record : Tone.accent)
+                        .symbol(sample.isRecord ? BasicChartSymbolShape.diamond : .circle)
+                        .symbolSize(sample.isRecord ? 90 : 28)
+                        .accessibilityLabel(sample.date.formatted(date: .abbreviated, time: .omitted))
+                        .accessibilityValue(text(sample, metric: metric) + (sample.isRecord ? ", record" : ""))
+                }
             }
             if let selected {
                 RuleMark(x: .value("Selected", selected.date))
@@ -443,19 +509,19 @@ struct ExerciseProgressChart: View {
     private func plotted(_ value: Double, metric: ProgressMetric) -> Double {
         switch metric {
         case .oneRepMax, .topSet, .volume: return unit.fromKilograms(value)
-        case .reps, .seconds: return value
+        case .reps, .seconds, .band: return value
         }
     }
 
     private func axisLabel(_ metric: ProgressMetric) -> String {
         switch metric {
         case .oneRepMax, .topSet, .volume: return unit.rawValue
-        case .reps: return "reps"
+        case .reps, .band: return "reps"
         case .seconds: return "seconds"
         }
     }
 
-    /// "96 kg", "80 kg × 3", "4.2k kg", "45 reps", "1:30".
+    /// "96 kg", "80 kg × 3", "4.2k kg", "45 reps", "24 reps · Heavy band", "1:30".
     private func text(_ sample: ProgressSample, metric: ProgressMetric) -> String {
         switch metric {
         case .oneRepMax: return Format.estimate(sample.value, unit: unit)
@@ -463,6 +529,7 @@ struct ExerciseProgressChart: View {
         case .volume: return Format.volume(sample.value, unit: unit)
         case .reps: return "\(Int(sample.value)) reps"
         case .seconds: return Format.clock(Int(sample.value))
+        case .band: return "\(Int(sample.value)) reps" + (sample.series.map { " · \($0)" } ?? "")
         }
     }
 }
@@ -527,13 +594,15 @@ struct ExerciseHistorySheet: View {
                 }
             }
             .overlay {
-                if history == nil { ProgressView() }
+                if history == nil { ProgressView("Loading history…") }
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .macSheet(width: 520, height: 600)
         .task(id: "\(exerciseKey)#\(store.historyRevision)") {
+            // At launch the history is still read off the main thread: wait for it instead of a hang.
+            if !SessionHistory.shared.isReady(store) { await SessionHistory.shared.prewarm(store).value }
             history = StatsEngine.history(of: exerciseKey, in: SessionHistory.shared.records(store))
         }
     }

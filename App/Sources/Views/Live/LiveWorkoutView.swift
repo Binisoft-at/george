@@ -641,6 +641,12 @@ struct LiveExerciseCard: View {
                 .animation(.snappy, value: item.completedSets > 0)
 
             VStack(alignment: .leading, spacing: 4) {
+                if let section = sectionTitle {
+                    Text(section)
+                        .font(.caption.weight(.heavy))
+                        .tracking(1)
+                        .foregroundStyle(.secondary)
+                }
                 HStack {
                     PlanPositionChip(position: live.planPosition(of: item))
                     Spacer()
@@ -683,7 +689,9 @@ struct LiveExerciseCard: View {
 
             StationChips(item: item)
 
-            ProgressionChip(item: item)
+            if item.isExerciseItem {
+                ProgressionChip(item: item)
+            }
 
             TipView(GeorgeTips.LiveSetTip())
 
@@ -712,7 +720,18 @@ struct LiveExerciseCard: View {
     }
 
     private func previous(for set: WorkoutSet) -> WorkoutSet? {
-        LastTime.matching(set, in: item, previous: PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store))
+        guard item.isExerciseItem else { return nil }
+        return LastTime.matching(set, in: item, previous: PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store))
+    }
+
+    /// "CONDITIONING", "STRENGTH · WARM-UP": where the exercise sits in a long workout.
+    private var sectionTitle: String? {
+        guard let block = live.content.locate(itemID: item.id).map({ live.content.blocks[$0.block] }) else { return nil }
+        let section = block.section?.trimmingCharacters(in: .whitespaces)
+        if let section, !section.isEmpty { return section.uppercased() }
+        guard live.content.hasParts, let part = block.part else { return nil }
+        let role = block.role ?? .main
+        return (role == .main ? part.displayName : "\(part.displayName) · \(role.displayName)").uppercased()
     }
 }
 
@@ -756,7 +775,10 @@ struct TutorialRow: View {
     }
 }
 
-/// "Try 62.5 kg × 8 – last time 3 reps were left." Shown before the first set of an exercise.
+/// "Try 62.5 kg × 8 – last time 3 reps were left." Shown before the first set of an exercise. A
+/// session from a plan follows the plan's rule (`ProgressionContext`: nothing in a deload or test
+/// week, the next step only at the top of the plan's rep range); a band exercise steps up to the next
+/// band on the named scale and never shows kilograms.
 struct ProgressionChip: View {
     let item: WorkoutItem
     @Environment(LiveWorkoutController.self) private var live
@@ -793,10 +815,25 @@ struct ProgressionChip: View {
     }
 
     private var suggestion: ProgressionSuggestion? {
-        let last = PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store)
+        let last = PreviousPerformanceCache.shared.entry(for: item.exerciseKey, store: store)
         let plan = item.sets.first { !$0.isDone && $0.kind != .warmup }
-        return ProgressionAdvisor.suggest(lastSets: last, mode: item.mode, plan: plan, incrementKg: live.unit.toKilograms(live.unit.increment),
-                                          intensity: live.intensity, loadStatus: loadStatus)
+        let context = LivePlanFacts.shared.context(for: item, last: last, live: live, store: store)
+        let usesBand = item.usesBand(workoutKind: live.session?.kind)
+        // Bands have no kilograms: last time counts by its reps (and its band) only, so the advice
+        // is about reps – never "Go up" to a weight – until the next band is due.
+        let lastSets = usesBand ? last?.sets.map { set -> WorkoutSet in
+            var byReps = set
+            byReps.weight = nil
+            byReps.targetWeight = nil
+            return byReps
+        } : last?.sets
+        guard let suggestion = ProgressionAdvisor.suggest(
+            lastSets: lastSets, mode: item.mode, plan: plan, incrementKg: live.unit.toKilograms(live.unit.increment),
+            intensity: live.intensity, loadStatus: loadStatus, context: context
+        ) else { return nil }
+        guard usesBand else { return suggestion }
+        return ProgressionAdvisor.nextBand(after: suggestion, lastSets: lastSets ?? [], plan: plan, repRange: context?.repRange)
+            ?? suggestion
     }
 
     /// The highest load status among the exercise's main muscles.
@@ -809,6 +846,9 @@ struct ProgressionChip: View {
     }
 
     private func title(for suggestion: ProgressionSuggestion) -> String {
+        if let band = suggestion.band {
+            return "Next band: " + (BandLevel.parse(band)?.label ?? band) + (suggestion.reps.map { " × \($0)" } ?? "")
+        }
         var parts: [String] = []
         if let weight = suggestion.weightKg { parts.append(Format.weight(weight, unit: live.unit)) }
         if let reps = suggestion.reps { parts.append("\(reps) reps") }
@@ -837,6 +877,7 @@ struct ProgressionChip: View {
                     if let weight = suggestion.weightKg { s.setValue(.weight, weight, inSession: true) }
                     if let reps = suggestion.reps { s.setValue(.reps, Double(reps), inSession: true) }
                 }
+                if let band = suggestion.band { content.setLoad(band, setID: set.id) }
             }
         }
         Haptics.success()
@@ -1062,7 +1103,8 @@ struct CheckButton: View {
 }
 
 /// Reps and weight (or time / distance) of the current set as big tiles: tap for the keypad,
-/// drag sideways to step the number.
+/// drag sideways to step the number. A band exercise shows its band instead of a weight (− and +
+/// step along the named scale), and "Can't finish?" offers the next lighter band.
 struct ValueTiles: View {
     let item: WorkoutItem
     let set: WorkoutSet
@@ -1071,17 +1113,47 @@ struct ValueTiles: View {
     /// Mac: the keypad, as a popover on the tile that was clicked.
     @State private var pad: ValuePadRequest?
 
+    private var usesBand: Bool { item.usesBand(workoutKind: live.session?.kind) }
+    private var band: BandLevel? { BandLevel.parse(set.effectiveLoad) }
+
     var body: some View {
-        HStack(spacing: 10) {
-            ForEach(fields, id: \.self) { field in
-                ValueTile(
-                    text: text(for: field),
-                    caption: caption(for: field),
-                    accessibilityName: accessibilityName(for: field),
-                    onTap: { openPad(field) },
-                    onStep: { steps in step(field, by: steps) }
-                )
-                .modifier(ValuePadPopover(request: padBinding(for: field)))
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                ForEach(fields, id: \.self) { field in
+                    ValueTile(
+                        text: text(for: field),
+                        caption: caption(for: field),
+                        accessibilityName: accessibilityName(for: field),
+                        canStep: field != .weight || !usesBand || band?.scale == .named,
+                        onTap: { openPad(field) },
+                        onStep: { steps in step(field, by: steps) }
+                    )
+                    .modifier(ValuePadPopover(request: padBinding(for: field)))
+                }
+            }
+            // While the set is being done (or always, without the Start button).
+            if usesBand, let lighter = band?.lighter, live.phase == .working || !CoachPrefs.startButton {
+                Button {
+                    useBand(lighter.text)
+                    Haptics.tap()
+                } label: {
+                    Label("Can't finish? Lighter band: \(lighter.label)", systemImage: "arrow.down.circle")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                }
+                .buttonStyle(.glass)
+                .tint(.orange)
+                .accessibilityHint("This set and the open sets after it use the \(lighter.text.lowercased())")
+            }
+        }
+    }
+
+    /// The band for this set and the open sets after it (the band really used: `setLoad`).
+    private func useBand(_ text: String?) {
+        let from = item.sets.firstIndex { $0.id == set.id } ?? 0
+        live.edit { content in
+            for later in item.sets[from...] where !later.isClosed {
+                content.setLoad(text, setID: later.id)
             }
         }
     }
@@ -1104,18 +1176,21 @@ struct ValueTiles: View {
         )
     }
 
+    /// A band exercise's `.weight` tile is its band.
     private var fields: [SetField] {
         switch item.mode {
         case .reps: return [.reps, .weight]
         case .time:
             // A stretch or yoga hold without weight: just the time (no empty "– kg" tile).
             let calm = (item.kind ?? live.session?.kind)?.isFlow == true
+            if usesBand { return [.seconds, .weight] }
             return calm && (set.effectiveWeight ?? 0) == 0 ? [.seconds] : [.seconds, .weight]
         case .distance: return [.meters, .seconds]
         }
     }
 
     private func text(for field: SetField) -> String {
+        if field == .weight && usesBand { return band?.label ?? set.effectiveLoad ?? "–" }
         guard let value = set.value(field, inSession: true) else { return "–" }
         return field == .weight ? Format.number(live.unit.fromKilograms(value)) : Format.number(value)
     }
@@ -1123,7 +1198,7 @@ struct ValueTiles: View {
     private func caption(for field: SetField) -> String {
         switch field {
         case .reps: return "reps"
-        case .weight: return live.unit.rawValue
+        case .weight: return usesBand ? "band" : live.unit.rawValue
         case .seconds: return "sec"
         case .meters: return "m"
         case .rpe: return "RPE"
@@ -1133,7 +1208,7 @@ struct ValueTiles: View {
     private func accessibilityName(for field: SetField) -> String {
         switch field {
         case .reps: return "Reps"
-        case .weight: return "Weight in \(live.unit == .kg ? "kilograms" : "pounds")"
+        case .weight: return usesBand ? "Band" : "Weight in \(live.unit == .kg ? "kilograms" : "pounds")"
         case .seconds: return "Seconds"
         case .meters: return "Meters"
         case .rpe: return "RPE"
@@ -1141,6 +1216,11 @@ struct ValueTiles: View {
     }
 
     private func step(_ field: SetField, by steps: Int) {
+        if field == .weight && usesBand {
+            // Along the named scale only: colours and own bands have no order.
+            if let next = steps > 0 ? band?.heavier : band?.lighter { useBand(next.text) }
+            return
+        }
         let size: Double
         switch field {
         case .weight: size = live.unit.toKilograms(live.unit.increment)
@@ -1162,12 +1242,14 @@ struct ValueTile: View {
     let text: String
     let caption: String
     var accessibilityName: String = ""
+    /// False: no − and + (a colour band has no next or previous one); a tap still opens the keypad.
+    var canStep = true
     let onTap: () -> Void
     let onStep: (Int) -> Void
 
     var body: some View {
         HStack(spacing: 0) {
-            stepButton(-1, symbol: "minus")
+            if canStep { stepButton(-1, symbol: "minus") }
             Button(action: onTap) {
                 VStack(spacing: 0) {
                     Text(text)
@@ -1185,7 +1267,7 @@ struct ValueTile: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            stepButton(1, symbol: "plus")
+            if canStep { stepButton(1, symbol: "plus") }
         }
         .padding(.vertical, 4)
         .background(
@@ -1195,10 +1277,11 @@ struct ValueTile: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityName.isEmpty ? caption : accessibilityName)
         .accessibilityValue(text)
-        .accessibilityHint("Swipe up or down to change, double-tap to type")
+        .accessibilityHint(canStep ? "Swipe up or down to change, double-tap to type" : "Double-tap to change")
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { onTap() }
         .accessibilityAdjustableAction { direction in
+            guard canStep else { return }
             switch direction {
             case .increment: onStep(1)
             case .decrement: onStep(-1)
@@ -1225,7 +1308,8 @@ struct ValueTile: View {
 
 // MARK: - Supersets
 
-/// A superset/circuit as one board: exercises side by side, one row per round.
+/// A superset/circuit as one board: exercises side by side, one row per round. With three or more
+/// exercises on a narrow screen the round that is due lists them one under the other.
 struct SupersetCard: View {
     let block: WorkoutBlock
     let letter: String
@@ -1233,6 +1317,18 @@ struct SupersetCard: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(ExerciseLibrary.self) private var library
     @Environment(\.liveActions) private var actions
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    /// Three or more exercises on a narrow screen: the round that is due is stacked.
+    private var stacksCurrentRound: Bool {
+        #if os(iOS)
+        return block.items.count >= 3 && sizeClass == .compact
+        #else
+        return false
+        #endif
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -1262,33 +1358,41 @@ struct SupersetCard: View {
                 }
             }
             ForEach(Array(rounds.enumerated()), id: \.offset) { _, slots in
+                let isDue = slots.contains { slot in
+                    block.items.indices.contains(slot.itemIndex) && block.items[slot.itemIndex].sets.indices.contains(slot.setIndex)
+                        && block.items[slot.itemIndex].sets[slot.setIndex].id == live.currentSet?.id
+                }
                 VStack(alignment: .leading, spacing: 6) {
                     // Warm-ups come first as a lead-in (round -1), then the rounds.
                     Text(roundTitle(slots))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.secondary)
-                    HStack(spacing: 10) {
-                        ForEach(block.items) { item in
-                            let cells = slots.filter { block.items.indices.contains($0.itemIndex) && block.items[$0.itemIndex].id == item.id }
-                            if cells.isEmpty {
-                                Text("—")
-                                    .frame(maxWidth: .infinity, minHeight: 56)
-                                    .foregroundStyle(.tertiary)
-                                    .background(Color.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            } else {
-                                VStack(spacing: 4) {
-                                    ForEach(cells, id: \.setIndex) { slot in
-                                        let set = item.sets[slot.setIndex]
-                                        SupersetCell(item: item, set: set, isCurrent: set.id == live.currentSet?.id)
-                                    }
+                    if isDue && stacksCurrentRound {
+                        VStack(spacing: 6) {
+                            ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
+                                HStack(spacing: 8) {
+                                    Text("\(letter)\(index + 1)")
+                                        .font(.caption2.weight(.heavy))
+                                        .foregroundStyle(Color.accentColor)
+                                        .frame(minWidth: 24, alignment: .leading)
+                                    Text(item.name)
+                                        .font(.subheadline.weight(.semibold))
+                                        .lineLimit(2)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                    cells(of: item, in: slots)
+                                        .frame(maxWidth: 170)
                                 }
-                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                    } else {
+                        HStack(spacing: 10) {
+                            ForEach(block.items) { item in
+                                cells(of: item, in: slots)
                             }
                         }
                     }
                     // What's due is edited right under its round, not at the bottom of the board.
-                    if slots.contains(where: { slot in block.items.indices.contains(slot.itemIndex) && block.items[slot.itemIndex].sets[slot.setIndex].id == live.currentSet?.id }),
-                       let current = currentItemInBlock, let set = live.currentSet {
+                    if isDue, let current = currentItemInBlock, let set = live.currentSet {
                         nowTiles(current, set)
                     }
                 }
@@ -1309,11 +1413,37 @@ struct SupersetCard: View {
         .padding(.top, 10)
     }
 
+    /// A round's sets of one exercise (a set and its drop sets), or a dash when it has none.
+    @ViewBuilder
+    private func cells(of item: WorkoutItem, in slots: [WorkoutContent.RoundSlot]) -> some View {
+        let found = slots.filter { block.items.indices.contains($0.itemIndex) && block.items[$0.itemIndex].id == item.id }
+        if found.isEmpty {
+            Text("—")
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .foregroundStyle(.tertiary)
+                .background(Color.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        } else {
+            VStack(spacing: 4) {
+                ForEach(found.filter { item.sets.indices.contains($0.setIndex) }, id: \.setIndex) { slot in
+                    let set = item.sets[slot.setIndex]
+                    SupersetCell(item: item, set: set, isCurrent: set.id == live.currentSet?.id)
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 8) {
             Image(systemName: block.style.symbol)
                 .foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 0) {
+                if let section = block.section?.trimmingCharacters(in: .whitespaces), !section.isEmpty {
+                    Text(section.uppercased())
+                        .font(.caption.weight(.heavy))
+                        .tracking(1)
+                        .foregroundStyle(.secondary)
+                }
                 Text("\(block.style.displayName) \(letter)")
                     .font(.title2.weight(.bold))
                 Text(roundText)
@@ -1367,8 +1497,21 @@ struct SupersetCard: View {
             Text("Now: \(current.name)")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(Color.accentColor)
+            if let notes = current.notes, !notes.isEmpty {
+                Text(notes)
+                    .font(.caption)
+                    .italic()
+                    .foregroundStyle(.secondary)
+            }
+            // A timed exercise of the round runs on its dial; the band in use can change here too.
+            if current.mode == .time {
+                TimedSetDial(item: current, set: set)
+            }
+            StationChips(item: current, offersWarmups: false)
             ValueTiles(item: current, set: set)
-            if (set.effectiveWeight ?? 0) > 0, live.phase == .working || !CoachPrefs.startButton {
+            // A band exercise goes to a lighter band (in `ValueTiles`), never to fewer kilograms.
+            if !current.usesBand(workoutKind: live.session?.kind), (set.effectiveWeight ?? 0) > 0,
+               live.phase == .working || !CoachPrefs.startButton {
                 Button {
                     actions.dropWeight(set.id, current.id)
                 } label: {
@@ -1480,7 +1623,8 @@ struct ExerciseStrip: View {
                                     }
                                 }
                                 .frame(width: 22, height: 22)
-                                Text(item.name)
+                                // A cardio phase by its phase ("Hard"), not the machine every phase shares.
+                                Text(item.displayName)
                                     .font(.caption.weight(isFocused || isDue ? .semibold : .regular))
                                     .lineLimit(1)
                                 Text("\(item.completedSets)/\(item.sets.count)")
@@ -1496,7 +1640,7 @@ struct ExerciseStrip: View {
                             .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel("\(item.name), \(item.completedSets) of \(item.sets.count) sets\(isDue ? ", due now" : "")\(item.isComplete ? ", done" : "")")
+                        .accessibilityLabel("\(item.displayName), \(item.completedSets) of \(item.sets.count) sets\(isDue ? ", due now" : "")\(item.isComplete ? ", done" : "")")
                         .id(item.id)
                     }
                 }
@@ -1588,9 +1732,12 @@ struct HowToCard: View {
     }
 }
 
-/// Small helpers at the station: warm-up sets before heavy lifts, the band in use.
+/// Small helpers at the station: warm-up sets before heavy lifts, the band in use (for this set and
+/// the open sets after it).
 struct StationChips: View {
     let item: WorkoutItem
+    /// False in a superset/circuit: warm-up sets belong before it, not between its rounds.
+    var offersWarmups = true
     @Environment(LiveWorkoutController.self) private var live
 
     var body: some View {
@@ -1610,16 +1757,23 @@ struct StationChips: View {
                 }
                 if band {
                     Menu {
-                        ForEach(["Yellow", "Red", "Green", "Blue", "Black", "Purple", "Orange"], id: \.self) { color in
-                            Button(color) { setBand(color.lowercased() + " band") }
+                        Section("Level") {
+                            ForEach(BandLevel.named, id: \.label) { level in
+                                Button(level.text) { setBand(level.text) }
+                            }
+                        }
+                        Section("Colour") {
+                            ForEach(BandLevel.colours, id: \.label) { level in
+                                Button(level.text) { setBand(level.text) }
+                            }
                         }
                         Button("No band") { setBand(nil) }
                     } label: {
-                        Label("Band: \(currentBand ?? "choose")", systemImage: "circle.dashed")
+                        Label("Band: \(currentBand.map { BandLevel.parse($0)?.label ?? $0 } ?? "choose")", systemImage: "circle.dashed")
                             .font(.caption.weight(.semibold))
                     }
                     .buttonStyle(.glass)
-                    .accessibilityHint("Changes the band for the open sets")
+                    .accessibilityHint("Changes the band for this set and the open sets after it")
                 }
                 Spacer(minLength: 0)
             }
@@ -1627,22 +1781,28 @@ struct StationChips: View {
     }
 
     private var canAddWarmups: Bool {
-        item.mode == .reps && item.completedSets == 0 && !item.sets.contains { $0.kind == .warmup }
+        offersWarmups && item.mode == .reps && item.completedSets == 0 && !item.sets.contains { $0.kind == .warmup }
             && (item.sets.compactMap(\.effectiveWeight).max() ?? 0) >= 40
     }
 
     private var isBand: Bool {
-        item.kind == .band || (item.equipment ?? "").lowercased().contains("band") || item.sets.contains { ($0.targetLoad ?? "").lowercased().contains("band") }
+        item.usesBand(workoutKind: live.session?.kind)
     }
 
+    /// The band of the set that is due (else the first open one, else the last).
     private var currentBand: String? {
-        (item.sets.first { !$0.isDone } ?? item.sets.last)?.targetLoad
+        let due = item.sets.first { $0.id == live.currentSet?.id }
+        return (due ?? item.sets.first { !$0.isClosed } ?? item.sets.last)?.effectiveLoad
     }
 
+    /// The band really used (`setLoad`) for the set that is due and the open sets after it – or every
+    /// open set when this exercise isn't due.
     private func setBand(_ band: String?) {
+        let dueID = live.currentSet?.id
+        let from = item.sets.firstIndex { $0.id == dueID } ?? 0
         live.edit { content in
-            for set in item.sets where !set.isDone {
-                content.updateSet(id: set.id) { $0.targetLoad = band }
+            for set in item.sets[from...] where !set.isClosed {
+                content.setLoad(band, setID: set.id)
             }
         }
         Haptics.tap()
