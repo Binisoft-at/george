@@ -978,7 +978,7 @@ public extension ProgramCSV {
         case unchanged
         /// The program had no notes: they are set.
         case set
-        /// "Replace templates" is on: the imported notes replace yours.
+        /// Asked to replace (`replace`): the imported notes replace yours.
         case replace
         /// Yours stay; the imported ones are added below them.
         case append
@@ -994,7 +994,7 @@ public extension ProgramCSV {
         return current.contains(incoming) ? .unchanged : .append
     }
 
-    /// The program's notes after an import: replaced only with "Replace templates", otherwise the
+    /// The program's notes after an import: replaced only when asked (`replace`), otherwise the
     /// imported notes go below yours under "— Imported <date> —".
     static func mergedNotes(existing: String, imported: String, replace: Bool, dateText: String) -> String {
         let incoming = imported.trimmingCharacters(in: .whitespacesAndNewlines)

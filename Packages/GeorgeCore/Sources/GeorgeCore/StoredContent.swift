@@ -86,7 +86,7 @@ public enum StoredContent {
     }
 
     /// What to store for `content` over the stored `old` data. `force` (an explicit replace: an import
-    /// with "Replace templates", a restore) skips the checks on the old data – the new content is
+    /// that updates the workout, a restore) skips the checks on the old data – the new content is
     /// complete by itself – but never writes data that can't be encoded.
     public static func write(
         _ content: WorkoutContent, over old: Data?, force: Bool = false,

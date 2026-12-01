@@ -68,7 +68,7 @@ extension WorkoutTemplate {
 
     /// Writes the workout unless that would lose data: stored data this build can't read, or that a
     /// newer George wrote, stays as it is (logged; the screens show it read-only). `force`: an explicit
-    /// replace (import with "Replace templates", restore). Returns false when the stored data was kept.
+    /// replace (an import that updates the workout, a restore). Returns false when the stored data was kept.
     @discardableResult
     func storeContent(_ newValue: WorkoutContent, force: Bool = false) -> Bool {
         switch StoredContent.write(newValue, over: contentData, force: force) {
