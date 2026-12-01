@@ -1656,6 +1656,10 @@ final class LiveWorkoutController {
         } else if content.isComplete {
             moment = Celebration(kind: .allDone, title: "All sets done", subtitle: "Finish when you're ready", symbol: "flag.checkered")
             VoiceCoach.shared.say("That's every set. Great work – finish when you're ready.", cue: .summary, priority: .high)
+        } else if content.nextPendingSet() == nil, content.hasWorkedSets {
+            // Nothing open any more, some of it skipped or stopped (a phase, a part).
+            moment = Celebration(kind: .allDone, title: "All done", subtitle: "Finish when you're ready", symbol: "flag.checkered")
+            VoiceCoach.shared.say("That's everything. Finish when you're ready.", cue: .summary, priority: .high)
         } else if content.part(ofBlock: ref.blockIndex) == .strength, content.awaitsCardio {
             // The strength part is done: the cardio waits for a tap (the transition card).
             moment = Celebration(kind: .allDone, title: "Strength done", subtitle: "Cardio next – start it when you're ready", symbol: "flag.checkered")
