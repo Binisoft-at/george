@@ -822,10 +822,10 @@ struct ProgressionChip: View {
         // Bands have no kilograms: last time counts by its reps (and its band) only, so the advice
         // is about reps – never "Go up" to a weight – until the next band is due.
         let lastSets = usesBand ? last?.sets.map { set -> WorkoutSet in
-            var reps = set
-            reps.weight = nil
-            reps.targetWeight = nil
-            return reps
+            var byReps = set
+            byReps.weight = nil
+            byReps.targetWeight = nil
+            return byReps
         } : last?.sets
         guard let suggestion = ProgressionAdvisor.suggest(
             lastSets: lastSets, mode: item.mode, plan: plan, incrementKg: live.unit.toKilograms(live.unit.increment),
