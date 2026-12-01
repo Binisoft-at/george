@@ -87,7 +87,11 @@ extension GeorgeStore {
                 }
                 // Imported notes go below yours (unchanged when they are there already).
                 let notes = ProgramCSV.mergedNotes(existing: program.notes, imported: imported.notes, replace: false, dateText: dateText)
-                if notes != program.notes { program.notes = notes }
+                var changed = action.target.updatedID == nil
+                if notes != program.notes {
+                    program.notes = notes
+                    changed = true
+                }
 
                 var keys: [String: UUID] = [:]
                 for templateAction in action.templates {
@@ -98,12 +102,10 @@ extension GeorgeStore {
                         guard let found = program.templates?.first(where: { $0.id == id }) else { throw ImportFailure.missing(workout.name) }
                         template = found
                         log.templates.append(TemplateBackup(template))
-                        template.name = workout.name
-                        template.subtitle = workout.subtitle
-                        template.kind = workout.kind
-                        // An explicit update: even a workout this device can't read gets the imported one.
-                        // The backup written before the import keeps the old.
-                        template.storeContent(templateAction.content, force: true)
+                        // An explicit update: even a workout this device can't read gets the imported one
+                        // (the backup written before the import keeps the old). An unchanged one keeps its
+                        // data as it is, so the same file twice changes nothing.
+                        if templateAction.changesContent { template.storeContent(templateAction.content, force: true) }
                         log.updated += 1
                     case .create(let name):
                         template = WorkoutTemplate(name: name, subtitle: workout.subtitle, kind: workout.kind, program: program,
@@ -112,16 +114,23 @@ extension GeorgeStore {
                         context.insert(template)
                         log.createdTemplates.append(template)
                     }
-                    template.notes = workout.notes
-                    template.scheduleDays = workout.scheduleDays
-                    template.tags = workout.tags
+                    if template.name != workout.name { template.name = workout.name }
+                    if template.subtitle != workout.subtitle { template.subtitle = workout.subtitle }
+                    if template.kind != workout.kind { template.kind = workout.kind }
+                    if template.notes != workout.notes { template.notes = workout.notes }
+                    if template.scheduleDays != workout.scheduleDays { template.scheduleDays = workout.scheduleDays }
+                    if template.tags != workout.tags { template.tags = workout.tags }
                     if let key = templateAction.key { keys[key] = template.id }
+                    changed = changed || templateAction.changesContent || templateAction.renamedFrom != nil
                 }
                 if var programPlan = action.plan {
                     for (key, id) in keys { programPlan.templateKeys[key] = id }
-                    program.plan = programPlan
+                    if programPlan != program.plan {
+                        program.plan = programPlan
+                        changed = true
+                    }
                 }
-                program.touch()
+                if changed { program.touch() }
                 programs.append(program)
 
                 // Planned sessions nobody has touched follow the new plan (same week, date and title).
