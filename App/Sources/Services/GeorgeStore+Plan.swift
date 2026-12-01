@@ -614,18 +614,19 @@ final class PlanListCache {
     func startLine(for template: WorkoutTemplate, store: GeorgeStore) -> GeorgeStore.WeekLine? {
         refresh(store)
         if let kept = starts[template.id] { return kept }
-        if plannedToStart == nil { plannedToStart = store.plannedSessionsToStart() }
-        let line: GeorgeStore.WeekLine?
-        if let planned = plannedToStart?[template.id] {
-            // Start picks up this session: its own week, whatever the default week is now.
-            line = planInfo(for: planned).flatMap { info in
-                info.stageLabel.map { label in
-                    GeorgeStore.WeekLine(stage: info.stage, seconds: info.seconds,
-                                         text: PlanText.line(label: label, name: template.name, seconds: info.seconds))
+        // A template without a plan has no week to show: its lists don't fetch the planned sessions.
+        var line = weekLine(for: template, on: Date(), store: store)
+        if line != nil {
+            if plannedToStart == nil { plannedToStart = store.plannedSessionsToStart() }
+            if let planned = plannedToStart?[template.id] {
+                // Start picks up this session: its own week, whatever the default week is now.
+                line = planInfo(for: planned).flatMap { info in
+                    info.stageLabel.map { label in
+                        GeorgeStore.WeekLine(stage: info.stage, seconds: info.seconds,
+                                             text: PlanText.line(label: label, name: template.name, seconds: info.seconds))
+                    }
                 }
             }
-        } else {
-            line = weekLine(for: template, on: Date(), store: store)
         }
         starts[template.id] = line
         return line
