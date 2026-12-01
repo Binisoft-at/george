@@ -909,6 +909,99 @@ final class V3Tests: XCTestCase {
         XCTAssertNil(catalog.match(for: WorkoutItem(name: "Bench")), "one shared word of four isn't the same movement")
     }
 
+    private func bundledCatalog() throws -> ExerciseCatalog {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("App/Resources/exercises.json")
+        return try ExerciseCatalog(data: try Data(contentsOf: url))
+    }
+
+    /// Names gym plans use find the gym exercise: not the air bike, a band, a stretch or a scapular
+    /// pull-up. Band, stretching and bodyweight items still get theirs.
+    func testCommonGymNamesFindTheGymExercise() throws {
+        let catalog = try bundledCatalog()
+        for id in Set(ExerciseCatalog.gymNames.values) { XCTAssertNotNil(catalog.exercise(id: id), id) }
+        let expected: [(String, WorkoutKind?, String?)] = [
+            ("Bike", nil, "fedb:Bicycling_Stationary"),
+            ("Bike", .cardio, "fedb:Bicycling_Stationary"),
+            ("Stationary Bike", nil, "fedb:Bicycling_Stationary"),
+            ("Exercise Bike", nil, "fedb:Bicycling_Stationary"),
+            ("Lat Pulldown", nil, "fedb:Wide-Grip_Lat_Pulldown"),
+            ("Lat Pull-down", nil, "fedb:Wide-Grip_Lat_Pulldown"),
+            ("Neutral-Grip Lat Pulldown", nil, "fedb:V-Bar_Pulldown"),
+            ("Split Squat", nil, "fedb:Split_Squat_with_Dumbbells"),
+            ("Split Squats", nil, "fedb:Split_Squat_with_Dumbbells"),
+            ("Bulgarian Split Squat", nil, "fedb:Split_Squat_with_Dumbbells"),
+            ("Pull-up", nil, "fedb:Pullups"),
+            ("Pull Up", nil, "fedb:Pullups"),
+            ("Pull-ups", nil, "fedb:Pullups"),
+            ("pullups", .bodyweight, "fedb:Pullups"),
+            ("Chin-ups", nil, "fedb:Chin-Up"),
+            ("Push-up", nil, "fedb:Pushups"),
+            ("Cable Fly", nil, "fedb:Cable_Crossover"),
+            ("Cable Flyes", nil, "fedb:Cable_Crossover"),
+            ("Dumbbell Fly", nil, "fedb:Dumbbell_Flyes"),
+            ("Cable Curl", nil, "fedb:Standing_Biceps_Cable_Curl"),
+            ("Machine Chest Press", nil, "fedb:Leverage_Chest_Press"),
+            ("Pec Deck", nil, "fedb:Butterfly"),
+            ("Reverse Pec Deck", nil, "fedb:Reverse_Machine_Flyes"),
+            ("Chest-Supported Row", nil, "fedb:Lying_T-Bar_Row"),
+            ("Barbell Bench Press", nil, "fedb:Barbell_Bench_Press_-_Medium_Grip"),
+            ("Deadlift", nil, "fedb:Barbell_Deadlift"),
+            ("Overhead Press", nil, "fedb:Standing_Military_Press"),
+            ("Rowing Machine", nil, "fedb:Rowing_Stationary"),
+            ("Chest Press", nil, "fedb:Cable_Chest_Press"),
+            ("Lateral Raise", nil, "fedb:Side_Lateral_Raise"),
+            ("Hip Thrust", nil, "fedb:Barbell_Hip_Thrust"),
+            ("Glute Bridge", nil, "fedb:Barbell_Glute_Bridge"),
+            ("Machine Lateral Raise", nil, nil),
+            // The name or the item's kind asks for a band or a stretch.
+            ("Band Lat Pulldown", nil, "george:band-kneeling-lat-pulldown"),
+            ("Lat Pulldown", .band, "george:band-kneeling-lat-pulldown"),
+            ("Chest Press", .band, "george:band-standing-chest-press"),
+            ("Lateral Raise", .band, "fedb:Lateral_Raise_-_With_Bands"),
+            ("Split Squat", .stretch, "fedb:Split_Squats"),
+        ]
+        for (name, kind, id) in expected {
+            XCTAssertEqual(catalog.match(for: WorkoutItem(name: name, kind: kind))?.id, id, "\(name) (\(kind?.rawValue ?? "no kind"))")
+        }
+    }
+
+    /// Names that found the right exercise before the gym names and word rules still find the same one
+    /// (from the samples and docs), and so does every library name and alias – except "Split Squats",
+    /// the stretch, which a typed name now means as the gym exercise.
+    func testNamesThatMatchedWellStillMatchTheSame() throws {
+        let catalog = try bundledCatalog()
+        let unchanged: [String: String] = [
+            "Goblet Squat": "fedb:Goblet_Squat", "Dumbbell Bench Press": "fedb:Dumbbell_Bench_Press",
+            "Romanian Deadlift": "fedb:Romanian_Deadlift", "Hack Squat": "fedb:Hack_Squat",
+            "Seated Cable Row": "fedb:Seated_Cable_Rows", "Seated Leg Curl": "fedb:Seated_Leg_Curl",
+            "Lying Leg Curl": "fedb:Lying_Leg_Curls", "Leg Press": "fedb:Leg_Press",
+            "Incline Dumbbell Press": "fedb:Incline_Dumbbell_Press", "Wide-Grip Lat Pulldown": "fedb:Wide-Grip_Lat_Pulldown",
+            "Barbell Squat": "fedb:Barbell_Squat", "Bent Over Barbell Row": "fedb:Bent_Over_Barbell_Row",
+            "Dumbbell Bicep Curl": "fedb:Dumbbell_Bicep_Curl", "Dumbbell Shoulder Press": "fedb:Dumbbell_Shoulder_Press",
+            "Pullups": "fedb:Pullups", "Pushups": "fedb:Pushups", "Chin-up": "fedb:Chin-Up", "Plank": "fedb:Plank",
+            "Side Plank": "george:side-plank", "Face Pull": "fedb:Face_Pull", "Triceps Pushdown": "fedb:Triceps_Pushdown",
+            "Leg Extension": "fedb:Leg_Extensions", "Walking Lunges": "fedb:Barbell_Walking_Lunge",
+            "Pallof Press": "fedb:Pallof_Press", "Russian Twist": "fedb:Russian_Twist",
+            "Hanging Leg Raise": "fedb:Hanging_Leg_Raise", "Dead Bug": "fedb:Dead_Bug", "Kettlebell Swing": "fedb:One-Arm_Kettlebell_Swings",
+            "Band Face Pull": "george:band-face-pull", "Band Chest Press": "george:band-standing-chest-press",
+            "Band Split Squat": "george:band-split-squat", "Banded Glute Bridge": "george:banded-glute-bridge",
+            "External Rotation with Band": "fedb:External_Rotation_with_Band", "Treadmill": "fedb:Jogging_Treadmill",
+            "Air Bike": "fedb:Air_Bike", "Cable Crossover": "fedb:Cable_Crossover", "Child's Pose": "fedb:Childs_Pose",
+            "Sleeper Stretch": "george:sleeper-stretch", "Cat-Cow": "george:cat-cow",
+        ]
+        for (name, id) in unchanged {
+            XCTAssertEqual(catalog.match(for: WorkoutItem(name: name))?.id, id, name)
+        }
+        for exercise in catalog.exercises {
+            for name in [exercise.name] + exercise.aliases where name != "Split Squats" {
+                XCTAssertEqual(catalog.match(for: WorkoutItem(name: name))?.id, catalog.exercise(named: name)?.id, name)
+            }
+        }
+    }
+
     func testReadyMadeRoutinesResolveAgainstTheBundledLibrary() throws {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

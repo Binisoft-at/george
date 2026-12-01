@@ -196,6 +196,8 @@ public final class ExerciseCatalog: @unchecked Sendable {
     private let alphabeticalRanks: [Int]
     /// Name and alias words per exercise, for fuzzy matching.
     private let nameTokens: [(exercise: LibraryExercise, tokens: Set<String>)]
+    /// `gymNames` by their words (`wordKey`), for the ids this library has.
+    private let byGymName: [String: LibraryExercise]
     private let lock = NSLock()
     private var fuzzyCache: [String: String] = [:]
     /// Muscles any exercise trains first, sorted (the muscle filter).
@@ -220,6 +222,11 @@ public final class ExerciseCatalog: @unchecked Sendable {
         }
         byID = ids
         byName = names
+        var gym: [String: LibraryExercise] = [:]
+        for (name, id) in ExerciseCatalog.gymNames {
+            if let exercise = ids[id] { gym[ExerciseCatalog.wordKey(name)] = exercise }
+        }
+        byGymName = gym
         let all = file.exercises
         searchTexts = all.map { texts[$0.id] ?? "" }
         foldedNames = all.map { ExerciseCatalog.fold($0.name) }
@@ -261,56 +268,131 @@ public final class ExerciseCatalog: @unchecked Sendable {
         byName[ExerciseCatalog.fold(name)]
     }
 
-    /// Best library match for a workout item: by id, then exact name/alias, then the closest name
-    /// that contains all its words ("Barbell Bench Press" → "Barbell Bench Press - Medium Grip").
+    /// Best library match for a workout item: by id, then a common gym name ("Lat Pulldown" is the
+    /// cable one), the exact name/alias, then the closest name that contains all its words
+    /// ("Seated Cable Row" → "Seated Cable Rows").
     public func match(for item: WorkoutItem) -> LibraryExercise? {
-        exercise(id: item.exerciseID) ?? exercise(named: item.name) ?? fuzzyMatch(item.name)
+        exercise(id: item.exerciseID) ?? gymExercise(named: item.name, kind: item.kind) ?? exercise(named: item.name)
+            ?? fuzzyMatch(item.name, kind: item.kind)
+    }
+
+    /// Names gyms use that the word match gets wrong: the stationary bike isn't the air bike, a lat
+    /// pulldown is the cable one, a split squat isn't the stretch of that name. Matched by their words,
+    /// so "Pull-ups" and "pullup" are "pull up"; they win over the library's own names ("Split Squats").
+    static let gymNames: [String: String] = [
+        "bike": "fedb:Bicycling_Stationary",
+        "stationary bike": "fedb:Bicycling_Stationary",
+        "exercise bike": "fedb:Bicycling_Stationary",
+        "spin bike": "fedb:Bicycling_Stationary",
+        "pull up": "fedb:Pullups",
+        "lat pulldown": "fedb:Wide-Grip_Lat_Pulldown",
+        "neutral grip lat pulldown": "fedb:V-Bar_Pulldown",
+        "split squat": "fedb:Split_Squat_with_Dumbbells",
+        "bulgarian split squat": "fedb:Split_Squat_with_Dumbbells",
+        "cable fly": "fedb:Cable_Crossover",
+        "cable curl": "fedb:Standing_Biceps_Cable_Curl",
+        "machine chest press": "fedb:Leverage_Chest_Press",
+        "pec deck": "fedb:Butterfly",
+        "reverse pec deck": "fedb:Reverse_Machine_Flyes",
+        "chest supported row": "fedb:Lying_T-Bar_Row",
+        "bench press": "fedb:Barbell_Bench_Press_-_Medium_Grip",
+        "barbell bench press": "fedb:Barbell_Bench_Press_-_Medium_Grip",
+        "deadlift": "fedb:Barbell_Deadlift",
+        "overhead press": "fedb:Standing_Military_Press",
+        "rowing machine": "fedb:Rowing_Stationary",
+        "rower": "fedb:Rowing_Stationary",
+    ]
+
+    /// The gym exercise a common gym name means – not for band, stretching, yoga or mobility items,
+    /// whose names mean their own version.
+    func gymExercise(named name: String, kind: WorkoutKind?) -> LibraryExercise? {
+        if let kind, [WorkoutKind.band, .stretch, .yoga, .mobility].contains(kind) { return nil }
+        return byGymName[ExerciseCatalog.wordKey(name)]
     }
 
     /// The exercise whose name (or alias) shares the most words with `name`, when one contains all
-    /// the words of the other and they overlap at least half. Exercises with pictures win ties.
-    public func fuzzyMatch(_ name: String) -> LibraryExercise? {
-        let key = ExerciseCatalog.fold(name).lowercased()
+    /// the words of the other and they overlap at least half. Exercises with pictures win ties, and
+    /// `preference` decides between names that fit about equally well.
+    public func fuzzyMatch(_ name: String, kind: WorkoutKind? = nil) -> LibraryExercise? {
+        let key = ExerciseCatalog.fold(name).lowercased() + "|" + (kind?.rawValue ?? "")
         lock.lock()
         let cached = fuzzyCache[key]
         lock.unlock()
         if let cached { return cached.isEmpty ? nil : byID[cached] }
         let query = ExerciseCatalog.tokens(name)
-        var best: (score: Double, exercise: LibraryExercise)?
+        var best: (rank: Double, exercise: LibraryExercise)?
         if !query.isEmpty {
             for entry in nameTokens {
                 let common = query.intersection(entry.tokens).count
                 guard common > 0, common == query.count || common == entry.tokens.count else { continue }
                 var score = Double(common) / Double(query.union(entry.tokens).count)
                 if !entry.exercise.images.isEmpty { score += 0.05 }
-                if score > (best?.score ?? 0) { best = (score, entry.exercise) }
+                guard score >= 0.5 else { continue }
+                let rank = score + ExerciseCatalog.preference(for: entry.exercise, words: entry.tokens, query: query, kind: kind)
+                if rank > (best?.rank ?? -1) { best = (rank, entry.exercise) }
             }
         }
-        let result = (best?.score ?? 0) >= 0.5 ? best?.exercise : nil
+        let result = best?.exercise
         lock.lock()
         fuzzyCache[key] = result?.id ?? ""
         lock.unlock()
         return result
     }
 
+    /// A nudge between names that fit about equally well: gym equipment before bands, stretches and
+    /// bodyweight versions, unless the name or the item's kind asks for them ("Band Row", "Hamstring
+    /// Stretch"). Smaller than the gap one word more or less makes, so it never turns a close name into
+    /// a distant one, and it never decides whether there is a match at all.
+    static func preference(for exercise: LibraryExercise, words: Set<String>, query: Set<String>, kind: WorkoutKind?) -> Double {
+        let bandWords: Set<String> = ["band", "banded"]
+        let isBand = exercise.kind == .band || !words.isDisjoint(with: bandWords)
+        if kind == .band || !query.isDisjoint(with: bandWords) { return isBand ? 0.1 : 0 }
+        if isBand { return -0.15 }
+        if exercise.kind == .stretch { return kind == .stretch || query.contains("stretch") ? 0 : -0.15 }
+        if kind == .bodyweight { return exercise.kind == .bodyweight ? 0.02 : 0 }
+        return gymEquipment.contains(exercise.equipment ?? "") ? 0.02 : 0
+    }
+
+    private static let gymEquipment: Set<String> = ["barbell", "dumbbell", "cable", "machine", "kettlebells", "e-z curl bar"]
+
     private static let synonyms: [String: String] = [
         "db": "dumbbell", "dbs": "dumbbell", "bb": "barbell", "kb": "kettlebell", "ez": "ez",
-        "pullup": "pull", "pullups": "pull", "pushup": "push", "pushups": "push", "chinup": "chin", "chinups": "chin",
-        "situp": "sit", "situps": "sit", "lat": "lat", "lats": "lat", "tricep": "triceps", "bicep": "biceps",
+        "lat": "lat", "lats": "lat", "tricep": "triceps", "bicep": "biceps",
+        "flye": "fly", "flyes": "fly", "flies": "fly",
     ]
     private static let stopwords: Set<String> = ["the", "a", "an", "with", "and", "on", "of", "to", "for", "in"]
+    /// Words that make one word with a following "up(s)" or "down(s)": "Pull-up", "pull ups" and
+    /// "Pullups" are all "pullup", "Lat Pull-down" is a pulldown.
+    private static let joinUp: Set<String> = ["pull", "push", "chin", "sit", "step"]
+    private static let joinDown: Set<String> = ["pull", "push"]
 
     /// Lowercased words without punctuation, plurals and filler ("Dumbbell Curls" → dumbbell, curl).
     static func tokens(_ text: String) -> Set<String> {
         let words = fold(text).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         var result = Set<String>()
-        for var word in words where !stopwords.contains(word) {
+        var index = words.startIndex
+        while index < words.endIndex {
+            var word = words[index]
+            index += 1
+            if index < words.endIndex {
+                let next = words[index]
+                if joinUp.contains(word) && (next == "up" || next == "ups") || joinDown.contains(word) && (next == "down" || next == "downs") {
+                    word += next
+                    index += 1
+                }
+            }
+            guard !stopwords.contains(word) else { continue }
             if let synonym = synonyms[word] { word = synonym }
             if word.hasSuffix("sses") { word = String(word.dropLast(2)) }
             else if word.count > 3, word.hasSuffix("s"), !word.hasSuffix("ss"), !word.hasSuffix("us") { word = String(word.dropLast()) }
             result.insert(word)
         }
         return result
+    }
+
+    /// A name's words in one order: "Pull-ups" and "pull up" give the same key.
+    static func wordKey(_ text: String) -> String {
+        tokens(text).sorted().joined(separator: " ")
     }
 
     public func imageURLs(for exercise: LibraryExercise) -> [URL] {
