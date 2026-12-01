@@ -1295,7 +1295,7 @@ final class LiveWorkoutController {
                 // A late tick that arrives after a newer one never moves the pace backwards.
                 pace.setCompleted(at: max(now, pace.lastSetAt ?? now), plannedRest: pace.lastSetAt == nil ? nil : restBeforeNext, workSeconds: work)
                 lastCompletedItemID = item.id
-                undoableTick = UndoableTick(setID: id, text: "\(item.name) · \(CoachScript.setPosition(set, in: item)) done")
+                undoableTick = UndoableTick(setID: id, text: "\(item.displayName) · \(CoachScript.setPosition(set, in: item)) done")
             }
             timedSetTask?.cancel()
             timedSetEndsAt = nil

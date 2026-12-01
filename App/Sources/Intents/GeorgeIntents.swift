@@ -75,7 +75,7 @@ enum GeorgeIntents {
             guard live.isActive else { throw GeorgeIntentError.noWorkout }
             guard live.restEndsAt != nil || live.hasPausedRest else { return "You're not resting right now." }
             live.perform(.skipRest)
-            return live.currentItem.map { "Rest skipped. Up now: \($0.name)." } ?? "Rest skipped."
+            return live.currentItem.map { "Rest skipped. Up now: \($0.displayName)." } ?? "Rest skipped."
 
         case .pause:
             guard live.isActive else { throw GeorgeIntentError.noWorkout }
@@ -99,7 +99,7 @@ enum GeorgeIntents {
 
     private static func startedMessage(_ live: LiveWorkoutController) -> String {
         guard let item = live.currentItem else { return "Go." }
-        return "Go: \(item.name)."
+        return "Go: \(item.displayName)."
     }
 
     private static func loggedMessage(_ live: LiveWorkoutController) -> String {
@@ -107,8 +107,8 @@ enum GeorgeIntents {
             return "Set done. That was the last one – finish the workout in George."
         }
         let rest = live.restRemaining()
-        if rest > 0 { return "Set done. Rest \(rest) seconds, then \(item.name)." }
-        return "Set done. Next: \(item.name)."
+        if rest > 0 { return "Set done. Rest \(rest) seconds, then \(item.displayName)." }
+        return "Set done. Next: \(item.displayName)."
     }
 }
 
