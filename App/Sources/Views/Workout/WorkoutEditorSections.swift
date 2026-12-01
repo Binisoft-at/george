@@ -600,11 +600,17 @@ final class EditorState {
 }
 
 /// What the template page tells the editor about the plan version it edits (`VersionKey`): the slots
-/// that version supplies – the block menu offers only these (`WorkoutContent.slotsOwned(by:)`) – and
-/// "Apply to all weeks" for an exercise (`WorkoutContent.applyingToAllVersions`, stored on the
-/// template, then shown again in the version being edited).
+/// that version supplies – the block menu offers only these – and "Apply to all weeks" for an
+/// exercise (`WorkoutContent.applyingToAllVersions`, stored on the template, then shown again in the
+/// version being edited). The template page sets it, e.g.:
+///
+///     editor.planVersion = PlanVersionEditing(slots: template.content.slotsOwned(by: version)) { old, new, fields in
+///         template.content = template.content.applyingToAllVersions(from: old, to: new, fields: fields)
+///         content = template.content.editingCopy(for: version)
+///     }
 struct PlanVersionEditing {
-    var slots: [BlockSlot]
+    /// `WorkoutContent.slotsOwned(by:)`; nil: every slot (the base version).
+    var slots: [BlockSlot]?
     var applyToAllVersions: (_ old: WorkoutItem, _ new: WorkoutItem, _ fields: ItemFields) -> Void
 }
 
