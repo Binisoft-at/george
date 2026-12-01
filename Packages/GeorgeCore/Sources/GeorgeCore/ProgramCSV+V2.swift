@@ -148,8 +148,11 @@ extension ProgramCSV {
                 }
                 let isNoteRow = exercise.isEmpty && !hasWeekKind && (!weekCell.isEmpty || !value("variant").isEmpty)
                     && (!value("variant_title").isEmpty || !value("notes").isEmpty)
-                // Program row: program values only.
-                if exercise.isEmpty && workoutCell.isEmpty && !isNoteRow { continue }
+                // Program row: program values only (a phase with a week is no zone row: said, not lost silently).
+                if exercise.isEmpty && workoutCell.isEmpty && !isNoteRow {
+                    if !value("cardio_phase").isEmpty { warn(line, Self.loneCardioPhase) }
+                    continue
+                }
 
                 let workoutName = workoutCell.isEmpty ? lastWorkoutName : workoutCell
                 lastWorkoutName = workoutName
@@ -176,9 +179,7 @@ extension ProgramCSV {
                     warn(line, "week_kind and week_label are read only on plan rows (workout and exercise empty) – left out")
                 }
                 guard !exercise.isEmpty else {
-                    if !value("cardio_phase").isEmpty {
-                        warn(line, "cardio_phase without an exercise is a zone row only when workout and week are empty – left out")
-                    }
+                    if !value("cardio_phase").isEmpty { warn(line, Self.loneCardioPhase) }
                     continue
                 }
                 readExerciseRow(exercise, of: w, in: p, line: line, value: value, warn: warn, fail: fail)
@@ -491,6 +492,8 @@ extension ProgramCSV {
             let values = parts.compactMap { LooseParse.seconds($0) }
             return !values.isEmpty && values.count == parts.count ? values : nil
         }
+
+        static let loneCardioPhase = "cardio_phase without an exercise is a zone row only when workout and week are empty – left out"
 
         static func weekMessage(_ raw: String) -> String {
             "week “\(raw)” – write 3, 3-6, 1/3 or 2-6/8-11"

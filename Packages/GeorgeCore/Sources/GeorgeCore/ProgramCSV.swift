@@ -352,6 +352,12 @@ public enum ProgramCSV {
                 }
                 if block.items.contains(where: { $0.phase != nil }) { content.blocks[b].restAfterRoundSeconds = 0 }
             }
+            // A phase on its own has no round to rest after: a rest_after_round written there is left
+            // out (and reported), as the export writes none.
+            for b in content.blocks.indices where !content.blocks[b].style.isGrouped
+                && content.blocks[b].items.contains(where: { $0.phase != nil }) {
+                content.blocks[b].restAfterRoundSeconds = nil
+            }
             for block in content.blocks where block.style.isGrouped {
                 guard let rounds = block.rounds, rounds > 0 else { continue }
                 let removed = content.setRounds(blockID: block.id, to: rounds)
