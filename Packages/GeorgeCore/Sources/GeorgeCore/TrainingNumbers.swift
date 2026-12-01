@@ -26,6 +26,9 @@ public extension WorkoutContent {
     /// phase is timed, not a set.
     var workingSets: Int { exerciseItems.reduce(0) { $0 + $1.workingSets } }
 
+    /// Done cardio phases – what a workout of phases only shows where others show their working sets.
+    var donePhases: Int { allItems.reduce(0) { $0 + ($1.isExerciseItem ? 0 : $1.completedSets) } }
+
     /// Volume of the done working sets (no warm-ups, × 2 for each-side moves) – what Progress, the
     /// finish screen, the share card and the exercise chart call "Volume".
     var workingVolumeKg: Double { allItems.reduce(0) { $0 + $1.workingVolumeKg } }

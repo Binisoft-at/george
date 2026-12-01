@@ -462,5 +462,12 @@ final class V8CountingTests: XCTestCase {
         XCTAssertEqual(totals.sets, 3 * 2 + 1)
         let week = StatsEngine.weekly([record(full, on: date(2026, 11, 22))], calendar: calendar, weeks: 1, now: date(2026, 11, 22))[0]
         XCTAssertEqual(week.sets, 3 * 2 + 1)
+        XCTAssertEqual(full.donePhases, phaseSets)
+        // Cardio only: no working sets, the phases are what was done.
+        var cardio = appointments()[0]
+        cardio.markPerformed(parts: [.cardio], at: date(2026, 11, 22))
+        XCTAssertEqual(cardio.workingSets, 0)
+        XCTAssertEqual(cardio.donePhases, phaseSets)
+        XCTAssertEqual(appointments()[0].donePhases, 0, "nothing done yet")
     }
 }

@@ -21,6 +21,8 @@ struct WorkoutRecap: Identifiable, Equatable {
     let volumeKg: Double
     /// Done sets without warm-ups (the share card's "SETS", like Progress).
     let workingSets: Int
+    /// Done cardio phases: the share card shows them instead of "0 SETS" for a workout of phases only.
+    let donePhases: Int
     let energyKcal: Double
     /// Measured (Apple Health, from the Watch) rather than George's estimate.
     let energyIsMeasured: Bool
@@ -99,7 +101,7 @@ struct WorkoutRecap: Identifiable, Equatable {
         return WorkoutRecap(
             id: session.id, title: session.title, date: session.startedAt ?? session.date, kind: session.kind,
             duration: session.durationSeconds, completedSets: content.completedSets, totalSets: content.totalSets,
-            volumeKg: content.workingVolumeKg, workingSets: content.workingSets,
+            volumeKg: content.workingVolumeKg, workingSets: content.workingSets, donePhases: content.donePhases,
             energyKcal: energy,
             energyIsMeasured: energyIsMeasured,
             averageHeartRate: (heartRate ?? 0) > 0 ? heartRate : nil,
@@ -276,7 +278,11 @@ struct ShareCardView: View {
         HStack(spacing: 0) {
             stat(Format.minutes(recap.duration), "TIME")
             divider
-            stat("\(recap.workingSets)", "SETS")
+            if recap.workingSets == 0 && recap.donePhases > 0 {
+                stat("\(recap.donePhases)", recap.donePhases == 1 ? "PHASE" : "PHASES")
+            } else {
+                stat("\(recap.workingSets)", "SETS")
+            }
             if recap.volumeKg > 0 {
                 divider
                 stat(Format.volume(recap.volumeKg, unit: recap.unit), "LIFTED")
