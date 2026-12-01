@@ -1,0 +1,2089 @@
+{
+  "csv-format-example" : {
+    "programs" : [
+      {
+        "name" : "Elastic Bands – Tennis",
+        "notes" : "",
+        "workouts" : [
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "External Rotation with Band",
+                    "notes" : "Elbow tucked",
+                    "perSide" : true,
+                    "restSeconds" : 30,
+                    "sets" : [
+                      {
+                        "kind" : "warmup",
+                        "targetLoad" : "light band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "warmup",
+                        "targetLoad" : "light band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "12"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "PREHAB",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Band Bent-Over Row",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  },
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Band Chest Press",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  }
+                ],
+                "restAfterRoundSeconds" : 75,
+                "rounds" : 4,
+                "section" : "MAIN",
+                "style" : "superset"
+              },
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Band Face Pull",
+                    "notes" : "Pull to eyes",
+                    "perSide" : false,
+                    "restSeconds" : 45,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "15"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Side Plank",
+                    "perSide" : true,
+                    "restSeconds" : 30,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      }
+                    ]
+                  }
+                ],
+                "section" : "CORE",
+                "style" : "single"
+              }
+            ],
+            "kind" : "band",
+            "name" : "UPPER",
+            "notes" : "",
+            "order" : 2,
+            "scheduleDays" : [
+              3,
+              5
+            ],
+            "structureSignature" : [
+              "single:name:external rotation with bandx4",
+              "superset:name:band bent-over rowx4,name:band chest pressx4",
+              "single:name:band face pullx3",
+              "single:name:side plankx3"
+            ],
+            "subtitle" : "UPPER BODY + SHOULDER\/WRIST HEALTH",
+            "tags" : [
+
+            ]
+          }
+        ]
+      }
+    ],
+    "rowCount" : 6,
+    "warnings" : [
+
+    ]
+  },
+  "elastic-bands-tennis" : {
+    "programs" : [
+      {
+        "name" : "Elastic Bands – Tennis",
+        "notes" : "",
+        "workouts" : [
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "kind" : "cardio",
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Jumping Jacks",
+                    "notes" : "Easy pace",
+                    "perSide" : false,
+                    "restSeconds" : 0,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 60
+                      }
+                    ]
+                  }
+                ],
+                "section" : "WARM-UP",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "glutes",
+                      "abductors"
+                    ],
+                    "name" : "Lateral Band Walk",
+                    "notes" : "Stay low and keep tension",
+                    "perSide" : true,
+                    "restSeconds" : 30,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "12"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "WARM-UP",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "quadriceps",
+                      "glutes"
+                    ],
+                    "name" : "Squats - With Bands",
+                    "notes" : "Stand on band; handles at shoulders",
+                    "perSide" : false,
+                    "restSeconds" : 60,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12-15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12-15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12-15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12-15"
+                      }
+                    ],
+                    "tempo" : "3-1-1"
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "hamstrings",
+                      "glutes"
+                    ],
+                    "name" : "Band Romanian Deadlift",
+                    "notes" : "Hinge at hips",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      }
+                    ]
+                  },
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "glutes"
+                    ],
+                    "name" : "Banded Glute Bridge",
+                    "notes" : "Band above knees",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "15"
+                      }
+                    ]
+                  }
+                ],
+                "restAfterRoundSeconds" : 60,
+                "rounds" : 3,
+                "section" : "MAIN",
+                "style" : "superset"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "quadriceps",
+                      "glutes"
+                    ],
+                    "name" : "Band Split Squat",
+                    "perSide" : true,
+                    "restSeconds" : 45,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "abdominals"
+                    ],
+                    "name" : "Pallof Press",
+                    "notes" : "Anti-rotation – don't let the band twist you",
+                    "perSide" : true,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  },
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "abdominals"
+                    ],
+                    "name" : "Band High-to-Low Woodchop",
+                    "perSide" : true,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  },
+                  {
+                    "kind" : "core",
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+                      "abdominals"
+                    ],
+                    "name" : "Side Plank",
+                    "perSide" : true,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      }
+                    ]
+                  }
+                ],
+                "restAfterRoundSeconds" : 45,
+                "rounds" : 3,
+                "section" : "TENNIS CORE",
+                "style" : "circuit"
+              }
+            ],
+            "kind" : "band",
+            "name" : "LOWER",
+            "notes" : "",
+            "order" : 1,
+            "scheduleDays" : [
+              2
+            ],
+            "structureSignature" : [
+              "single:name:jumping jacksx1",
+              "single:name:lateral band walkx2",
+              "single:name:squats - with bandsx4",
+              "superset:name:band romanian deadliftx3,name:banded glute bridgex3",
+              "single:name:band split squatx3",
+              "circuit:name:pallof pressx3,name:band high-to-low woodchopx3,name:side plankx3"
+            ],
+            "subtitle" : "LOWER BODY + TENNIS CORE",
+            "tags" : [
+
+            ]
+          },
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "shoulders"
+                    ],
+                    "name" : "External Rotation with Band",
+                    "notes" : "Elbow tucked to side",
+                    "perSide" : true,
+                    "restSeconds" : 30,
+                    "sets" : [
+                      {
+                        "kind" : "warmup",
+                        "targetLoad" : "light band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "warmup",
+                        "targetLoad" : "light band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "12"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "PREHAB",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "middle back",
+                      "lats"
+                    ],
+                    "name" : "Band Bent-Over Row",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  },
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "chest",
+                      "triceps"
+                    ],
+                    "name" : "Band Chest Press",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  }
+                ],
+                "restAfterRoundSeconds" : 75,
+                "rounds" : 4,
+                "section" : "MAIN",
+                "style" : "superset"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "shoulders",
+                      "traps"
+                    ],
+                    "name" : "Band Face Pull",
+                    "notes" : "Pull to eyes; thumbs back",
+                    "perSide" : false,
+                    "restSeconds" : 45,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "15"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "shoulders"
+                    ],
+                    "name" : "Shoulder Press - With Bands",
+                    "perSide" : false,
+                    "restSeconds" : 60,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "forearms"
+                    ],
+                    "name" : "Band Wrist Extension",
+                    "notes" : "Slow eccentric",
+                    "perSide" : true,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "15"
+                      }
+                    ]
+                  },
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "forearms"
+                    ],
+                    "name" : "Band Wrist Flexion",
+                    "perSide" : true,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "light band",
+                        "targetReps" : "15"
+                      }
+                    ]
+                  }
+                ],
+                "restAfterRoundSeconds" : 30,
+                "rounds" : 2,
+                "section" : "WRIST",
+                "style" : "superset"
+              }
+            ],
+            "kind" : "band",
+            "name" : "UPPER",
+            "notes" : "",
+            "order" : 2,
+            "scheduleDays" : [
+              3,
+              5
+            ],
+            "structureSignature" : [
+              "single:name:external rotation with bandx4",
+              "superset:name:band bent-over rowx4,name:band chest pressx4",
+              "single:name:band face pullx3",
+              "single:name:shoulder press - with bandsx3",
+              "superset:name:band wrist extensionx2,name:band wrist flexionx2"
+            ],
+            "subtitle" : "UPPER BODY + SHOULDER\/WRIST HEALTH",
+            "tags" : [
+
+            ]
+          },
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "quadriceps",
+                      "shoulders"
+                    ],
+                    "name" : "Band Squat to Press",
+                    "perSide" : false,
+                    "restSeconds" : 60,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "12"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "lats",
+                      "middle back"
+                    ],
+                    "name" : "Band Single-Arm Row",
+                    "perSide" : true,
+                    "restSeconds" : 45,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "heavy band",
+                        "targetReps" : "12"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "bodyweight",
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+                      "quadriceps",
+                      "glutes"
+                    ],
+                    "name" : "Lateral Bound",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      }
+                    ]
+                  },
+                  {
+                    "kind" : "bodyweight",
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+                      "calves"
+                    ],
+                    "name" : "Split-Step Drill",
+                    "notes" : "Stay on the balls of your feet",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      }
+                    ]
+                  },
+                  {
+                    "kind" : "band",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "abdominals"
+                    ],
+                    "name" : "Band Forehand Rotation",
+                    "perSide" : true,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetLoad" : "medium band",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  }
+                ],
+                "restAfterRoundSeconds" : 60,
+                "rounds" : 4,
+                "section" : "CONDITIONING",
+                "style" : "circuit"
+              }
+            ],
+            "kind" : "band",
+            "name" : "FULLY",
+            "notes" : "",
+            "order" : 3,
+            "scheduleDays" : [
+              1
+            ],
+            "structureSignature" : [
+              "single:name:band squat to pressx3",
+              "single:name:band single-arm rowx3",
+              "circuit:name:lateral boundx4,name:split-step drillx4,name:band forehand rotationx4"
+            ],
+            "subtitle" : "FULL BODY + TENNIS CONDITIONING",
+            "tags" : [
+
+            ]
+          },
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "kind" : "mobility",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "lower back"
+                    ],
+                    "name" : "Cat-Cow",
+                    "perSide" : false,
+                    "restSeconds" : 0,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MOBILITY",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "mobility",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "hamstrings",
+                      "quadriceps"
+                    ],
+                    "name" : "World's Greatest Stretch",
+                    "perSide" : true,
+                    "restSeconds" : 15,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "5"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "5"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MOBILITY",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "mobility",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "middle back"
+                    ],
+                    "name" : "Thoracic Open Book",
+                    "perSide" : true,
+                    "restSeconds" : 15,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MOBILITY",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "stretch",
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+                      "shoulders"
+                    ],
+                    "name" : "Sleeper Stretch",
+                    "notes" : "Gentle – no pain",
+                    "perSide" : true,
+                    "restSeconds" : 10,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      }
+                    ]
+                  }
+                ],
+                "section" : "STRETCH",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "yoga",
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+                      "lower back"
+                    ],
+                    "name" : "Child's Pose",
+                    "perSide" : false,
+                    "restSeconds" : 0,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 60
+                      }
+                    ]
+                  }
+                ],
+                "section" : "STRETCH",
+                "style" : "single"
+              }
+            ],
+            "kind" : "mobility",
+            "name" : "PRE&MOB",
+            "notes" : "",
+            "order" : 4,
+            "scheduleDays" : [
+
+            ],
+            "structureSignature" : [
+              "single:name:cat-cowx1",
+              "single:name:world's greatest stretchx2",
+              "single:name:thoracic open bookx2",
+              "single:name:sleeper stretchx2",
+              "single:name:child's posex1"
+            ],
+            "subtitle" : "PREHAB + MOBILITY",
+            "tags" : [
+
+            ]
+          }
+        ]
+      }
+    ],
+    "rowCount" : 27,
+    "warnings" : [
+
+    ]
+  },
+  "gym-strength-block" : {
+    "programs" : [
+      {
+        "name" : "Gym – Strength Block",
+        "notes" : "",
+        "workouts" : [
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "chest",
+                      "triceps"
+                    ],
+                    "name" : "Barbell Bench Press",
+                    "perSide" : false,
+                    "restSeconds" : 120,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8",
+                        "targetWeight" : "60.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8",
+                        "targetWeight" : "60.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8",
+                        "targetWeight" : "60.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8",
+                        "targetWeight" : "60.0"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "middle back",
+                      "lats"
+                    ],
+                    "name" : "Bent Over Barbell Row",
+                    "perSide" : false,
+                    "restSeconds" : 90,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "50.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "50.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "50.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "50.0"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "shoulders",
+                      "triceps"
+                    ],
+                    "name" : "Dumbbell Shoulder Press",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "16.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "16.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "16.0"
+                      }
+                    ]
+                  },
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "lats",
+                      "biceps"
+                    ],
+                    "name" : "Wide-Grip Lat Pulldown",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12",
+                        "targetWeight" : "45.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12",
+                        "targetWeight" : "45.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12",
+                        "targetWeight" : "45.0"
+                      }
+                    ]
+                  }
+                ],
+                "restAfterRoundSeconds" : 60,
+                "rounds" : 3,
+                "section" : "MAIN",
+                "style" : "superset"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "biceps"
+                    ],
+                    "name" : "Dumbbell Bicep Curl",
+                    "perSide" : false,
+                    "restSeconds" : 60,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12",
+                        "targetWeight" : "10.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12",
+                        "targetWeight" : "10.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12",
+                        "targetWeight" : "10.0"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "ARMS",
+                "style" : "single"
+              }
+            ],
+            "kind" : "gym",
+            "name" : "UPPER",
+            "notes" : "",
+            "order" : 1,
+            "scheduleDays" : [
+              2
+            ],
+            "structureSignature" : [
+              "single:name:barbell bench pressx4",
+              "single:name:bent over barbell rowx4",
+              "superset:name:dumbbell shoulder pressx3,name:wide-grip lat pulldownx3",
+              "single:name:dumbbell bicep curlx3"
+            ],
+            "subtitle" : "CHEST + BACK + SHOULDERS",
+            "tags" : [
+
+            ]
+          },
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "quadriceps",
+                      "glutes"
+                    ],
+                    "name" : "Barbell Squat",
+                    "perSide" : false,
+                    "restSeconds" : 150,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "6",
+                        "targetWeight" : "80.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "6",
+                        "targetWeight" : "80.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "6",
+                        "targetWeight" : "80.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "6",
+                        "targetWeight" : "80.0"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "hamstrings",
+                      "glutes",
+                      "lower back"
+                    ],
+                    "name" : "Romanian Deadlift",
+                    "perSide" : false,
+                    "restSeconds" : 120,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "60.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "60.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10",
+                        "targetWeight" : "60.0"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "quadriceps",
+                      "glutes"
+                    ],
+                    "name" : "Walking Lunges",
+                    "perSide" : true,
+                    "restSeconds" : 90,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12",
+                        "targetWeight" : "12.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12",
+                        "targetWeight" : "12.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12",
+                        "targetWeight" : "12.0"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "core",
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+                      "abdominals"
+                    ],
+                    "name" : "Plank",
+                    "perSide" : false,
+                    "restSeconds" : 45,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 45
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 45
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 45
+                      }
+                    ]
+                  }
+                ],
+                "section" : "CORE",
+                "style" : "single"
+              }
+            ],
+            "kind" : "gym",
+            "name" : "LOWER",
+            "notes" : "",
+            "order" : 2,
+            "scheduleDays" : [
+              4
+            ],
+            "structureSignature" : [
+              "single:name:barbell squatx4",
+              "single:name:romanian deadliftx3",
+              "single:name:walking lungesx3",
+              "single:name:plankx3"
+            ],
+            "subtitle" : "LEGS + CORE",
+            "tags" : [
+
+            ]
+          },
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "lower back",
+                      "hamstrings",
+                      "glutes"
+                    ],
+                    "name" : "Deadlift",
+                    "perSide" : false,
+                    "restSeconds" : 180,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "5",
+                        "targetWeight" : "100.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "5",
+                        "targetWeight" : "100.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "5",
+                        "targetWeight" : "100.0"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "bodyweight",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "lats",
+                      "biceps"
+                    ],
+                    "name" : "Pullups",
+                    "perSide" : false,
+                    "restSeconds" : 120,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "bodyweight",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "chest",
+                      "triceps"
+                    ],
+                    "name" : "Pushups",
+                    "perSide" : false,
+                    "restSeconds" : 60,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "15"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "15"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "kind" : "gym",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "glutes",
+                      "hamstrings"
+                    ],
+                    "name" : "Kettlebell Swing",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "15",
+                        "targetWeight" : "16.0"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "15",
+                        "targetWeight" : "16.0"
+                      }
+                    ]
+                  },
+                  {
+                    "kind" : "core",
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+                      "abdominals",
+                      "obliques"
+                    ],
+                    "name" : "Russian Twist",
+                    "perSide" : false,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "20"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "20"
+                      }
+                    ]
+                  }
+                ],
+                "restAfterRoundSeconds" : 60,
+                "rounds" : 2,
+                "section" : "FINISHER",
+                "style" : "circuit"
+              }
+            ],
+            "kind" : "gym",
+            "name" : "FULL",
+            "notes" : "",
+            "order" : 3,
+            "scheduleDays" : [
+              6
+            ],
+            "structureSignature" : [
+              "single:name:deadliftx3",
+              "single:name:pullupsx3",
+              "single:name:pushupsx3",
+              "circuit:name:kettlebell swingx2,name:russian twistx2"
+            ],
+            "subtitle" : "FULL BODY",
+            "tags" : [
+
+            ]
+          }
+        ]
+      }
+    ],
+    "rowCount" : 14,
+    "warnings" : [
+
+    ]
+  },
+  "v1-with-week-column" : {
+    "programs" : [
+      {
+        "name" : "Home Basics",
+        "notes" : "",
+        "workouts" : [
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Goblet Squat",
+                    "perSide" : false,
+                    "restSeconds" : 90,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Push-up",
+                    "notes" : "Full range",
+                    "perSide" : false,
+                    "restSeconds" : 60,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8-12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8-12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8-12"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Goblet Squat",
+                    "perSide" : false,
+                    "restSeconds" : 90,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Push-up",
+                    "notes" : "Full range",
+                    "perSide" : false,
+                    "restSeconds" : 60,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8-12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8-12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8-12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "8-12"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              }
+            ],
+            "kind" : "gym",
+            "name" : "DAY A",
+            "notes" : "",
+            "order" : 1,
+            "scheduleDays" : [
+
+            ],
+            "structureSignature" : [
+              "single:name:goblet squatx3",
+              "single:name:push-upx3",
+              "single:name:goblet squatx4",
+              "single:name:push-upx4"
+            ],
+            "subtitle" : "",
+            "tags" : [
+
+            ]
+          },
+          {
+            "blocks" : [
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Hip Hinge",
+                    "perSide" : false,
+                    "restSeconds" : 90,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "10"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Plank",
+                    "perSide" : false,
+                    "restSeconds" : 30,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 30
+                      }
+                    ]
+                  }
+                ],
+                "section" : "CORE",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "reps",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Hip Hinge",
+                    "perSide" : false,
+                    "restSeconds" : 90,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12"
+                      },
+                      {
+                        "kind" : "working",
+                        "targetReps" : "12"
+                      }
+                    ]
+                  }
+                ],
+                "section" : "MAIN",
+                "style" : "single"
+              },
+              {
+                "items" : [
+                  {
+                    "links" : [
+
+                    ],
+                    "mode" : "time",
+                    "muscles" : [
+
+                    ],
+                    "name" : "Plank",
+                    "perSide" : false,
+                    "restSeconds" : 30,
+                    "sets" : [
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 40
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 40
+                      },
+                      {
+                        "kind" : "working",
+                        "targetSeconds" : 40
+                      }
+                    ]
+                  }
+                ],
+                "section" : "CORE",
+                "style" : "single"
+              }
+            ],
+            "kind" : "gym",
+            "name" : "DAY B",
+            "notes" : "",
+            "order" : 2,
+            "scheduleDays" : [
+
+            ],
+            "structureSignature" : [
+              "single:name:hip hingex3",
+              "single:name:plankx3",
+              "single:name:hip hingex3",
+              "single:name:plankx3"
+            ],
+            "subtitle" : "",
+            "tags" : [
+
+            ]
+          }
+        ]
+      }
+    ],
+    "rowCount" : 8,
+    "warnings" : [
+
+    ]
+  }
+}

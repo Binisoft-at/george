@@ -1,0 +1,9 @@
+program,workout,Week,section,exercise,sets,reps,duration,RIR,rest,notes
+Home Basics,DAY A,1,MAIN,Goblet Squat,3,10,,3,90,
+Home Basics,DAY A,1,MAIN,Push-up,3,8-12,,2-3,60,Full range
+Home Basics,DAY A,2,MAIN,Goblet Squat,4,8,,2,90,
+Home Basics,DAY A,2,MAIN,Push-up,4,8-12,,2,60,Full range
+Home Basics,DAY B,1,MAIN,Hip Hinge,3,10,,3,90,
+Home Basics,DAY B,1,CORE,Plank,3,,30s,,30,
+Home Basics,DAY B,2,MAIN,Hip Hinge,3,12,,2,90,
+Home Basics,DAY B,2,CORE,Plank,3,,40s,,30,
