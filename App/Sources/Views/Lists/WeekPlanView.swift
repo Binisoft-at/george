@@ -187,14 +187,15 @@ struct WeekPlanView: View {
         var current: Int?
         if case .week(let week)? = plan.position(on: Date(), calendar: calendar) { current = week }
         let templates = program.orderedTemplates.filter(\.isPlannable)
-        let overviews = templates.map { (name: $0.name, rows: $0.content.weekOverview(plan: plan)) }
-        let count = plan.weekCount ?? overviews.map(\.rows.count).max() ?? 0
+        let overviews = templates.map { template in (name: template.name, rows: template.content.weekOverview(plan: plan)) }
+        let count = plan.weekCount ?? overviews.map { overview in overview.rows.count }.max() ?? 0
         weeks = (count > 0 ? Array(1...count) : []).map { week in
+            let rows = overviews.map { overview in (name: overview.name, row: overview.rows.first { row in row.week == week }) }
             var titles: [String] = []
-            for title in overviews.flatMap({ $0.rows.first { $0.week == week }?.versionTitles ?? [] }) where !titles.contains(title) {
+            for title in rows.flatMap({ entry in entry.row?.versionTitles ?? [] }) where !titles.contains(title) {
                 titles.append(title)
             }
-            let cardio = overviews.map { (name: $0.name, seconds: $0.rows.first { $0.week == week }?.cardioSeconds ?? 0) }
+            let cardio = rows.map { entry in (name: entry.name, seconds: entry.row?.cardioSeconds ?? 0) }
             return WeekEntry(week: week, dates: plan.dates(ofWeek: week, calendar: calendar).map { PlanText.dayRange($0, calendar: calendar) },
                              badge: PlanText.weekBadge(week: week, plan: plan), titles: titles,
                              cardio: PlanText.cardioLine(cardio), isCurrent: week == current)
