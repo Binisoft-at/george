@@ -58,8 +58,24 @@ handbook workflows are synced from it – change them there, never here.
   and alternatives live in its content (`plan`); sessions never carry them. A session is made by
   resolving its template for a week (`GeorgeStore+Weeks.swift`: `stageChoice`, `resolvedContent`)
   and keeps where it came from in `origin` (planned prescription, the choice made); a workout
-  without a plan or parts, in a program without one, is copied as before (`sessionCopy`). Backups
+  without a plan or parts, in a program without one, is copied as before (`sessionCopy`). A
+  program plan with only the import's keys (`program_key`, the `workout_key` map;
+  `ProgramPlan.shapesSessions` false) counts as no plan, so its workouts stay format 2. Backups
   carry the plan bytes as stored (`BackupArchive.Program.plan`).
+- Planned (Soll), chosen and done: `origin.planned` is the calendar week's prescription. While a
+  session is still planned it follows its template: a re-import refreshes an untouched planned
+  session and Start options re-resolve it for another week or alternative (`refreshPlannedContent`,
+  `reresolve`, GeorgeCore `PlanResolution.refreshed`), both rebuilding `origin` from the template's
+  current data (the first planned day kept). From Start on, the session and its `origin` are frozen:
+  later template edits and imports never touch it, so its history shows what was planned when it ran.
+- Hand edits of a planned plan session (`WorkoutContent.recordingHandEdit`): any edit of what it
+  prescribes – exercises, sets, targets, loads, notes; ticks and logged numbers aside – sets
+  `origin.userEdited`, so it is no longer refreshable: a re-import or another week leaves it alone
+  unless "Replace your changes?" is confirmed, and loads typed into it survive. `editedParts` holds
+  only the parts whose structure changed (`prescriptionSignature`: exercises, sets, targets – not
+  loads or notes); only those read as "edited by hand" and adapted (`SessionOrigin.changedByHand`,
+  `adaptation(of:)`), so typing a load keeps the plan's progression suggestions. A hand edit never
+  changes `origin.planned`.
 - `WorkoutSession.volumeKg` (a stored list number): total volume, warm-ups included, when v7 wrote
   it; working volume (warm-ups left out) when v8 wrote it. Old sessions aren't rewritten, so nothing
   compares or charts the stored number any more – Stats and Energy read `workingVolumeKg` from the
@@ -81,8 +97,10 @@ handbook workflows are synced from it – change them there, never here.
   a set ticked on the iPhone doesn't make an idle Mac rebuild its history or Today. The history index
   (`SessionHistory`, GeorgeCore `HistoryIndex`) decodes only workouts that are new or changed since
   it last looked (the first build decodes on all cores – off the main thread when the launch task
-  prewarms it, `SessionHistory.prewarm`; Stats shows "Loading history…" and Energy waits until it is
-  in, other callers still get it synchronously); the muscle engine and "last time" rebuild only
+  prewarms it, `SessionHistory.prewarm`; Stats and exercise history show "Loading history…", Energy,
+  Today's muscle cards and Up next's readiness wait until it is in (`MuscleAnalytics.historyIsReady`),
+  and week lines and unit counts read only the workouts they need meanwhile; other callers still get
+  it synchronously); the muscle engine and "last time" rebuild only
   when its records really changed. Lists of numbers fetch without the content (`sessionScalars`) and by
   date (`fetchSessions(datedFrom:)`) instead of the whole log. No screen keeps an unfiltered query of
   every workout: the Workouts list and Search query all but workouts in progress (those come from
