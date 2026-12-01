@@ -171,7 +171,16 @@ extension ProgramCSV {
                     p.noteRows.append((line, w.name, TargetKey(variant: variant, weeks: weeks), value("variant_title"), value("notes")))
                     continue
                 }
-                guard !exercise.isEmpty else { continue }
+                // Plan and zone values on a workout or exercise row would be lost silently.
+                if hasWeekKind {
+                    warn(line, "week_kind and week_label are read only on plan rows (workout and exercise empty) – left out")
+                }
+                guard !exercise.isEmpty else {
+                    if !value("cardio_phase").isEmpty {
+                        warn(line, "cardio_phase without an exercise is a zone row only when workout and week are empty – left out")
+                    }
+                    continue
+                }
                 readExerciseRow(exercise, of: w, in: p, line: line, value: value, warn: warn, fail: fail)
             }
 

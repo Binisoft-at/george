@@ -696,6 +696,20 @@ final class V8ImportTests: XCTestCase {
             "Line 4: after_each_round puts an active recovery right before the cool-down – leave recovery_placement empty for recovery only between rounds",
             "Line 7: between_rounds changes nothing here: the group has no active_recovery phase and no rest_after_round",
         ])
+        // Plan and zone values where they aren't read are said, not lost silently.
+        let misplaced = try ProgramCSV.parse("""
+        # George program CSV v2
+        workout,week,week_kind,cardio_phase,exercise,sets
+        A,7,deload,,,
+        A,,,zone2,,
+        A,,deload,,Squat,3
+        """)
+        XCTAssertEqual(misplaced.errors, [])
+        XCTAssertEqual(misplaced.warnings.map(\.text), [
+            "Line 3: week_kind and week_label are read only on plan rows (workout and exercise empty) – left out",
+            "Line 4: cardio_phase without an exercise is a zone row only when workout and week are empty – left out",
+            "Line 5: week_kind and week_label are read only on plan rows (workout and exercise empty) – left out",
+        ])
         // Without program values the file may update a program that has a start; a new one has none.
         let missingStart = "Imported Program has weeks but no program_start – George can't show the current week; you choose the week before Start"
         XCTAssertEqual(ImportPlanner.plan(result, existing: [], sessions: []).warnings.last?.message, missingStart)
