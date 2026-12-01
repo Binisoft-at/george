@@ -473,6 +473,19 @@ final class V8ImportTests: XCTestCase {
         XCTAssertTrue(plan.programs[0].templates.allSatisfy { !$0.changesContent && $0.key == nil })
         XCTAssertFalse(plan.needsConfirmation)
         XCTAssertEqual(plan.programs[0].notes, .unchanged)
+
+        // The same file into another program (as a v7 import "into" one could): the exported ids of the
+        // original's workouts make copies there – an update by name where one is named the same.
+        let upper = ExistingTemplate(id: UUID(), name: templates[0].name, content: templates[0].content)
+        let other = ExistingProgram(id: UUID(), name: "Other", templates: [upper])
+        let copy = ImportPlanner.plan(result, existing: [existing, other], sessions: [], destinations: [0: .into(other.id)])
+        XCTAssertEqual(copy.errors, [])
+        XCTAssertEqual(copy.programs[0].templates.map(\.target),
+                       [ImportPlan.Target.update(upper.id, matchedBy: .name)] + sample.workouts.dropFirst().map { ImportPlan.Target.create($0.name) })
+        // Found by itself, the program's ids must be its own: a workout moved to another program is an error.
+        let moved = ExistingProgram(id: programID, name: existing.name, templates: Array(templates.dropFirst()))
+        let elsewhere = ExistingProgram(id: UUID(), name: "Elsewhere", templates: [templates[0]])
+        XCTAssertFalse(ImportPlanner.plan(result, existing: [moved, elsewhere], sessions: []).canApply)
     }
 
     /// A single workout shared as CSV (no program values, no zone rows) and imported again updates
@@ -511,6 +524,19 @@ final class V8ImportTests: XCTestCase {
         let into = ImportPlanner.plan(result, existing: [original], sessions: [])
         XCTAssertEqual(into.programs[0].target, .update(original.id, matchedBy: .key))
         XCTAssertEqual(into.programs[0].plan?.key, "twelve-weeks")
+        // Into another program chosen in the preview: it keeps its own key (none stays none), so the
+        // next import still finds the original by key instead of two programs with one key.
+        let other = ExistingProgram(id: UUID(), name: "Other", plan: ProgramPlan(key: "other"))
+        let plain = ExistingProgram(id: UUID(), name: "Plain")
+        let chosen = ImportPlanner.plan(result, existing: [original, other, plain], sessions: [], destinations: [0: .into(other.id)])
+        XCTAssertEqual(chosen.programs[0].target, .update(other.id, matchedBy: .chosen))
+        XCTAssertEqual(chosen.programs[0].plan?.key, "other")
+        let intoPlain = ImportPlanner.plan(result, existing: [original, other, plain], sessions: [], destinations: [0: .into(plain.id)])
+        XCTAssertNil(intoPlain.programs[0].plan?.key)
+        XCTAssertEqual(intoPlain.programs[0].plan?.weekCount, 12)
+        // Nobody else has the key: the chosen program takes it.
+        XCTAssertEqual(ImportPlanner.plan(result, existing: [plain], sessions: [], destinations: [0: .into(plain.id)]).programs[0].plan?.key,
+                       "twelve-weeks")
     }
 
     // MARK: - Export
@@ -703,13 +729,24 @@ final class V8ImportTests: XCTestCase {
         A,7,deload,,,
         A,,,zone2,,
         A,,deload,,Squat,3
+        ,3,,zone2,,
         """)
         XCTAssertEqual(misplaced.errors, [])
         XCTAssertEqual(misplaced.warnings.map(\.text), [
             "Line 3: week_kind and week_label are read only on plan rows (workout and exercise empty) – left out",
             "Line 4: cardio_phase without an exercise is a zone row only when workout and week are empty – left out",
             "Line 5: week_kind and week_label are read only on plan rows (workout and exercise empty) – left out",
+            "Line 6: cardio_phase without an exercise is a zone row only when workout and week are empty – left out",
         ])
+        XCTAssertNil(misplaced.programs[0].plan, "a phase with a week makes no zone row")
+        // A phase on its own has no round to rest after either.
+        let single = try ProgramCSV.parse("""
+        # George program CSV v2
+        workout,training_part,cardio_phase,exercise,duration,rest_after_round
+        A,cardio,zone2,Bike,20 min,60
+        """)
+        XCTAssertEqual(single.warnings.map(\.text), ["Line 3: Rest on a cardio phase is left out: phases run back to back – add an active_recovery phase"])
+        XCTAssertNil(single.programs[0].workouts[0].content.blocks[0].restAfterRoundSeconds)
         // Without program values the file may update a program that has a start; a new one has none.
         let missingStart = "Imported Program has weeks but no program_start – George can't show the current week; you choose the week before Start"
         XCTAssertEqual(ImportPlanner.plan(result, existing: [], sessions: []).warnings.last?.message, missingStart)

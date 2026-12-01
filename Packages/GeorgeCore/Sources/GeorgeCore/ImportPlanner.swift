@@ -154,7 +154,8 @@ public enum ImportPlanner {
                                            content: workout.content, keptLoads: 0, changesContent: true, key: storedKey))
                     continue
                 }
-                guard let match = templateMatch(for: workout, in: program, existing: existing, errors: &errors) else {
+                guard let match = templateMatch(for: workout, in: program, chosen: target == .update(program.id, matchedBy: .chosen),
+                                                existing: existing, errors: &errors) else {
                     templates.append(.init(importedIndex: workoutIndex, target: .create(workout.name), renamedFrom: nil,
                                            content: workout.content, keptLoads: 0, changesContent: true, key: storedKey))
                     continue
@@ -182,9 +183,10 @@ public enum ImportPlanner {
             var plan: ProgramPlan?
             if var imported = imported.plan {
                 if let key = imported.key, UUID(uuidString: key) != nil { imported.key = nil }
-                // A copy ("New program") doesn't take a key another program has: a re-import keeps
-                // updating the original.
-                if case .create = target, let key = imported.key, existing.contains(where: { $0.plan?.key == key }) {
+                // A copy ("New program") or another program chosen in the preview doesn't take a key
+                // another program has: a re-import keeps updating the original (two programs with one
+                // key would make the next import ambiguous).
+                if let key = imported.key, existing.contains(where: { $0.id != target.updatedID && $0.plan?.key == key }) {
                     imported.key = nil
                 }
                 if let current = program?.plan {
@@ -264,9 +266,11 @@ public enum ImportPlanner {
         return create(imported.name)
     }
 
-    /// The template of `program` a workout updates; nil for a new one (or an error).
-    private static func templateMatch(for workout: ImportedWorkout, in program: ExistingProgram, existing: [ExistingProgram],
-                                      errors: inout [CSVWarning]) -> (id: UUID, by: ImportPlan.Match)? {
+    /// The template of `program` a workout updates; nil for a new one (or an error). `chosen`: the
+    /// program was picked in the preview ("Into …"), so ids George exported from another program's
+    /// workouts make copies there instead of an error (as importing a file into another program did).
+    private static func templateMatch(for workout: ImportedWorkout, in program: ExistingProgram, chosen: Bool,
+                                      existing: [ExistingProgram], errors: inout [CSVWarning]) -> (id: UUID, by: ImportPlan.Match)? {
         func owner(of id: UUID) -> (program: ExistingProgram, template: ExistingTemplate)? {
             for other in existing {
                 if let template = other.templates.first(where: { $0.id == id }) { return (other, template) }
@@ -285,7 +289,7 @@ public enum ImportPlanner {
             }
             if let id = UUID(uuidString: key) {
                 if program.templates.contains(where: { $0.id == id }) { return (id, .id) }
-                if elsewhere(id, key: key) { return nil }
+                if !chosen, elsewhere(id, key: key) { return nil }
             }
         }
         let named = program.templates.filter { $0.name.caseInsensitiveCompare(workout.name) == .orderedSame }
