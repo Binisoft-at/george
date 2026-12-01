@@ -550,6 +550,63 @@ final class V8ImportTests: XCTestCase {
         XCTAssertEqual(phase.zone, "Z2")
     }
 
+    /// A plan too long for one answer comes as one block per workout, each with the same head (marker,
+    /// header, program row, plan rows, zone rows). Imported one after another they fill one program:
+    /// the next block finds it by program_key, adds its workout and keeps the ones before; the calendar,
+    /// the intensity guide and every workout key stay. Importing a block again updates only its workout.
+    func testABlockPerWorkoutFillsOneProgram() throws {
+        let lines = try Self.text(Self.repoFile("samples/strength-cardio-weeks.csv"))
+            .split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let startA = try XCTUnwrap(lines.firstIndex { $0.contains(",FULL BODY A,") })
+        let startC = try XCTUnwrap(lines.firstIndex { $0.contains(",FULL BODY C,") })
+        let head = lines[..<startA]
+        let whole = try ProgramCSV.parse(lines.joined(separator: "\n"))
+        let blockA = try ProgramCSV.parse((head + lines[startA..<startC]).joined(separator: "\n"))
+        let blockC = try ProgramCSV.parse((head + lines[startC...]).joined(separator: "\n"))
+        for block in [blockA, blockC] {
+            XCTAssertEqual(block.errors, [])
+            XCTAssertEqual(block.warnings, [])
+        }
+
+        let first = ImportPlanner.plan(blockA, existing: [], sessions: [])
+        XCTAssertEqual(first.programs.map(\.target), [.create("Sample Block")])
+        var store = applied(first, blockA, onto: [])
+        let programID = store[0].id
+        let a = try XCTUnwrap(store[0].templates.first)
+
+        let second = ImportPlanner.plan(blockC, existing: store, sessions: [])
+        XCTAssertTrue(second.canApply)
+        XCTAssertEqual(second.programs.map(\.target), [.update(programID, matchedBy: .key)])
+        XCTAssertEqual(second.programs[0].templates.map(\.target), [.create("FULL BODY C")])
+        XCTAssertEqual(second.programs[0].kept, ["FULL BODY A"])
+        XCTAssertFalse(second.needsConfirmation, "adding a workout changes none")
+        XCTAssertEqual(second.programs[0].plan, store[0].plan, "same head: the calendar, the guide and A's key stay")
+        store = applied(second, blockC, onto: store)
+
+        XCTAssertEqual(store.map(\.id), [programID])
+        let program = store[0]
+        XCTAssertEqual(program.templates.map(\.name), ["FULL BODY A", "FULL BODY C"])
+        XCTAssertEqual(program.templates[0].id, a.id)
+        XCTAssertEqual(program.templates[0].content, a.content, "A is kept as it was")
+        let c = program.templates[1]
+        XCTAssertEqual(program.plan?.templateKeys, ["A": a.id, "C": c.id])
+        var calendar = try XCTUnwrap(program.plan)
+        calendar.templateKeys = [:]
+        XCTAssertEqual(calendar, whole.programs[0].plan, "the same plan as one file")
+        for template in program.templates {
+            let workout = try XCTUnwrap(whole.programs[0].workouts.first { $0.name == template.name })
+            XCTAssertTrue(try XCTUnwrap(template.content).sameForImport(as: workout.content), template.name)
+        }
+
+        // A corrected block later updates its workout by key and leaves the other alone.
+        let again = ImportPlanner.plan(blockA, existing: store, sessions: [])
+        XCTAssertEqual(again.programs.map(\.target), [.update(programID, matchedBy: .key)])
+        XCTAssertEqual(again.programs[0].templates.map(\.target), [.update(a.id, matchedBy: .key)])
+        XCTAssertEqual(again.programs[0].kept, ["FULL BODY C"])
+        XCTAssertFalse(again.needsConfirmation)
+        XCTAssertEqual(again.programs[0].plan, program.plan)
+    }
+
     func testANewProgramCopyLeavesTheKeyToTheOriginal() throws {
         let result = try twelveWeeks()
         let original = ExistingProgram(id: UUID(), name: "Twelve Week Block", plan: ProgramPlan(key: "twelve-weeks"))
@@ -868,6 +925,20 @@ final class V8ImportTests: XCTestCase {
             let fourByFour = c.content.resolved(PlanSelection(stage: 2), programWeek: 2, plan: plan)
             XCTAssertEqual(fourByFour.estimatedSeconds() - fourByFour.plannedSeconds(part: .strength), 2280, name)
             XCTAssertEqual(fourByFour.origin?.versionNote, "Interval benchmark · Same bike and settings each time", name)
+        }
+        // Both documents show the same example in the compact header the prompt recommends, with a
+        // warm-up set that every week group repeats and muscles on every strength row.
+        XCTAssertEqual(try example(in: doc), try example(in: prompt))
+        let header = try XCTUnwrap(try example(in: prompt).split(separator: "\n").dropFirst().first)
+        XCTAssertTrue(prompt.contains("compact header (keep the names exactly; leave out nothing, add a column from the full header only if you need it):\n\(header)\n"))
+        for column in ["hr_guide", "set_type", "muscles"] { XCTAssertTrue(header.split(separator: ",").contains(Substring(column)), column) }
+        let program = try XCTUnwrap(try ProgramCSV.parse(try example(in: prompt)).programs.first)
+        let c = try XCTUnwrap(program.workouts.first { $0.key == "C" })
+        for week in 1...4 {
+            let squat = try XCTUnwrap(c.content.resolved(PlanSelection(stage: week), programWeek: week, plan: program.plan)
+                .exerciseItems.first { $0.name == "Split Squat" })
+            XCTAssertEqual(squat.sets.first?.kind, .warmup, "week \(week)")
+            XCTAssertEqual(squat.muscles, ["quadriceps", "glutes"], "week \(week)")
         }
     }
 }

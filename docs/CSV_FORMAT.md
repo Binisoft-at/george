@@ -162,6 +162,8 @@ A bare number is **seconds**. Write units to be clear (`8 min`, `90 s`).
 | `4 Min.`, `30 Sek.`, `20 Minuten`, `1 Std.`, `2 Stunden` | 240, 30, 1200, 3600, 7200 | German units, with or without a dot |
 | `5-8 min`, `4x4`, `abc` | — | not read: ranges and sets×time aren't durations |
 
+Write one time, not a range: for a plan's "rest 2–3 min" write its upper end, `3 min`.
+
 Results are whole seconds (0 up to 1 000 000 000). George exports whole seconds. In v2 files an
 unreadable `rest`, `rest_after_round`, `rounds` or `workout_order` gets a warning (v1 files keep
 ignoring it silently).
@@ -211,10 +213,12 @@ A workout keeps **one template** however many weeks the plan has; its rows go in
 
 - the **base** — rows without `week` and `variant`: what every week uses unless it has a version of
   its own;
-- **week groups** — rows with the same `week` and no `variant`. A week group replaces the base rows
-  of the same part and role (`training_part`, `role`) in its weeks; the other parts keep the base.
-  So the strength warm-up written once in the base stays in every week, while each week's strength
-  work and cardio come from their week groups;
+- **week groups** — rows with the same `week` and no `variant`. A week group replaces **all** base
+  rows of the same part and role (`training_part`, `role`) in its weeks — the whole part, not single
+  exercises — and the other parts keep the base. So a week group lists the complete part for its
+  weeks: every exercise with all its rows, warm-up sets (`set_type=warmup`) included, even the ones
+  that don't change. The strength warm-up written once in the base stays in every week, while each
+  week's strength work and cardio come from their week groups;
 - **alternatives** — rows with the same `variant` (and the same `week`; blank = every week). You
   choose an alternative before you start (a short version, easy cardio instead of intervals). An
   alternative may differ by week (`short` rows for week 1 and for week 2) and still shows once.
@@ -222,7 +226,8 @@ A workout keeps **one template** however many weeks the plan has; its rows go in
 Two week groups covering the same week for the same part and role are an error, and so are two
 groups of one alternative. A part that only week groups fill (no base rows) takes the lowest week's
 rows as its base. Write a week list with `/`: `1/3` is weeks 1 and 3, `2-6/8-11` weeks 2 to 6 and 8
-to 11.
+to 11. Weeks with identical rows share one group (`week=5/9`). A week note shows in every week of its
+group, so a test or benchmark week that needs a note of its own gets its own group.
 
 The program's calendar: `program_start` (first day of week 1), `program_weeks` and optional
 `program_end` (review days after the last week), and **plan rows** for special weeks:
@@ -289,6 +294,11 @@ never into `rpe`.
   off); nothing is written until there are none, and an import that fails half-way leaves nothing
   behind. George saves a full backup before every import (Settings → Import & Export), and Undo
   right after the import puts everything back.
+- **One program from several files.** A plan too long for one file can come as one file per
+  workout, each with the same head: the `# George program CSV v2` line, the header, the program row,
+  the plan rows and the zone rows. Import them one after another: each finds the program by its
+  `program_key`, adds or updates its workout and keeps the others; the calendar, the intensity guide
+  and every workout key stay. Importing one of them again later updates just that workout.
 - Two devices importing the same new file before they have synced create two programs. Import on one
   device.
 
@@ -323,66 +333,73 @@ the v1 warnings (unreadable numbers, more values than sets).
 30 min; C has 3 × 3 hard (28 min) in week 1, 4 × 4 hard (38 min) in weeks 2 and 4 ("Interval
 benchmark"), easy cardio in week 3 (25 min); C offers "easy" (30 min) in weeks 1, 2 and 4, A a short
 version (strength differs in weeks 1 and 2, cardio 25 min every week). It imports without warnings
-and lives in `samples/strength-cardio-weeks.csv`.
+and uses the compact header the AI prompt recommends (`docs/AI_PROMPT.md`).
+`samples/strength-cardio-weeks.csv` is the same plan with a shorter header (no muscles, no warm-up
+set).
 
 ```csv
 # George program CSV v2
-program,program_key,program_start,program_weeks,program_end,week,week_kind,week_label,workout,workout_key,workout_type,schedule,training_part,role,section,group,group_style,rounds,recovery_placement,exercise,exercise_type,sets,reps,rir,duration,rest,per_side,rpe,zone,cardio_phase,variant,variant_title,notes
-Sample Block,sample-block,2027-03-01,4,2027-03-29,,,,,,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,3,deload,Deload,,,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,4,test,Test week,,,,,,,,,,,,,,,,,,,,,,,,,
-,,,,,,,,,,,,,,,,,,,,,,,,,,,1-2,,warm_up,,,
-,,,,,,,,,,,,,,,,,,,,,,,,,,,1-2,,easy,,,
-,,,,,,,,,,,,,,,,,,,,,,,,,,,3-4,Z2,zone2,,,
-,,,,,,,,,,,,,,,,,,,,,,,,,,,5-6,Z3,tempo,,,
-,,,,,,,,,,,,,,,,,,,,,,,,,,,7-8,,hard,,,
-,,,,,,,,,,,,,,,,,,,,,,,,,,,1-2,,active_recovery,,,
-,,,,,,,,,,,,,,,,,,,,,,,,,,,1-2,,cool_down,,,
-,,,,,,,,FULL BODY A,A,gym,Mon,strength,warm_up,WARM-UP,,,,,Bike,cardio,,,,5 min,0,,,,,,,Easy spin before lifting
-,,,,,1,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,2,8,3-4,,2 min,,,,,,,
-,,,,,1,,,,,,,strength,,STRENGTH,,,,,Dumbbell Bench Press,,2,8,3-4,,2 min,,,,,,,
-,,,,,2,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,3,8-10,2,,2 min,,,,,,,
-,,,,,2,,,,,,,strength,,STRENGTH,,,,,Dumbbell Bench Press,,3,8-10,2,,2 min,,,,,,,
-,,,,,3,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,2,8,4,,2 min,,,,,,,
-,,,,,3,,,,,,,strength,,STRENGTH,,,,,Dumbbell Bench Press,,2,8,4,,2 min,,,,,,,
-,,,,,4,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,2,8-10,1-2,,2 min,,,,,,,
-,,,,,4,,,,,,,strength,,STRENGTH,,,,,Dumbbell Bench Press,,2,8-10,1-2,,2 min,,,,,,,
-,,,,,1/3,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,5 min,,,,,warm_up,,,
-,,,,,1/3,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,15 min,,,,,zone2,,,Full sentences stay comfortable
-,,,,,1/3,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,5 min,,,,,cool_down,,,
-,,,,,2/4,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,5 min,,,,,warm_up,,,
-,,,,,2/4,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,20 min,,,,,zone2,,,Full sentences stay comfortable
-,,,,,2/4,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,5 min,,,,,cool_down,,,
-,,,,,1,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,2,8,3-4,,2 min,,,,,short,Short version,
-,,,,,2,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,2,8-10,2,,2 min,,,,,short,Short version,
-,,,,,,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,5 min,,,,,warm_up,short,Short version,
-,,,,,,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,15 min,,,,,zone2,short,Short version,
-,,,,,,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,5 min,,,,,cool_down,short,Short version,
-,,,,,,,,FULL BODY C,C,gym,Fri,strength,warm_up,WARM-UP,,,,,Bike,cardio,,,,5 min,0,,,,,,,
-,,,,,,,,,,,,strength,,STRENGTH,,,,,Split Squat,,3,8-10,2,,2 min,yes,,,,,,
-,,,,,3,,,,,,,strength,,STRENGTH,,,,,Split Squat,,2,8,4,,2 min,yes,,,,,,
-,,,,,4,,,,,,,strength,,STRENGTH,,,,,Split Squat,,2,8-10,1-2,,2 min,yes,,,,,,
-,,,,,1,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,8 min,,,,,warm_up,,,Build gradually
-,,,,,1,,,,,,,cardio,,CARDIO C,I,interval,3,between_rounds,Bike,,,,,3 min,,,,,hard,,,Strong but repeatable
-,,,,,1,,,,,,,cardio,,CARDIO C,I,,,,Bike,,,,,3 min,,,,,active_recovery,,,Keep pedalling easily
-,,,,,1,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,5 min,,,,,cool_down,,,
-,,,,,2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,8 min,,,,,warm_up,,,Build gradually
-,,,,,2/4,,,,,,,cardio,,CARDIO C,I,interval,4,between_rounds,Bike,,,,,4 min,,,,,hard,,,Strong but repeatable
-,,,,,2/4,,,,,,,cardio,,CARDIO C,I,,,,Bike,,,,,3 min,,,,,active_recovery,,,Keep pedalling easily
-,,,,,2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,5 min,,,,,cool_down,,,
-,,,,,2/4,,,,,,,,,,,,,,,,,,,,,,,,,,Interval benchmark,Same bike and settings each time
-,,,,,3,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,5 min,,,,,warm_up,,,
-,,,,,3,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,15 min,,,,,zone2,,,
-,,,,,3,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,5 min,,,,,cool_down,,,
-,,,,,1-2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,5 min,,,,,warm_up,easy,Easy aerobic instead of intervals,
-,,,,,1-2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,20 min,,,,,zone2,easy,Easy aerobic instead of intervals,
-,,,,,1-2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,5 min,,,,,cool_down,easy,Easy aerobic instead of intervals,
+program,program_key,program_start,program_weeks,program_end,week,week_kind,week_label,workout,workout_key,workout_type,schedule,training_part,role,section,group,group_style,rounds,recovery_placement,exercise,exercise_type,set_type,sets,reps,rir,duration,rest,per_side,rpe,zone,hr_guide,cardio_phase,variant,variant_title,muscles,notes
+Sample Block,sample-block,2027-03-01,4,2027-03-29,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,3,deload,Deload,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,4,test,Test week,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,1-2,,,warm_up,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,1-2,,,easy,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,3-4,Z2,,zone2,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,5-6,Z3,,tempo,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,7-8,,,hard,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,1-2,,,active_recovery,,,,
+,,,,,,,,,,,,,,,,,,,,,,,,,,,,1-2,,,cool_down,,,,
+,,,,,,,,FULL BODY A,A,gym,Mon,strength,warm_up,WARM-UP,,,,,Bike,cardio,,,,,5 min,0,,,,,,,,,Easy spin before lifting
+,,,,,1,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,,2,8,3-4,,2 min,,,,,,,,quadriceps;glutes,
+,,,,,1,,,,,,,strength,,STRENGTH,,,,,Dumbbell Bench Press,,,2,8,3-4,,2 min,,,,,,,,chest;triceps,
+,,,,,2,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,,3,8-10,2,,2 min,,,,,,,,quadriceps;glutes,
+,,,,,2,,,,,,,strength,,STRENGTH,,,,,Dumbbell Bench Press,,,3,8-10,2,,2 min,,,,,,,,chest;triceps,
+,,,,,3,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,,2,8,4,,2 min,,,,,,,,quadriceps;glutes,
+,,,,,3,,,,,,,strength,,STRENGTH,,,,,Dumbbell Bench Press,,,2,8,4,,2 min,,,,,,,,chest;triceps,
+,,,,,4,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,,2,8-10,1-2,,2 min,,,,,,,,quadriceps;glutes,
+,,,,,4,,,,,,,strength,,STRENGTH,,,,,Dumbbell Bench Press,,,2,8-10,1-2,,2 min,,,,,,,,chest;triceps,
+,,,,,1/3,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,,5 min,,,,,,warm_up,,,,
+,,,,,1/3,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,,15 min,,,,,,zone2,,,,Full sentences stay comfortable
+,,,,,1/3,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,,5 min,,,,,,cool_down,,,,
+,,,,,2/4,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,,5 min,,,,,,warm_up,,,,
+,,,,,2/4,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,,20 min,,,,,,zone2,,,,Full sentences stay comfortable
+,,,,,2/4,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,,5 min,,,,,,cool_down,,,,
+,,,,,1,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,,2,8,3-4,,2 min,,,,,,short,Short version,quadriceps;glutes,
+,,,,,2,,,,,,,strength,,STRENGTH,,,,,Goblet Squat,,,2,8-10,2,,2 min,,,,,,short,Short version,quadriceps;glutes,
+,,,,,,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,,5 min,,,,,,warm_up,short,Short version,,
+,,,,,,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,,15 min,,,,,,zone2,short,Short version,,
+,,,,,,,,,,,,cardio,,CARDIO A,,,,,Bike,,,,,,5 min,,,,,,cool_down,short,Short version,,
+,,,,,,,,FULL BODY C,C,gym,Fri,strength,warm_up,WARM-UP,,,,,Bike,cardio,,,,,5 min,0,,,,,,,,,
+,,,,,,,,,,,,strength,,STRENGTH,,,,,Split Squat,,warmup,1,8,,,2 min,yes,,,,,,,quadriceps;glutes,
+,,,,,,,,,,,,strength,,STRENGTH,,,,,Split Squat,,,3,8-10,2,,2 min,yes,,,,,,,quadriceps;glutes,
+,,,,,3,,,,,,,strength,,STRENGTH,,,,,Split Squat,,warmup,1,8,,,2 min,yes,,,,,,,quadriceps;glutes,
+,,,,,3,,,,,,,strength,,STRENGTH,,,,,Split Squat,,,2,8,4,,2 min,yes,,,,,,,quadriceps;glutes,
+,,,,,4,,,,,,,strength,,STRENGTH,,,,,Split Squat,,warmup,1,8,,,2 min,yes,,,,,,,quadriceps;glutes,
+,,,,,4,,,,,,,strength,,STRENGTH,,,,,Split Squat,,,2,8-10,1-2,,2 min,yes,,,,,,,quadriceps;glutes,
+,,,,,1,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,8 min,,,,,,warm_up,,,,Build gradually
+,,,,,1,,,,,,,cardio,,CARDIO C,I,interval,3,between_rounds,Bike,,,,,,3 min,,,,,,hard,,,,Strong but repeatable
+,,,,,1,,,,,,,cardio,,CARDIO C,I,,,,Bike,,,,,,3 min,,,,,,active_recovery,,,,Keep pedalling easily
+,,,,,1,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,5 min,,,,,,cool_down,,,,
+,,,,,2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,8 min,,,,,,warm_up,,,,Build gradually
+,,,,,2/4,,,,,,,cardio,,CARDIO C,I,interval,4,between_rounds,Bike,,,,,,4 min,,,,,,hard,,,,Strong but repeatable
+,,,,,2/4,,,,,,,cardio,,CARDIO C,I,,,,Bike,,,,,,3 min,,,,,,active_recovery,,,,Keep pedalling easily
+,,,,,2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,5 min,,,,,,cool_down,,,,
+,,,,,2/4,,,,,,,,,,,,,,,,,,,,,,,,,,,,Interval benchmark,,Same bike and settings each time
+,,,,,3,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,5 min,,,,,,warm_up,,,,
+,,,,,3,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,15 min,,,,,,zone2,,,,
+,,,,,3,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,5 min,,,,,,cool_down,,,,
+,,,,,1-2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,5 min,,,,,,warm_up,easy,Easy aerobic instead of intervals,,
+,,,,,1-2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,20 min,,,,,,zone2,easy,Easy aerobic instead of intervals,,
+,,,,,1-2/4,,,,,,,cardio,,CARDIO C,,,,,Bike,,,,,,5 min,,,,,,cool_down,easy,Easy aerobic instead of intervals,,
 ```
 
 The first row is a program row, the next two are plan rows, the next seven zone rows. A has no base
-strength rows, so week 1 is its base. C's base strength row is used in weeks 1 and 2. The bike in the
-warm-up is `exercise_type=cardio` but belongs to the strength part, so it never counts as cardio. The
-row with only `week`, `variant_title` and `notes` is the week note of C's weeks 2 and 4.
+strength rows, so week 1 is its base. C's base strength rows — a warm-up set and the working sets —
+are used in weeks 1 and 2; weeks 3 and 4 repeat the warm-up set, because their groups replace the
+whole strength part. The bike in the warm-up is `exercise_type=cardio` but belongs to the strength
+part, so it never counts as cardio. The row with only `week`, `variant_title` and `notes` is the week
+note of C's weeks 2 and 4.
 
 ## Spreadsheets and older versions
 
