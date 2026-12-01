@@ -82,12 +82,14 @@ struct MissedPlansCard: View {
         .padding(.vertical, 8)
     }
 
-    /// "Missed · Tue 10.11" (under the name)
+    /// "Missed · Tue 10.11" (under the name), "Missed · Tue 10.11 · W5" for a session from a plan.
     private func line(for session: WorkoutSession) -> String {
         let date = store.plannedDay(of: session)
         let calendar = store.calendar
         let day = String(format: "%02d.%02d", calendar.component(.day, from: date), calendar.component(.month, from: date))
-        return "Missed · \(date.formatted(.dateTime.weekday(.abbreviated))) \(day)"
+        let missed = "Missed · \(date.formatted(.dateTime.weekday(.abbreviated))) \(day)"
+        guard let label = store.planInfo(for: session)?.stageLabel else { return missed }
+        return missed + " · " + label
     }
 
     /// Moves the missed plan to today (same time of day, an automatic title follows the date). Undo

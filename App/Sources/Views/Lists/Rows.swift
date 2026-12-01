@@ -27,11 +27,18 @@ struct SessionRow: View {
                 HStack(spacing: 6) {
                     Text(DateLabel.short(session.date))
                         .foregroundStyle(.primary.opacity(0.8))
-                    Text(showsSubtitleLine ? session.summaryLine : detailLine)
+                    Text(showsSubtitleLine ? (planLine ?? session.summaryLine) : detailLine)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 .font(.subheadline)
+                // What was done of a workout with strength and cardio ("Strength ✓ · Cardio skipped").
+                if session.status.isPerformed, let chips = store.planInfo(for: session)?.chips {
+                    Text(chips)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
                 // A planned workout's focus ("CHEST + BACK + SHOULDERS") on a line of its own – not cut short.
                 if showsSubtitleLine {
                     Text(session.subtitle)
@@ -66,8 +73,12 @@ struct SessionRow: View {
 
     private var showsSubtitleLine: Bool { session.status == .planned && !session.subtitle.isEmpty }
 
+    /// A planned session from a plan: "W9 · FULL BODY C · ~110 min" (its week and minutes).
+    private var planLine: String? { store.plannedLine(for: session) }
+
     private var detailLine: String {
         if !session.subtitle.isEmpty && session.status == .planned { return session.subtitle }
+        if session.status == .planned, let planLine { return planLine }
         if session.status == .completed { return completedLine }
         if session.status.isPerformed { return session.summaryLine(energy: store.displayEnergy(for: session)) }
         if session.status == .active { return session.summaryLine }
@@ -123,9 +134,13 @@ struct TemplateRow: View {
     /// The row selected in the Mac list: its ▶︎ shows (otherwise only on hover).
     var isSelected = false
     var onStart: (() -> Void)? = nil
+    @Environment(GeorgeStore.self) private var store
     @State private var isHovering = false
 
     var body: some View {
+        // A template of a plan shows the week a Start runs: "W9 · FULL BODY C · ~110 min" (its planned
+        // session's week when Start picks that one up).
+        let summary = store.startLine(for: template)?.text ?? template.summaryLine
         HStack(spacing: 12) {
             KindIcon(kind: template.kind, colorHex: template.colorHex, size: 36)
             VStack(alignment: .leading, spacing: 3) {
@@ -142,13 +157,13 @@ struct TemplateRow: View {
                             .foregroundStyle(template.priority.color)
                     }
                 }
-                Text(template.subtitle.isEmpty ? template.summaryLine : template.subtitle)
+                Text(template.subtitle.isEmpty ? summary : template.subtitle)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 HStack(spacing: 8) {
                     if !template.subtitle.isEmpty {
-                        Text(template.summaryLine)
+                        Text(summary)
                     }
                     if !template.scheduleDays.isEmpty {
                         Label(DateLabel.weekdayNames(template.scheduleDays), systemImage: "calendar")
@@ -232,7 +247,8 @@ struct SessionMenuItems: View {
             let copy = store.duplicate(session, asPlannedOn: Date())
             router.open(.session(copy.id))
         } label: {
-            Label("Do Again Today", systemImage: "arrow.clockwise")
+            // A session from a plan is made again for the same week.
+            Label(store.planInfo(for: session)?.stage.map { "Repeat Week \($0) Today" } ?? "Do Again Today", systemImage: "arrow.clockwise")
         }
         Menu {
             ForEach(1..<8, id: \.self) { offset in
@@ -446,6 +462,9 @@ struct LogPastWorkoutSheet: View {
     @State private var saveToHealth = false
     /// The usual length and time of day come from the store, once, when the sheet opens.
     @State private var didLoad = false
+    /// A workout with strength and cardio: its parts, and which of them were done.
+    @State private var parts: [WorkoutPart] = []
+    @State private var doneParts: PartChoice = .both
 
     /// "I did UPPER but forgot to track it": started a workout's length ago, so it ends now.
     init(template: WorkoutTemplate, onDone: (() -> Void)? = nil) {
@@ -485,7 +504,16 @@ struct LogPastWorkoutSheet: View {
                 DatePicker("Started", selection: $date, in: ...latestStart, displayedComponents: [.date, .hourAndMinute])
                 Stepper("Duration: \(Format.minutes(Double(minutes * 60)))", value: $minutes, in: 5...240, step: 5)
             } footer: {
-                Text("All sets of “\(name)” are marked as done with their planned numbers. You can edit them afterwards.")
+                Text(setsFooter)
+            }
+            if parts.count > 1 {
+                Section {
+                    Picker("Done", selection: $doneParts) {
+                        ForEach(PartChoice.allCases) { Text($0.title).tag($0) }
+                    }
+                } footer: {
+                    Text("A part left out is skipped: it doesn't count as gym or cardio.")
+                }
             }
             if canSaveToHealth {
                 Section {
@@ -516,8 +544,17 @@ struct LogPastWorkoutSheet: View {
         }
     }
 
+    private var setsFooter: String {
+        guard parts.count > 1, doneParts != .both else {
+            return "All sets of “\(name)” are marked as done with their planned numbers. You can edit them afterwards."
+        }
+        let part = doneParts == .strength ? "strength" : "cardio"
+        return "The \(part) sets of “\(name)” are marked as done with their planned numbers. You can edit them afterwards."
+    }
+
     /// The usual length (median of the last times) and, for a day planned without a time, the usual
-    /// time of day – filled in once, before anything is changed.
+    /// time of day – filled in once, before anything is changed. A workout with strength and cardio
+    /// asks which was done (preset: what its plan choice kept).
     private func loadDefaults() {
         guard !didLoad else { return }
         didLoad = true
@@ -525,20 +562,33 @@ struct LogPastWorkoutSheet: View {
         if let template {
             minutes = store.defaultMinutes(for: template)
             date = Date().addingTimeInterval(-Double(minutes * 60))
+            let stage = store.stageChoice(for: template).selection.stage
+            parts = WorkoutContent(blocks: template.content.prescription(forWeek: stage)).presentParts
+            doneParts = .both
         } else if let session {
             minutes = max(5, min(240, store.defaultMinutes(for: session)))
             date = store.pastLogStart(for: session.plannedDate ?? session.date, minutes: minutes)
+            let content = session.content
+            parts = content.presentParts
+            doneParts = PartChoice(parts: content.plannedParts)
         }
+    }
+
+    /// The parts done, for a workout with more than one (nil: it has none to choose).
+    private var chosenParts: Set<WorkoutPart>? {
+        parts.count > 1 ? doneParts.parts : nil
     }
 
     private func log() {
         let start = PastLog.clamped(date, minutes: minutes, now: Date())
         let logged: WorkoutSession
         if let session {
-            store.markPerformed(session, date: start, minutes: minutes, bodyMassKg: health.latestBodyMassKg, exactTime: true)
+            store.markPerformed(session, date: start, minutes: minutes, bodyMassKg: health.latestBodyMassKg, exactTime: true,
+                                parts: chosenParts)
             logged = session
         } else if let template {
-            logged = store.logPastSession(from: template, date: start, minutes: minutes, bodyMassKg: health.latestBodyMassKg, exactTime: true)
+            logged = store.logPastSession(from: template, date: start, minutes: minutes, bodyMassKg: health.latestBodyMassKg, exactTime: true,
+                                          parts: chosenParts)
         } else {
             return
         }

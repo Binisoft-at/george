@@ -289,6 +289,7 @@ struct ProgramHeader: View {
     let program: Program
     @Binding var mode: ProgramView.ProgramMode
     @Environment(GeorgeStore.self) private var store
+    @State private var showPlan = false
 
     var body: some View {
         let calendar = store.calendar
@@ -317,6 +318,9 @@ struct ProgramHeader: View {
                     Chip(text: "Active", systemImage: "star.fill", tint: .orange)
                 }
             }
+            if let plan = program.plan {
+                planLine(plan)
+            }
             Picker("Show", selection: $mode) {
                 ForEach(ProgramView.ProgramMode.allCases) { Text($0.title).tag($0) }
             }
@@ -325,6 +329,22 @@ struct ProgramHeader: View {
         }
         .padding(.vertical, 6)
         .padding(.horizontal, 4)
+        .sheet(isPresented: $showPlan) {
+            WeekPlanView(programID: program.id)
+        }
+    }
+
+    /// A program with a multi-week plan: where it stands ("Week 9 of 12 · 25–31 Jan") and its Plan screen.
+    private func planLine(_ plan: ProgramPlan) -> some View {
+        HStack(spacing: 10) {
+            Label(PlanText.programLine(plan: plan, on: Date(), calendar: store.calendar), systemImage: "calendar")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(2)
+            Spacer(minLength: 4)
+            Button("Plan") { showPlan = true }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.glass)
+        }
     }
 }
 

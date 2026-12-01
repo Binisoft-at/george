@@ -56,6 +56,8 @@ private struct SessionDocument: View {
     @State private var editCount = 0
     /// Written without a revision bump: Today, the streak and stats refresh once editing ends.
     @State private var needsRefresh = false
+    /// Start options for this planned session (another week, an alternative, one part only).
+    @State private var weekOptionsFor: WorkoutTemplate?
     @Environment(\.scenePhase) private var scenePhase
 
     /// An edit waiting to be written, with the workout it belongs to (the list may switch to another).
@@ -115,6 +117,10 @@ private struct SessionDocument: View {
             }
             headerSection
                 .disabled(runsElsewhere)
+            if contentBinding.wrappedValue.origin != nil {
+                SessionPlanSection(session: session, content: contentBinding.wrappedValue,
+                                   onChangeWeek: canChangeWeek ? { changeWeek() } : nil)
+            }
             if session.status.isPerformed {
                 StatsTilesSection(session: session)
             }
@@ -231,16 +237,25 @@ private struct SessionDocument: View {
         guard target.modelContext != nil, !target.isDeleted, target.status != .active else { return }
         let isShownOne = target === session
         let doneBefore = lastSaved.completedSets
-        guard target.storeContent(edit.content) else {
+        var written = edit.content
+        if target.status == .planned, written.origin != nil {
+            // A planned session from a plan, changed by hand before Start: a re-import or another week
+            // no longer replaces it without asking, and a part whose prescription changed counts as
+            // adapted (typed loads don't).
+            written = written.recordingHandEdit(from: lastSaved)
+        }
+        guard target.storeContent(written) else {
             // Kept as stored (a newer George wrote it meanwhile): show what's there.
             if isShownOne { load() }
             return
         }
         if isShownOne {
-            lastSaved = edit.content
+            lastSaved = written
             loadedData = target.contentData
+            // The page shows the recorded edit too (the next one compares with it).
+            if content.origin != written.origin { content.origin = written.origin }
         }
-        let nothingDone = store.deriveStatus(of: target, from: edit.content)
+        let nothingDone = store.deriveStatus(of: target, from: written)
         if nothingDone && doneBefore > 0 && isShownOne { confirmNotDone = true }
         store.save(bumping: false)
         needsRefresh = true
@@ -297,19 +312,25 @@ private struct SessionDocument: View {
         base
         .confirmationDialog("Update “\(session.templateName)”?", isPresented: showsTemplateOffer, titleVisibility: .visible, presenting: templateOffer) { offer in
             if !offer.loads.isEmpty {
-                Button("Heavier Loads Only") { applyTemplateUpdate(.loads) }
+                // A plan template takes loads only, into every week (`templateUpdateModes`).
+                Button(offer.all.isEmpty ? "Save Loads to Plan" : "Heavier Loads Only") { applyTemplateUpdate(.loads) }
             }
-            Button(offer.loads.isEmpty ? "Update Template" : "Save All Changes") { applyTemplateUpdate(.everything) }
+            if !offer.all.isEmpty {
+                Button(offer.loads.isEmpty ? "Update Template" : "Save All Changes") { applyTemplateUpdate(.everything) }
+            }
             Button("Cancel", role: .cancel) {}
         } message: { offer in
             Text(templateOfferMessage(offer))
         }
         // Whether "Update Template" would change anything, refreshed when the workout changes.
         .task(id: session.contentData) {
-            templateDiffers = session.templateID != nil && !store.templateChanges(from: session, mode: .everything).isEmpty
+            templateDiffers = templateWouldChange()
         }
         .sheet(item: $logSession) { session in
             NavigationStack { LogPastWorkoutSheet(session: session) }
+        }
+        .sheet(item: $weekOptionsFor) { template in
+            StartOptionsSheet(template: template, session: session)
         }
         .sheet(isPresented: $showReorder) {
             ReorderBlocksSheet(content: contentBinding)
@@ -329,24 +350,38 @@ private struct SessionDocument: View {
         Binding(get: { templateOffer != nil }, set: { if !$0 { templateOffer = nil } })
     }
 
+    /// Whether an update the template takes (`templateUpdateModes`: a plan template loads only)
+    /// would change it.
+    private func templateWouldChange() -> Bool {
+        guard session.templateID != nil else { return false }
+        return store.templateUpdateModes(for: session).contains { !store.templateChanges(from: session, mode: $0).isEmpty }
+    }
+
     /// Works out what the update would write, then asks with those lines.
     private func offerTemplateUpdate() {
         commitEdits()
-        let all = store.templateChanges(from: session, mode: .everything)
-        guard !all.isEmpty else {
+        let modes = store.templateUpdateModes(for: session)
+        let all = modes.contains(.everything) ? store.templateChanges(from: session, mode: .everything) : []
+        let loads = modes.contains(.loads) ? store.templateChanges(from: session, mode: .loads) : []
+        guard !all.isEmpty || !loads.isEmpty else {
             templateDiffers = false
             toasts.show("\u{201C}\(session.templateName)\u{201D} already matches", symbol: "checkmark.circle.fill")
             return
         }
-        templateOffer = TemplateOffer(loads: store.templateChanges(from: session, mode: .loads), all: all)
+        templateOffer = TemplateOffer(loads: loads, all: all)
     }
 
     private func templateOfferMessage(_ offer: TemplateOffer) -> String {
-        var lines = Array(offer.all.prefix(6))
-        if offer.all.count > 6 { lines.append("and \(offer.all.count - 6) more") }
-        lines.append(offer.loads.isEmpty
-                     ? "Drop sets and warm-ups added during the workout stay out."
-                     : "“Heavier Loads Only” keeps the sets and reps as planned.")
+        let shown = offer.all.isEmpty ? offer.loads : offer.all
+        var lines = Array(shown.prefix(6))
+        if shown.count > 6 { lines.append("and \(shown.count - 6) more") }
+        if offer.all.isEmpty {
+            lines.append("Heavier loads go into every week of the plan; deload and test weeks stay as planned.")
+        } else {
+            lines.append(offer.loads.isEmpty
+                         ? "Drop sets and warm-ups added during the workout stay out."
+                         : "“Heavier Loads Only” keeps the sets and reps as planned.")
+        }
         return lines.joined(separator: "\n")
     }
 
@@ -358,7 +393,7 @@ private struct SessionDocument: View {
             toasts.show("\u{201C}\(name)\u{201D} wasn't changed – it was saved by a newer George", symbol: "exclamationmark.triangle")
             return
         }
-        templateDiffers = !store.templateChanges(from: session, mode: .everything).isEmpty
+        templateDiffers = templateWouldChange()
         let undo: (() -> Void)? = restore.map { restore in
             {
                 restore()
@@ -392,6 +427,9 @@ private struct SessionDocument: View {
                     selection: Binding<Date>(
                         get: { session.status == .planned ? (session.plannedDate ?? Date()) : (session.startedAt ?? session.plannedDate ?? session.createdAt) },
                         set: { newDate in
+                            // What was just typed is written first: the move rewrites the stored workout
+                            // of a plan session (its first planned day).
+                            commitEdits()
                             let previousDate = session.date
                             if session.status == .planned { session.plannedDate = newDate } else { session.startedAt = newDate; session.plannedDate = newDate }
                             // "W46: 2 UPPER - 10.11" follows the new day; a typed title stays.
@@ -438,6 +476,27 @@ private struct SessionDocument: View {
         if let program = session.program { parts.append(program.name) }
         if session.priority != .none { parts.append(session.priority.displayName) }
         return parts.joined(separator: " · ")
+    }
+
+    /// A planned session from a plan whose template is here: Start options can change its week,
+    /// alternatives or parts (`store.reresolve`).
+    private var canChangeWeek: Bool {
+        session.status == .planned && !isLive && !runsElsewhere && canEditContent && session.templateID != nil
+    }
+
+    /// Opens Start options for this session (what was typed is written first).
+    private func changeWeek() {
+        commitEdits()
+        guard let template = store.template(id: session.templateID), template.contentReadState.isEditable else {
+            toasts.show("Its template isn't on this device – the week can't change", symbol: "exclamationmark.triangle")
+            return
+        }
+        weekOptionsFor = template
+    }
+
+    /// "Repeat Week 8 Today" for a session from a plan (Do again makes the same week again).
+    private var doAgainTitle: String {
+        content.origin?.selection.stage.map { "Repeat Week \($0) Today" } ?? "Do Again Today"
     }
 
     private var startButtonTitle: String {
@@ -614,7 +673,7 @@ private struct SessionDocument: View {
                         commitEdits()
                         let copy = store.duplicate(session, asPlannedOn: Date())
                         router.push(.session(copy.id))
-                    } label: { Label("Do Again Today", systemImage: "arrow.clockwise") }
+                    } label: { Label(doAgainTitle, systemImage: "arrow.clockwise") }
                     Button {
                         commitEdits()
                         let template = store.saveAsTemplate(session, into: session.program)
@@ -646,6 +705,77 @@ private struct SessionDocument: View {
                 Image(systemName: "ellipsis")
             }
             .help("More")
+        }
+    }
+}
+
+/// Where a session from a plan came from: what its calendar week planned, what was chosen instead,
+/// what was done and one chip per part – plus a move ("Week 5 plan · moved to Tue 4 Jan (week 6)")
+/// and, before Start, a way to pick another week.
+private struct SessionPlanSection: View {
+    let session: WorkoutSession
+    let content: WorkoutContent
+    var onChangeWeek: (() -> Void)?
+    @Environment(GeorgeStore.self) private var store
+
+    var body: some View {
+        if let origin = content.origin, let summary = content.planSummary(isPerformed: session.status.isPerformed) {
+            Section {
+                if let moved = PlanText.movedLine(origin: origin, plannedDay: store.plannedDay(of: session), plan: session.program?.plan,
+                                                  calendar: store.calendar) {
+                    Label(moved, systemImage: "calendar.badge.clock")
+                        .font(.subheadline)
+                }
+                if !summary.planned.isEmpty {
+                    block(summary.plannedTitle, lines: summary.planned, note: summary.versionNote)
+                }
+                block("Chosen", lines: [summary.chosen ?? "As planned"], note: nil)
+                if !summary.done.isEmpty {
+                    block("Done", lines: summary.done, note: nil)
+                }
+                if !summary.chips.isEmpty {
+                    FlowLayout(spacing: 6) {
+                        ForEach(summary.chips, id: \.self) { chip in
+                            Chip(text: chip, tint: chip.hasSuffix("✓") ? Tone.goodText : Tone.cautionText)
+                        }
+                    }
+                }
+                if let onChangeWeek {
+                    Button(action: onChangeWeek) {
+                        Label("Change Week or Version…", systemImage: "slider.horizontal.3")
+                    }
+                }
+            } header: {
+                Text(title(origin))
+            }
+        }
+    }
+
+    /// "Week 9 of 12 · Deload", "Week 6 · calendar week 8"; the week count as it was then.
+    private func title(_ origin: SessionOrigin) -> String {
+        guard let stage = origin.selection.stage else { return "Plan" }
+        var text = "Week \(stage)"
+        if let count = origin.weekCount, count > 0 { text += " of \(count)" }
+        if let kind = origin.weekKind, kind != .normal { text += " · \(origin.weekLabel ?? kind.displayName)" }
+        if origin.isRepeat, let week = origin.programWeek { text += " · calendar week \(week)" }
+        return text
+    }
+
+    private func block(_ title: String, lines: [String], note: String?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            ForEach(lines, id: \.self) { line in
+                Text(line)
+                    .font(.subheadline)
+            }
+            if let note {
+                Text(note)
+                    .font(.caption)
+                    .italic()
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 }
