@@ -18,7 +18,8 @@ ROWS
 - Program row (first row): program, program_key (a short id such as "spring-block"), program_start (YYYY-MM-DD, the first day of week 1), program_weeks, program_end (optional: last day incl. review days). Nothing else.
 - Plan rows, one per special week: only week (one number), week_kind (normal, deload or test) and week_label ("Deload", "Test week").
 - Zone rows, the intensity guide, once per phase kind the plan uses: only cardio_phase, zone (label such as Z2, optional) and rpe (range such as 3-4). Write the plan's RPE per intensity once here, not on every phase. Add hr_guide (heart-rate range, e.g. 120-135) only if the plan gives one; it is orientation only.
-- Exercise rows: one row per exercise or cardio phase. Fill program, workout and exercise on every row. On the first row of each workout also fill workout_key (a short stable id such as A, B, C), workout_type (gym, band, bodyweight, core, hiit, cardio, stretch, yoga, mobility, sport) and schedule (weekdays like Mon;Thu).
+- Exercise rows: one row per exercise or cardio phase, exercise always filled. program and workout carry over from the row above: fill workout on the first row of each workout (filling it on every exercise row is fine too). On that first row also fill workout_key (a short stable id such as A, B, C), workout_type (gym, band, bodyweight, core, hiit, cardio, stretch, yoga, mobility, sport) and schedule (weekdays like Mon;Thu).
+- Plan rows and zone rows leave workout and exercise empty — that is how George tells them apart.
 - Week-note row (optional): only week, variant_title (title of that week version, e.g. "Interval benchmark") and notes, right after the rows of that week; the week must match those rows exactly.
 
 WEEKS, WEEK VERSIONS AND ALTERNATIVES
