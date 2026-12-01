@@ -12,7 +12,8 @@ extension GeorgeStore {
     /// The plan of the program `template` belongs to; nil without one, and for a plan with only the
     /// import's keys (`ProgramPlan.shapesSessions`): its workouts have no weeks and stay plain.
     func programPlan(for template: WorkoutTemplate) -> ProgramPlan? {
-        template.program?.plan.flatMap { $0.shapesSessions ? $0 : nil }
+        guard let plan = template.program?.plan, plan.shapesSessions else { return nil }
+        return plan
     }
 
     /// The stage (the week whose prescription was used) of this template's latest performed plan
