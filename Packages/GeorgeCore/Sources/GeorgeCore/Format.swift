@@ -53,6 +53,21 @@ public enum Format {
         return "\(number(meters.rounded())) m"
     }
 
+    /// Program weeks as the CSV writes them: [1, 2, 4] -> "1-2/4", [3] -> "3", [3, 4, 5, 6] -> "3-6".
+    /// Also the id of a week version ("w" + this).
+    public static func weekSpec(_ weeks: [Int]) -> String {
+        let sorted = Array(Set(weeks)).sorted()
+        var parts: [String] = []
+        var index = 0
+        while index < sorted.count {
+            var end = index
+            while end + 1 < sorted.count && sorted[end + 1] == sorted[end] + 1 { end += 1 }
+            parts.append(end == index ? String(sorted[index]) : "\(sorted[index])-\(sorted[end])")
+            index = end + 1
+        }
+        return parts.joined(separator: "/")
+    }
+
     public static func volume(_ kg: Double, unit: WeightUnit) -> String {
         let value = unit.fromKilograms(kg)
         if value >= 10_000 { return "\(number((value / 100).rounded() / 10))k \(unit.rawValue)" }
@@ -62,8 +77,16 @@ public enum Format {
 
 /// Parsing of loosely written durations/distances/numbers as they appear in CSVs and quick inputs.
 public enum LooseParse {
-    /// "30", "30s", "45 sec", "1:30", "2m", "2 min", "1h", "1h30m", "90''" -> seconds
+    /// "30", "30s", "45 sec", "1:30", "2m", "2 min", "1h", "1h30m", "90''" -> seconds. A bare number
+    /// is seconds. German units with or without a dot ("4 Min.", "30 Sek.", "1 Std.") are read only
+    /// where the older rules found nothing, so every cell that parsed before still parses the same.
+    /// Ranges ("5-8 min") and "4x4" stay unreadable.
     public static func seconds(_ raw: String) -> Int? {
+        seconds(raw, extended: false) ?? seconds(raw, extended: true)
+    }
+
+    /// `extended`: German units and a dot after a unit ("Min.").
+    private static func seconds(_ raw: String, extended: Bool) -> Int? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !text.isEmpty else { return nil }
         text = text.replacingOccurrences(of: "''", with: "s").replacingOccurrences(of: "\"", with: "s")
@@ -89,6 +112,9 @@ public enum LooseParse {
             case "", "s", "sec", "secs", "second", "seconds": total += value
             case "m", "min", "mins", "minute", "minutes", "'": total += value * 60
             case "h", "hr", "hrs", "hour", "hours": total += value * 3600
+            case "sek", "sekunde", "sekunden" where extended: total += value
+            case "minuten" where extended: total += value * 60
+            case "std", "stunde", "stunden" where extended: total += value * 3600
             default: return false
             }
             matchedAny = true
@@ -97,6 +123,8 @@ public enum LooseParse {
             return true
         }
         for ch in text {
+            // "4 Min.": the dot ends an abbreviated unit.
+            if extended && ch == "." && !unit.isEmpty { continue }
             if ch.isNumber || ch == "." || ch == "," {
                 if !unit.isEmpty { guard flush() else { return nil } }
                 number.append(ch)
@@ -178,6 +206,48 @@ public enum LooseParse {
         case "1", "y", "yes", "true", "x", "each", "both", "each side", "per side", "✓", "✔", "ja": return true
         default: return false
         }
+    }
+
+    /// Program weeks written as "3", "3-6", "1/3" or "2-6/8-11" (`,` `;` `/` `|` or spaces between
+    /// parts) -> the weeks, sorted, each once. Nil when empty or unreadable (a date Excel made of
+    /// "1/3", "W3", "6-3").
+    public static func weeks(_ raw: String) -> [Int]? {
+        let parts = raw.replacingOccurrences(of: "–", with: "-")
+            .replacingOccurrences(of: "\\s*-\\s*", with: "-", options: .regularExpression)
+            .components(separatedBy: CharacterSet(charactersIn: ",;/| \t"))
+            .filter { !$0.isEmpty }
+        guard !parts.isEmpty else { return nil }
+        var weeks = Set<Int>()
+        for part in parts {
+            let bounds = part.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
+            guard (1...2).contains(bounds.count), let low = bounds[0], let high = bounds[bounds.count - 1],
+                  low >= 1, low <= high, high <= 1000 else { return nil }
+            weeks.formUnion(low...high)
+        }
+        return weeks.sorted()
+    }
+
+    /// A calendar day written "2027-03-01" (also "2027-3-1") or "01.03.2027" -> "2027-03-01"; nil
+    /// for anything else, 31 February included.
+    public static func day(_ raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let numbers: [Int]
+        if text.contains("-") {
+            let parts = text.split(separator: "-", omittingEmptySubsequences: false)
+            guard parts.count == 3, parts[0].count == 4 else { return nil }
+            numbers = parts.compactMap { Int($0) }
+        } else {
+            let parts = text.split(separator: ".", omittingEmptySubsequences: false)
+            guard parts.count == 3, parts[2].count == 4 else { return nil }
+            numbers = parts.reversed().compactMap { Int($0) }
+        }
+        guard numbers.count == 3, (1...9999).contains(numbers[0]), (1...12).contains(numbers[1]),
+              (1...31).contains(numbers[2]) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        guard let date = calendar.date(from: DateComponents(year: numbers[0], month: numbers[1], day: numbers[2])),
+              calendar.component(.day, from: date) == numbers[2] else { return nil }
+        return String(format: "%04d-%02d-%02d", numbers[0], numbers[1], numbers[2])
     }
 
     /// Splits "12,10,8", "12/10/8", "12;10;8" or "12 | 10 | 8" into parts. Ranges like "8-12" stay intact.
