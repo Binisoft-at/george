@@ -181,6 +181,11 @@ public enum ImportPlanner {
             var plan: ProgramPlan?
             if var imported = imported.plan {
                 if let key = imported.key, UUID(uuidString: key) != nil { imported.key = nil }
+                // A copy ("New program") doesn't take a key another program has: a re-import keeps
+                // updating the original.
+                if case .create = target, let key = imported.key, existing.contains(where: { $0.plan?.key == key }) {
+                    imported.key = nil
+                }
                 if let current = program?.plan {
                     imported.key = imported.key ?? current.key
                     imported.templateKeys = current.templateKeys

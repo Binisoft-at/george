@@ -444,6 +444,11 @@ extension ProgramCSV {
                 fail(line, "variant “\(raw)” – use up to \(Self.maxVariantLength) letters, digits, - or _ (e.g. short)")
                 return nil
             }
+            // "w" and a digit name week versions ("w3").
+            guard !(id.hasPrefix("w") && id.dropFirst().first?.isNumber == true) else {
+                fail(line, "variant “\(raw)” looks like a week (w3) – use a name such as short or easy")
+                return nil
+            }
             return .some(id)
         }
 
@@ -529,8 +534,11 @@ extension ProgramCSV {
             }
             let key = p.values["program_key"]?.value
             var plan: ProgramPlan?
-            let hasPlanValues = ["program_key", "program_start", "program_weeks", "program_end"].contains { p.values[$0] != nil }
-            if hasPlanValues || !p.specialWeeks.isEmpty || !p.zones.isEmpty || workouts.contains(where: { $0.key != nil }) {
+            // Keys George exported from ids identify, but they make no plan: a plain program exported and
+            // imported again stays plain.
+            func isName(_ key: String?) -> Bool { key.map { UUID(uuidString: $0) == nil } ?? false }
+            let hasPlanValues = isName(key) || ["program_start", "program_weeks", "program_end"].contains { p.values[$0] != nil }
+            if hasPlanValues || !p.specialWeeks.isEmpty || !p.zones.isEmpty || workouts.contains(where: { isName($0.key) }) {
                 plan = ProgramPlan(key: key, start: start, weekCount: weekCount, end: p.values["program_end"]?.value,
                                    specialWeeks: p.specialWeeks.map(\.week).sorted { $0.week < $1.week },
                                    zones: p.zones.map(\.guide))
@@ -652,7 +660,9 @@ extension ProgramCSV {
                 let hasRecovery = block.items.contains { $0.phase?.kind == .activeRecovery }
                 switch placement {
                 case .betweenRounds:
-                    if !block.style.isGrouped || (!hasRecovery && (block.restAfterRoundSeconds ?? 0) == 0) {
+                    // Without rest_after_round a group rests the default time after each round, so
+                    // between_rounds still drops the last one.
+                    if !block.style.isGrouped || (!hasRecovery && block.restAfterRoundSeconds == 0) {
                         warn(line, "between_rounds changes nothing here: the group has no active_recovery phase and no rest_after_round")
                     }
                 case .afterEachRound:

@@ -131,7 +131,7 @@ since George 1.2, and the last 17 are v2. Also read (not exported): `weight_lb` 
 | `week` (`weeks`, `program_week`) | row | `3`, `3-6`, `1/3`, `2-6/8-11` | The weeks the row belongs to; blank = the base (every week without its own version). Lists use `/` (also `,` `;` `\|` or spaces between parts) |
 | `week_kind` | plan row | `normal`, `deload`, `test` | Kind of the week |
 | `week_label` | plan row | text | `Deload`, `Test week` |
-| `variant` | row | `a-z`, `0-9`, `-`, `_`; up to 32 | The row belongs to this alternative (e.g. `short`), not to the normal workout |
+| `variant` | row | `a-z`, `0-9`, `-`, `_`; up to 32; not `w` and a digit (those name weeks) | The row belongs to this alternative (e.g. `short`), not to the normal workout |
 | `variant_title` | row | text | Title of the alternative (the first one written counts; default: the id). On a week-note row: the title of that week version |
 | `training_part` | row | `strength`, `cardio` | Part of the workout. Use it on every row of a workout or on none |
 | `role` | row | `warm_up`, `main`, `cool_down` | Blank = `main`. `warm_up` for the warm-up before lifting |

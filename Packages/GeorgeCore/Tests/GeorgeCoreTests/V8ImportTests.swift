@@ -447,6 +447,46 @@ final class V8ImportTests: XCTestCase {
         XCTAssertEqual(update.programs[0].kept, [])
     }
 
+    /// A program George exported without a plan (keys are its ids) comes back as the same program,
+    /// matched by id, and stays plain: no plan, so its sessions stay v7-style.
+    func testPlainProgramStaysPlainThroughExportAndImport() throws {
+        let sample = try ProgramCSV.parse(try Self.text(Self.repoFile("samples/gym-strength-block.csv"))).programs[0]
+        let programID = UUID()
+        let templates = sample.workouts.map { ExistingTemplate(id: UUID(), name: $0.name, content: $0.content) }
+        let existing = ExistingProgram(id: programID, name: "Renamed in the app", notes: sample.notes, templates: templates)
+        let csv = ProgramCSV.export(ProgramCSV.ExportProgram(
+            name: existing.name, notes: sample.notes, key: programID.uuidString,
+            workouts: zip(sample.workouts, templates).map { workout, template in
+                ProgramCSV.ExportWorkout(name: workout.name, subtitle: workout.subtitle, kind: workout.kind, order: workout.order,
+                                         scheduleDays: workout.scheduleDays, notes: workout.notes, tags: workout.tags,
+                                         content: workout.content, key: template.id.uuidString)
+            }))
+        let result = try ProgramCSV.parse(csv)
+        XCTAssertTrue(result.isV2)
+        XCTAssertEqual(result.warnings, [])
+        XCTAssertNil(result.programs[0].plan)
+        XCTAssertTrue(result.programs[0].workouts.allSatisfy { $0.content.requiredVersion == 2 })
+        let plan = ImportPlanner.plan(result, existing: [existing], sessions: [])
+        XCTAssertEqual(plan.programs[0].target, .update(programID, matchedBy: .id))
+        XCTAssertEqual(plan.programs[0].templates.map(\.target), templates.map { .update($0.id, matchedBy: .id) })
+        XCTAssertNil(plan.programs[0].plan)
+        XCTAssertTrue(plan.programs[0].templates.allSatisfy { !$0.changesContent && $0.key == nil })
+        XCTAssertFalse(plan.needsConfirmation)
+        XCTAssertEqual(plan.programs[0].notes, .unchanged)
+    }
+
+    func testANewProgramCopyLeavesTheKeyToTheOriginal() throws {
+        let result = try twelveWeeks()
+        let original = ExistingProgram(id: UUID(), name: "Twelve Week Block", plan: ProgramPlan(key: "twelve-weeks"))
+        let copy = ImportPlanner.plan(result, existing: [original], sessions: [], destinations: [0: .newProgram])
+        XCTAssertEqual(copy.programs[0].target, .create("Twelve Week Block (2)"))
+        XCTAssertNil(copy.programs[0].plan?.key)
+        XCTAssertEqual(copy.programs[0].plan?.weekCount, 12)
+        let into = ImportPlanner.plan(result, existing: [original], sessions: [])
+        XCTAssertEqual(into.programs[0].target, .update(original.id, matchedBy: .key))
+        XCTAssertEqual(into.programs[0].plan?.key, "twelve-weeks")
+    }
+
     // MARK: - Export
 
     private func export(_ program: ImportedProgram) -> String {
@@ -584,6 +624,32 @@ final class V8ImportTests: XCTestCase {
         XCTAssertEqual(Set(result.errors.map(\.text)).count, result.errors.count, "each problem once")
     }
 
+    func testVariantIdsAndAlternativeGroups() throws {
+        let csv = """
+        # George program CSV v2
+        workout,week,variant,variant_title,training_part,cardio_phase,exercise,duration,sets,reps
+        A,,,,cardio,easy,Bike,20 min,,
+        A,,Short Version,,cardio,easy,Bike,10 min,,
+        A,,w1,,cardio,easy,Bike,10 min,,
+        A,,short,Short,cardio,easy,Bike,10 min,,
+        A,1,short,,cardio,easy,Bike,12 min,,
+        A,2,easy,,cardio,easy,Bike,12 min,,
+        A,2-3,easy,,cardio,easy,Bike,15 min,,
+        A,,quick,,strength,,Squat,,2,8
+        A,,quick,Quick,,,,,,
+        """
+        let result = try ProgramCSV.parse(csv)
+        XCTAssertEqual(result.errors.map(\.text), [
+            "Line 4: variant “Short Version” – use up to 32 letters, digits, - or _ (e.g. short)",
+            "Line 5: variant “w1” looks like a week (w3) – use a name such as short or easy",
+            "Line 7: The alternative “short” of A cardio has rows for every week (line 6) and for some weeks (line 7) – give all of its rows a week, or none",
+            "Line 9: Week 2 of A cardio is in two groups of the alternative “easy”: lines 8 and 9",
+        ])
+        // A note row for an alternative offered in every week: its title and note.
+        let quick = try XCTUnwrap(result.programs[0].workouts[0].content.plan?.variants.first { $0.id == "quick" })
+        XCTAssertEqual(quick.title, "Quick")
+    }
+
     func testWarningsDoNotBlock() throws {
         let csv = """
         # George program CSV v2
@@ -592,7 +658,7 @@ final class V8ImportTests: XCTestCase {
         A,1,cardio,hard,Bike,4 min,60,I,interval,4,after_each_round,,,
         A,1,cardio,active_recovery,Bike,3 min,,I,,,,,,
         A,1,cardio,cool_down,Bike,5 min,,,,,,,,
-        A,1,strength,,Squat,,abc,S,circuit,3,between_rounds,,Z2,3
+        A,1,strength,,Squat,,abc,S,circuit,3,between_rounds,0,Z2,3
         """
         let result = try ProgramCSV.parse(csv)
         XCTAssertEqual(result.errors, [])
