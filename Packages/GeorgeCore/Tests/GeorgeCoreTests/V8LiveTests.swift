@@ -186,6 +186,31 @@ final class V8LiveTests: XCTestCase {
         XCTAssertFalse(RunningWorkout.endedStatusIsPartial(stoppedAtZero))
     }
 
+    func testClosingAPartMovesOnFromTheDueSetAndAPausedScheduleStandsStill() {
+        // "Finish strength now" on the second set: the plan moves on from it to the cardio's first phase.
+        var content = partSession()
+        let strength = content.blocks[0].items[0].sets.map(\.id)
+        content.toggleSet(id: strength[0], at: start)
+        let due = content.locate(setID: strength[1])
+        content.skipOpenSets(in: .strength, at: start)
+        XCTAssertEqual(content.nextPendingSet(after: due).flatMap { content.set(at: $0)?.id }, phaseIDs(content)[0])
+        XCTAssertEqual(content.set(id: strength[0])?.isDone, true, "a done set stays done")
+        // "Skip cardio" while a strength set is due: that set stays open (and due).
+        var skipCardio = partSession()
+        skipCardio.skipOpenSets(in: .cardio, at: start)
+        XCTAssertEqual(skipCardio.blocks[0].items[0].sets.map(\.isClosed), [false, false])
+        XCTAssertTrue(phaseIDs(skipCardio).allSatisfy { skipCardio.set(id: $0)?.outcome == .skipped })
+        // Paused on the watch: the phase stands still – no clock moves it on, no boundary buzzes.
+        let hard = WatchPhase(setID: UUID(), title: "Hard", detail: "", startsAt: start, endsAt: start.addingTimeInterval(240))
+        let recovery = WatchPhase(setID: UUID(), title: "Active recovery", detail: "", startsAt: hard.endsAt,
+                                  endsAt: hard.endsAt.addingTimeInterval(180))
+        let paused = WatchPhaseSchedule(phases: [hard, recovery], pausedRemaining: 100)
+        XCTAssertEqual(paused.current(at: start.addingTimeInterval(1_000))?.setID, hard.setID)
+        XCTAssertNil(paused.nextBoundary(after: start))
+        XCTAssertEqual(WatchPhaseSchedule(phases: [hard, recovery]).current(at: start.addingTimeInterval(1_000))?.setID, recovery.setID,
+                       "after the last boundary the last phase stays until the phone moves on")
+    }
+
     // MARK: - Pace
 
     func testFourByFourPaceIs38MinutesAndPhasesTakeExactlyTheirTime() {

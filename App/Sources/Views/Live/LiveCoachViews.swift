@@ -461,6 +461,8 @@ struct LivePanelSheet: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(\.liveActions) private var actions
     @Environment(\.dismiss) private var dismiss
+    /// "End cardio" asks first: the phases left are skipped, and live mode can't take that back.
+    @State private var confirmEndCardio = false
 
     var body: some View {
         #if os(macOS)
@@ -621,7 +623,13 @@ struct LivePanelSheet: View {
                 if live.content.awaitsCardio {
                     control("forward.end", "Skip cardio") { live.skipOpenSets(of: .cardio) }
                 } else {
-                    control("stop.fill", "End cardio") { live.endCardio() }
+                    control("stop.fill", "End cardio") { confirmEndCardio = true }
+                        .confirmationDialog("End cardio?", isPresented: $confirmEndCardio, titleVisibility: .visible) {
+                            Button("End Cardio", role: .destructive) { live.endCardio() }
+                            Button("Cancel", role: .cancel) {}
+                        } message: {
+                            Text("The running phase is saved with the time it ran; the phases left are skipped.")
+                        }
                 }
             }
         }

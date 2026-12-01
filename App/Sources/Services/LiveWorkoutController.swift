@@ -3382,6 +3382,9 @@ extension LiveWorkoutController {
         timedSetEndsAt = nil
         timedSide = nil
         PhaseChain.apply(result.ticks, to: &content)
+        // An Undo offered for an earlier tick no longer means the last one.
+        undoableTick = nil
+        beforeLastTick = nil
         lastCompletedSetID = last.setID
         lastCompletedItemID = content.locate(setID: last.setID).flatMap { content.item(at: $0)?.id }
         completionPulse += 1
