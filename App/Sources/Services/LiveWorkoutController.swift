@@ -3319,6 +3319,14 @@ extension LiveWorkoutController {
         return timedSetEndsAt != nil || pausedTimed?.setID == set.id
     }
 
+    /// Seconds left of the current phase at `date`, running or paused mid-way; nil before it starts.
+    func phaseRemaining(at date: Date) -> Double? {
+        guard let set = currentSet, currentItem?.phase != nil else { return nil }
+        if let end = timedSetEndsAt { return max(0, end.timeIntervalSince(date)) }
+        if let paused = pausedTimed, paused.setID == set.id { return paused.remaining }
+        return nil
+    }
+
     /// Phase guides show their heart-rate guide (Coach settings, "Show heart-rate guides").
     var showsHRGuides: Bool { store.settings.extras.showsHRGuides }
 

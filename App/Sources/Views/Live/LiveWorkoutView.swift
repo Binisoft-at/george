@@ -365,7 +365,7 @@ struct LiveWorkoutView: View {
         .help("Workout options")
     }
 
-    // MARK: Pager – one page per exercise, supersets as one page
+    // MARK: Pager – one page per exercise, supersets as one page, a run of cardio phases as one page
 
     @ViewBuilder
     private var pager: some View {
@@ -377,6 +377,20 @@ struct LiveWorkoutView: View {
         }
     }
 
+    /// One page of the pager: a live segment, named by its first block.
+    private struct Page: Identifiable {
+        let id: UUID
+        let segment: LiveSegment
+    }
+
+    private var livePages: [Page] {
+        let blocks = live.content.blocks
+        return live.content.liveSegments().compactMap { segment in
+            guard let first = segment.blockIndices.first, blocks.indices.contains(first) else { return nil }
+            return Page(id: blocks[first].id, segment: segment)
+        }
+    }
+
     @ViewBuilder
     private func pages(_ blocks: [WorkoutBlock]) -> some View {
         #if os(iOS)
@@ -384,19 +398,19 @@ struct LiveWorkoutView: View {
             // iPad: the whole plan on the left, the exercise on the right – not a stretched phone.
             splitPager(blocks)
         } else {
-            TabView(selection: blockSelection) {
-                ForEach(blocks) { block in
+            TabView(selection: pageSelection) {
+                ForEach(livePages) { page in
                     ScrollViewReader { proxy in
                         ScrollView {
-                            BlockPage(block: block, letter: groupLetter(for: block.id))
+                            LiveSegmentPage(segment: page.segment, letter: groupLetter(for:), onFinish: { showFinish = true })
                                 .padding(.horizontal)
                                 .padding(.bottom, 24)
                         }
                         .scrollIndicators(.hidden)
-                        .onAppear { scrollToCurrent(in: block, proxy: proxy, animated: false) }
-                        .onChange(of: live.currentSet?.id) { _, _ in scrollToCurrent(in: block, proxy: proxy, animated: true) }
+                        .onAppear { scrollToCurrent(in: page.segment, proxy: proxy, animated: false) }
+                        .onChange(of: live.currentSet?.id) { _, _ in scrollToCurrent(in: page.segment, proxy: proxy, animated: true) }
                     }
-                    .tag(Optional(block.id))
+                    .tag(Optional(page.id))
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
@@ -407,50 +421,90 @@ struct LiveWorkoutView: View {
         #endif
     }
 
-    /// Mac and iPad: the exercises as a list (what's due marked), the selected one next to it.
+    /// Mac and iPad: the plan as a list grouped like the workout's outline (parts, sections, rounds),
+    /// what's due marked, the selected page next to it.
     private func splitPager(_ blocks: [WorkoutBlock]) -> some View {
         HStack(spacing: 0) {
             List(selection: Binding(get: { live.focusedItem?.id }, set: { if let id = $0 { live.view(itemID: id) } })) {
-                ForEach(live.content.allItems) { item in
-                    HStack {
-                        Image(systemName: item.isComplete ? "checkmark.circle.fill" : (item.id == live.currentItem?.id ? "play.circle.fill" : "circle"))
-                            .foregroundStyle(item.isComplete || item.id == live.currentItem?.id ? Color.accentColor : Color.secondary)
-                        Text(item.name).lineLimit(1)
-                        Spacer()
-                        Text("\(item.completedSets)/\(item.sets.count)").foregroundStyle(.secondary).monospacedDigit()
+                if live.content.wantsOutline {
+                    ForEach(live.content.outline()) { row in
+                        Section {
+                            ForEach(row.blockIndices.filter { blocks.indices.contains($0) }.flatMap { blocks[$0].items }) { item in
+                                sidebarRow(item)
+                            }
+                        } header: {
+                            sidebarHeader(row)
+                        }
                     }
-                    .tag(item.id)
-                    .accessibilityLabel("\(item.name), \(item.completedSets) of \(item.sets.count)\(item.id == live.currentItem?.id ? ", due now" : "")")
+                } else {
+                    ForEach(live.content.allItems) { item in
+                        sidebarRow(item)
+                    }
                 }
             }
             .frame(width: 250)
             ScrollViewReader { proxy in
                 ScrollView {
-                    if let block = focusedBlock {
-                        BlockPage(block: block, letter: groupLetter(for: block.id))
+                    if let page = focusedPage {
+                        LiveSegmentPage(segment: page.segment, letter: groupLetter(for:), onFinish: { showFinish = true })
                             .padding()
                             .frame(maxWidth: 640)
                             .frame(maxWidth: .infinity)
-                            .onAppear { scrollToCurrent(in: block, proxy: proxy, animated: false) }
-                            .onChange(of: live.currentSet?.id) { _, _ in scrollToCurrent(in: block, proxy: proxy, animated: true) }
+                            .onAppear { scrollToCurrent(in: page.segment, proxy: proxy, animated: false) }
+                            .onChange(of: live.currentSet?.id) { _, _ in scrollToCurrent(in: page.segment, proxy: proxy, animated: true) }
                     }
                 }
             }
         }
     }
 
-    private var focusedBlock: WorkoutBlock? {
-        guard let id = live.focusedItem?.id, let loc = live.content.locate(itemID: id) else { return live.content.blocks.first }
-        return live.content.blocks[loc.block]
+    private func sidebarRow(_ item: WorkoutItem) -> some View {
+        let isNow = item.id == live.currentItem?.id
+        return HStack {
+            Image(systemName: item.isComplete ? "checkmark.circle.fill" : (isNow ? "play.circle.fill" : "circle"))
+                .foregroundStyle(item.isComplete || isNow ? Color.accentColor : Color.secondary)
+            Text(item.displayName).lineLimit(1)
+            Spacer()
+            Text("\(item.completedSets)/\(item.sets.count)").foregroundStyle(.secondary).monospacedDigit()
+        }
+        .tag(item.id)
+        .accessibilityLabel("\(item.displayName), \(item.completedSets) of \(item.sets.count)\(isNow ? ", due now" : "")")
     }
 
-    /// The pager shows blocks; focusing a block focuses its first open exercise.
-    private var blockSelection: Binding<UUID?> {
+    /// "STRENGTH" with its detail; a superset, circuit or interval says the round that's on.
+    private func sidebarHeader(_ row: OutlineRow) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(row.title)
+            Text(roundLine(row) ?? row.detail)
+                .font(.caption2)
+                .textCase(nil)
+                .monospacedDigit()
+        }
+    }
+
+    /// "Round 2 of 4 · circuit 3 × 4 rounds · ~10 min" while a set of the row is due.
+    private func roundLine(_ row: OutlineRow) -> String? {
+        guard row.roundCount != nil, let ref = live.currentRef, row.blockIndices.contains(ref.blockIndex),
+              let position = live.content.roundPosition(of: ref),
+              let rounds = CoachScript.roundText(position.round, of: position.count) else { return nil }
+        return "\(rounds) · \(row.detail)"
+    }
+
+    /// The page of the exercise being looked at (the first page when there's none).
+    private var focusedPage: Page? {
+        let pages = livePages
+        guard let id = live.focusedItem?.id, let loc = live.content.locate(itemID: id) else { return pages.first }
+        return pages.first { $0.segment.blockIndices.contains(loc.block) } ?? pages.first
+    }
+
+    /// The pager shows pages; focusing a page focuses its first open exercise (or phase).
+    private var pageSelection: Binding<UUID?> {
         Binding(
-            get: { focusedBlock?.id },
+            get: { focusedPage?.id },
             set: { id in
-                guard let id, id != focusedBlock?.id, let block = live.content.blocks.first(where: { $0.id == id }) else { return }
-                let target = block.items.first { !$0.isComplete } ?? block.items.first
+                guard let id, id != focusedPage?.id, let page = livePages.first(where: { $0.id == id }) else { return }
+                let items = page.segment.blockIndices.filter { live.content.blocks.indices.contains($0) }.flatMap { live.content.blocks[$0].items }
+                let target = items.first { !$0.isComplete } ?? items.first
                 // Swiping only looks – the plan decides what's due.
                 if let target { live.view(itemID: target.id) }
             }
@@ -463,8 +517,11 @@ struct LiveWorkoutView: View {
         return String(Character(UnicodeScalar(65 + (index % 26)) ?? "A"))
     }
 
-    /// Keeps the set that's due in view (its numbers and the tick start below the top of the page).
-    private func scrollToCurrent(in block: WorkoutBlock, proxy: ScrollViewProxy, animated: Bool) {
+    /// Keeps the set that's due in view (its numbers and the tick start below the top of the page). A
+    /// page of cardio phases keeps its countdown on top.
+    private func scrollToCurrent(in segment: LiveSegment, proxy: ScrollViewProxy, animated: Bool) {
+        guard case .block(let index) = segment, live.content.blocks.indices.contains(index) else { return }
+        let block = live.content.blocks[index]
         guard let set = live.currentSet, block.items.contains(where: { $0.sets.contains { $0.id == set.id } }) else { return }
         let grouped = block.style.isGrouped && block.items.count > 1
         // After the layout settles (the picture shrinks after the first set, rows change height).
@@ -543,10 +600,12 @@ struct LiveWorkoutView: View {
     }
 
     private func move(by offset: Int) {
+        let pages = livePages
         let blocks = live.content.blocks
-        guard let current = focusedBlock, let index = blocks.firstIndex(where: { $0.id == current.id }) else { return }
-        let target = max(0, min(blocks.count - 1, index + offset))
-        guard let item = blocks[target].items.first(where: { !$0.isComplete }) ?? blocks[target].items.first else { return }
+        guard let current = focusedPage, let index = pages.firstIndex(where: { $0.id == current.id }) else { return }
+        let target = pages[max(0, min(pages.count - 1, index + offset))]
+        let items = target.segment.blockIndices.filter { blocks.indices.contains($0) }.flatMap { blocks[$0].items }
+        guard let item = items.first(where: { !$0.isComplete }) ?? items.first else { return }
         withAnimation(.snappy) { live.view(itemID: item.id) }
         Haptics.tap()
     }
@@ -872,6 +931,12 @@ struct LiveSetRow: View {
                         .font(isCurrent ? .title3.weight(.bold) : .body.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(set.isDone || isCurrent ? Color.primary : Color.secondary)
+                    if let closed = closedText {
+                        // Skipped or stopped (a part finished early, a phase): closed, not done.
+                        Text(closed)
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(set.outcome == .stopped ? Color.orange : Color.secondary)
+                    }
                     if let previous {
                         Button {
                             actions.history(item.exerciseKey, item.name)
@@ -893,7 +958,8 @@ struct LiveSetRow: View {
                 .modifier(ValuePadPopover(request: $pad))
                 Spacer(minLength: 4)
                 CheckButton(isDone: set.isDone, isCurrent: isCurrent, burst: (MotivationStyle(rawValue: motivationRaw) ?? .full) == .full,
-                            label: "\(item.name), set \(item.displayIndex(of: set)) of \(item.sets.count), \(set.label(mode: item.mode, unit: live.unit))") {
+                            label: "\(item.displayName), set \(item.displayIndex(of: set)) of \(item.sets.count), \(set.label(mode: item.mode, unit: live.unit))",
+                            isSkipped: closedText != nil) {
                     live.toggleSet(set.id)
                 }
             }
@@ -936,7 +1002,7 @@ struct LiveSetRow: View {
         .contentShape(Rectangle())
         .contextMenu {
             Button { actions.editSet(set.id, item.id) } label: { Label("Edit Set…", systemImage: "slider.horizontal.3") }
-            if !set.isDone && !isCurrent {
+            if !set.isClosed && !isCurrent {
                 Button { live.makeCurrent(setID: set.id) } label: { Label("Do This Set Now", systemImage: "play.circle") }
             }
             if !item.isComplete {
@@ -945,6 +1011,16 @@ struct LiveSetRow: View {
         }
         .animation(.snappy, value: set.isDone)
         .animation(.snappy, value: isCurrent)
+    }
+
+    /// "Skipped", "Stopped 2:10" for a set closed without being done.
+    private var closedText: String? {
+        guard !set.isDone else { return nil }
+        switch set.outcome {
+        case .skipped?: return "Skipped"
+        case .stopped?: return "Stopped \(Format.clock(set.seconds ?? 0))"
+        case nil: return nil
+        }
     }
 
     private var rowFill: Color {
@@ -1020,6 +1096,8 @@ struct CheckButton: View {
     let burst: Bool
     /// "Bench Press, set 2 of 4, 8 × 60 kg" for VoiceOver.
     var label: String = ""
+    /// Closed without being done (skipped or stopped): a tap still logs it as done.
+    var isSkipped = false
     let action: () -> Void
 
     @State private var burstTrigger = 0
@@ -1039,7 +1117,7 @@ struct CheckButton: View {
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(.white, Color.accentColor)
                 } else {
-                    Image(systemName: "circle")
+                    Image(systemName: isSkipped ? "forward.circle" : "circle")
                         .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary.opacity(0.5))
                 }
             }
@@ -1056,7 +1134,7 @@ struct CheckButton: View {
             }
         }
         .accessibilityLabel(label.isEmpty ? "Set" : label)
-        .accessibilityValue(isDone ? "Done" : (isCurrent ? "Due now" : "Open"))
+        .accessibilityValue(isDone ? "Done" : (isSkipped ? "Skipped" : (isCurrent ? "Due now" : "Open")))
         .accessibilityHint(isDone ? "Double-tap to mark not done" : "Double-tap to mark done")
     }
 }
