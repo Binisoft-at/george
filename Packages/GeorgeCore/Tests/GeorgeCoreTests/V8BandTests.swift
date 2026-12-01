@@ -269,6 +269,22 @@ final class V8BandTests: XCTestCase {
         XCTAssertEqual(board.rows[2].cells, [[3], [1]])
     }
 
+    func testRoundBoardEdgeCases() throws {
+        // Uneven: the shorter exercise has an empty cell in the last round.
+        let uneven = WorkoutBlock(style: .circuit, rounds: 3, items: [
+            WorkoutItem(name: "Squat", sets: [WorkoutSet(targetReps: "8"), WorkoutSet(targetReps: "8"), WorkoutSet(targetReps: "8")]),
+            WorkoutItem(name: "Press", sets: [WorkoutSet(targetReps: "10"), WorkoutSet(targetReps: "10")]),
+        ])
+        let board = try XCTUnwrap(uneven.roundBoard())
+        XCTAssertEqual(board.rows.map(\.title), ["Round 1", "Round 2", "Round 3"])
+        XCTAssertEqual(board.rows[2].cells, [[2], []])
+        // One exercise in a group, or straight sets: no board.
+        XCTAssertNil(WorkoutBlock(style: .circuit, rounds: 3, items: [WorkoutItem(name: "Squat", sets: [WorkoutSet()])]).roundBoard())
+        // No sets yet: a board without rounds.
+        let empty = WorkoutBlock(style: .superset, items: [WorkoutItem(name: "Row"), WorkoutItem(name: "Press")])
+        XCTAssertEqual(empty.roundBoard()?.rows.count, 0)
+    }
+
     func testPhaseTimelineRunsOnOneClock() {
         let content = WorkoutContent(blocks: [WorkoutBlock(items: [WorkoutItem(name: "Squat", sets: [WorkoutSet(targetReps: "8")])],
                                                            part: .strength)] + fourByFour())

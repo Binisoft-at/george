@@ -71,7 +71,9 @@ struct ItemEditorSheet: View {
                           text: Binding(get: { item.wrappedValue.notes ?? "" }, set: { item.wrappedValue.notes = $0.isEmpty ? nil : $0 }), axis: .vertical)
                     .lineLimit(2...8)
             }
-            if !mode.isSession, let planVersion {
+            // Exercises only: the phases of one machine share its name, and the weeks' cardio parts
+            // differ in their phases, so "the same exercise in every week" would be another phase.
+            if !mode.isSession, let planVersion, item.wrappedValue.phase == nil {
                 applyToAllWeeksSection(planVersion)
             }
             tutorialSection
