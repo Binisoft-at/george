@@ -51,6 +51,31 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   shows the sync status and explains where the data lives.
 - **Design** — native SwiftUI on iOS/macOS 26 with Liquid Glass controls, light/dark/system themes.
 
+### New in 1.3
+
+- **Weeks and a program calendar**: one template per workout holds its week versions and
+  alternatives (a short version, easy cardio); the program knows its start, its weeks and its
+  deload and test weeks. Every Start surface shows the week it runs, a missed week is never skipped
+  on its own, and you can repeat a week, move a session or adjust it once – planned, chosen and done
+  stay side by side afterwards.
+- **Strength and cardio in one workout**: the two parts are finished and counted separately ("Gym 2
+  of 3 · Cardio 1 of 3"), and George writes each part for Thalia on its own.
+- **Cardio phases with a phase timer**: warm-up, zone 2, intervals with active recovery and
+  cool-down run back to back with their intensity guide (zone, RPE, an optional heart-rate range),
+  on the iPhone, the watch and the Lock Screen; skipped or stopped phases are never marked done.
+- **CSV v2 and the AI prompt**: weeks, parts, phases and RIR in optional columns at the end (v1 files
+  import as before), a preview that shows what is updated and what is new before one atomic import,
+  loads you set kept on re-import, and a prompt that turns any written plan into the format
+  ([docs/CSV_FORMAT.md](docs/CSV_FORMAT.md)).
+- **Band strength**: band exercises show and step through band levels instead of kilograms, with a
+  lighter band instead of "Lower weight".
+- **Circuits at a glance**: supersets and circuits as a round-by-round overview, and long workouts
+  with a clear outline.
+- **iPad search** with results and detail side by side.
+
+Update George on every device before importing a v2 plan: George 1.2 shows such workouts read-only
+and can't start them live.
+
 ### New in 1.2
 
 - **One workout, many devices**: "Continue Here" hands a running workout to your iPhone, iPad or Mac;
