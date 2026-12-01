@@ -301,7 +301,7 @@ struct UpNextCard: View {
                                 Text(sample.title)
                                 Text(sample.detail)
                             } icon: {
-                                Image(systemName: sample == .gym ? "dumbbell" : "figure.tennis")
+                                Image(systemName: sample.symbol)
                             }
                         }
                     }

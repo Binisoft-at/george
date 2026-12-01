@@ -862,6 +862,14 @@ final class GeorgeStore {
             case .strengthCardio: return "A 4-week plan: strength, then cardio phases, with a deload and a test week"
             }
         }
+        /// The SF Symbol next to the sample in the menus that add it.
+        var symbol: String {
+            switch self {
+            case .gym: return "dumbbell"
+            case .bandsTennis: return "figure.tennis"
+            case .strengthCardio: return "figure.mixed.cardio"
+            }
+        }
         var programName: String {
             switch self {
             case .gym: return "Gym – Strength Block"
