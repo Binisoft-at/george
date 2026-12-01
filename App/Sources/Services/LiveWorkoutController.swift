@@ -46,18 +46,21 @@ final class LiveWorkoutController {
         case template(WorkoutTemplate)
         case session(WorkoutSession)
         case empty(program: Program?, kind: WorkoutKind?, rescue: Bool)
+        /// A template started for a chosen week and alternatives (Start options).
+        case selected(WorkoutTemplate, PlanSelection)
 
         var id: String {
             switch self {
             case .template(let template): return "t" + template.id.uuidString
             case .session(let session): return "s" + session.id.uuidString
             case .empty(_, let kind, let rescue): return "e\(kind?.rawValue ?? "")\(rescue)"
+            case .selected(let template, let selection): return "p" + template.id.uuidString + "\(selection.hashValue)"
             }
         }
 
         var title: String {
             switch self {
-            case .template(let template): return template.name
+            case .template(let template), .selected(let template, _): return template.name
             case .session(let session): return session.title
             case .empty(_, _, let rescue): return rescue ? "Rescue Workout" : "Empty Workout"
             }
@@ -97,6 +100,9 @@ final class LiveWorkoutController {
     private(set) var otherDeviceSession: WorkoutSession?
     /// Why a start was refused (the workout can't be read on this device) – RootView shows it once.
     var startRefusal: String?
+    /// A plan template whose default week needs a choice (behind the plan, review days): RootView
+    /// opens its start options instead of starting it.
+    var stageQuestion: WorkoutTemplate?
     /// Live mode should open the finish sheet (watch, Live Activity, "finish first").
     var finishRequest = false
     /// The empty workout's "Add Exercise" button (the live view opens the picker).
@@ -813,8 +819,10 @@ final class LiveWorkoutController {
     // MARK: Starting
 
     /// Every Start button goes through here. With another workout running, George asks first
-    /// (RootView shows the dialog) instead of silently ending it.
-    func requestStart(_ target: StartTarget) {
+    /// (RootView shows the dialog) instead of silently ending it. `askStage`: a plan template whose
+    /// default week needs a choice opens its start options first (`stageQuestion`); the watch and
+    /// Siri pass false – they start the default week and say which one it is.
+    func requestStart(_ target: StartTarget, askStage: Bool = true) {
         if let session {
             if case .session(let other) = target, other.id == session.id {
                 isPresented = true
@@ -827,6 +835,11 @@ final class LiveWorkoutController {
             AppLog.error("Start refused: \(refusal)", category: "workout")
             Haptics.warning()
             startRefusal = refusal
+            return
+        }
+        // Asked before anything else: the chosen week comes back here as `.selected`.
+        if askStage, case .template(let template) = target, asksStage(for: template) {
+            stageQuestion = template
             return
         }
         if session != nil {
@@ -850,6 +863,13 @@ final class LiveWorkoutController {
             return
         }
         perform(target)
+    }
+
+    /// Start opens the start options first: the template's default week needs a choice (behind the
+    /// plan, review days) and there is no planned session of it to start instead.
+    private func asksStage(for template: WorkoutTemplate) -> Bool {
+        guard store.plannedSession(for: template) == nil else { return false }
+        return store.stageChoice(for: template).needsChoice
     }
 
     /// The workout this device started last (UserDefaults; it may not be attached yet after a launch).
@@ -895,6 +915,14 @@ final class LiveWorkoutController {
                 start(chosen)
             }
         case .empty(let program, let kind, let rescue): startEmpty(program: program, kind: kind, rescue: rescue)
+        case .selected(let template, let selection):
+            // The planned session of this template, made again for the chosen week, rather than a second one.
+            if let planned = store.plannedSession(for: template),
+               planned.content.origin?.selection == selection || store.reresolve(planned, selection: selection) {
+                start(planned)
+            } else {
+                start(template: template, selection: selection)
+            }
         }
     }
 
@@ -981,9 +1009,10 @@ final class LiveWorkoutController {
         announceSetUp(isFirst: newSession.doneSetCount == 0)
     }
 
+    /// A new session of `template` for the chosen week and alternatives (nil: the default week).
     @discardableResult
-    func start(template: WorkoutTemplate) -> WorkoutSession {
-        let newSession = store.makeSession(from: template, start: true)
+    func start(template: WorkoutTemplate, selection: PlanSelection? = nil) -> WorkoutSession {
+        let newSession = store.makeSession(from: template, start: true, selection: selection)
         start(newSession)
         return newSession
     }
@@ -2704,7 +2733,7 @@ final class LiveWorkoutController {
             // Today's planned session of this template, if there is one – never a duplicate next to it.
             // Through the same check as every Start button: with a workout running on another device,
             // this device asks (Continue Here / Start Anyway) instead of starting a second one.
-            if let template = store.template(id: id) { requestStart(store.startTarget(for: template)) }
+            if let template = store.template(id: id) { requestStart(store.startTarget(for: template), askStage: false) }
         case .startSession(let id):
             guard session == nil else { return syncWatch() }
             if let target = store.session(id: id) { requestStart(.session(target)) }

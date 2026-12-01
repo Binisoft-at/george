@@ -7,7 +7,7 @@ extension LiveWorkoutController.StartTarget {
     var contentRefusal: String? {
         let state: StoredContent.ReadState
         switch self {
-        case .template(let template): state = template.contentReadState
+        case .template(let template), .selected(let template, _): state = template.contentReadState
         case .session(let session): state = session.contentReadState
         default: return nil // an empty workout has nothing stored yet
         }

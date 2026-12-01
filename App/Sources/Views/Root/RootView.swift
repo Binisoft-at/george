@@ -865,6 +865,14 @@ struct RootPresentation: ViewModifier {
                     NavigationStack { LogActivitySheet() }
                 }
             }
+            // A Start on a plan template whose week needs a choice (behind, review days): its start
+            // options first; they start the chosen week (`StartTarget.selected`).
+            .sheet(item: $live.stageQuestion) { template in
+                StartOptionsSheet(template: template)
+                    #if os(macOS)
+                    .frame(minWidth: 520, minHeight: 620)
+                    #endif
+            }
             .sheet(isPresented: $router.showImport) {
                 NavigationStack { ImportView() }
             }
