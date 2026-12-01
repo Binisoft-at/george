@@ -158,6 +158,23 @@ public struct ProgramPlan: Codable, Hashable, Sendable {
         return DateInterval(start: begin, end: end)
     }
 
+    /// The plan moved by whole weeks so that week 1 is the week of `date` (starting on the weekday the
+    /// plan starts on), its end moving along – for a sample written for fixed dates, which would
+    /// otherwise read "Plan ended" or start months ahead. Unchanged without a readable start.
+    public func movedToWeek(of date: Date, calendar: Calendar = .current) -> ProgramPlan {
+        guard let first = startDate(calendar: calendar) else { return self }
+        let days = calendar.daysBetween(first, date)
+        let shift = days - ((days % 7) + 7) % 7
+        func text(_ day: Date) -> String {
+            let c = calendar.dateComponents([.year, .month, .day], from: calendar.addingDays(shift, to: day))
+            return String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+        }
+        var moved = self
+        moved.start = text(first)
+        if let end = endDate(calendar: calendar) { moved.end = text(end) }
+        return moved
+    }
+
     /// The intensity guide for a phase kind.
     public func guide(for kind: PhaseKind) -> ZoneGuide? {
         zones.first { $0.kind == kind }

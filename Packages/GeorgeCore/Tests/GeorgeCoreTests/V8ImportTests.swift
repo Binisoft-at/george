@@ -946,6 +946,38 @@ final class V8ImportTests: XCTestCase {
 
     // MARK: - The sample and the documented example
 
+    /// The sample is written for March 2027; loaded, it starts in the week you load it (on its own
+    /// weekday, a Monday), so it never reads "Plan ended" and never waits months. The file stays as it is.
+    func testSampleStartsInTheWeekItIsLoaded() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/Vienna"))
+        func day(_ y: Int, _ m: Int, _ d: Int, hour: Int = 9) -> Date {
+            calendar.date(from: DateComponents(year: y, month: m, day: d, hour: hour))!
+        }
+        let sample = try ProgramCSV.parse(try Self.text(Self.repoFile("samples/strength-cardio-weeks.csv")))
+        let plan = try XCTUnwrap(sample.programs[0].plan)
+        XCTAssertEqual(plan.start, "2027-03-01")
+        XCTAssertEqual(plan.end, "2027-03-29")
+        for (now, start, end) in [
+            (day(2026, 12, 2), "2026-11-30", "2026-12-28"),          // a Wednesday: back to its Monday
+            (day(2026, 11, 30, hour: 0), "2026-11-30", "2026-12-28"), // the Monday itself, just after midnight
+            (day(2026, 12, 6, hour: 23), "2026-11-30", "2026-12-28"), // Sunday night is still that week
+            (day(2027, 3, 1), "2027-03-01", "2027-03-29"),           // the written week stays
+            (day(2027, 10, 28), "2027-10-25", "2027-11-22"),         // after the written plan: moved forward
+        ] {
+            let moved = plan.movedToWeek(of: now, calendar: calendar)
+            XCTAssertEqual(moved.start, start, "\(now)")
+            XCTAssertEqual(moved.end, end, "\(now)")
+            XCTAssertEqual(moved.position(on: now, calendar: calendar), .week(1), "\(now)")
+            XCTAssertEqual(moved.weekCount, plan.weekCount)
+            XCTAssertEqual(moved.specialWeeks, plan.specialWeeks)
+            XCTAssertEqual(moved.zones, plan.zones)
+            XCTAssertEqual(moved.key, plan.key)
+        }
+        XCTAssertEqual(ProgramPlan(key: "plain").movedToWeek(of: day(2026, 12, 2), calendar: calendar), ProgramPlan(key: "plain"))
+        XCTAssertNil(ProgramPlan(start: "2027-03-01").movedToWeek(of: day(2026, 12, 2), calendar: calendar).end)
+    }
+
     func testSampleAndDocumentedExampleImportWithoutWarnings() throws {
         let doc = try Self.text(Self.repoFile("docs/CSV_FORMAT.md"))
         let prompt = try Self.text(Self.repoFile("docs/AI_PROMPT.md"))

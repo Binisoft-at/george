@@ -913,7 +913,11 @@ final class GeorgeStore {
             setActive(existing)
             return existing
         }
-        guard let parsed = sample.parsed else { return nil }
+        guard var parsed = sample.parsed else { return nil }
+        // The sample is written for fixed dates: it starts in the week it is added.
+        for index in parsed.programs.indices {
+            parsed.programs[index].plan = parsed.programs[index].plan?.movedToWeek(of: Date(), calendar: calendar)
+        }
         let programs = importPrograms(parsed.programs)
         if let first = programs.first { setActive(first) }
         return programs.first
