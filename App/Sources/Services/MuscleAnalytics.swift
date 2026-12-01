@@ -217,7 +217,10 @@ final class SessionHistory {
         built.update(to: entries.mapValues(\.stamp)) { _ in entries }
         index = built
         cachedStore = ObjectIdentifier(store)
-        cachedRevision = revision
+        // The next read still compares the stamps once (without the content): a save meanwhile that
+        // made a performed workout planned again didn't move the history – `contains` said no while
+        // the index wasn't built.
+        cachedRevision = -1
         currentVersion &+= 1
         return true
     }

@@ -96,12 +96,15 @@ actor ThaliaWriter {
         var wrote = false
         do {
             // Switched off counts as "nothing there": days that had a file get "facts":[].
-            let workouts = snapshot.workouts.map { entry in
-                var workout = entry.workout
-                workout.parts = ThaliaParts(stored: entry.contentData)
-                return workout
+            var facts: [String: [ExchangeFact]] = [:]
+            if snapshot.enabled {
+                let workouts = snapshot.workouts.map { entry in
+                    var workout = entry.workout
+                    workout.parts = ThaliaParts(stored: entry.contentData)
+                    return workout
+                }
+                facts = ThaliaExport.factsByDay(workouts, today: today, timeZone: zone)
             }
-            let facts = snapshot.enabled ? ThaliaExport.factsByDay(workouts, today: today, timeZone: zone) : [:]
             if try ThaliaExchangeWriter.sync(facts, source: ThaliaExport.source, appFolder: folder, today: today,
                                              now: snapshot.now, timeZone: zone) {
                 wrote = true

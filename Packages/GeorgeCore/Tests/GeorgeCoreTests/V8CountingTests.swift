@@ -394,6 +394,46 @@ final class V8CountingTests: XCTestCase {
         XCTAssertEqual(ThaliaParts(content: ends), ThaliaParts(strength: false, cardio: false))
     }
 
+    // MARK: - Units of an interval, history prewarm (O1)
+
+    /// `GeorgeStore.unitCounts(in:)` sums `StatsEngine.totals(of:in:).units` – over the history index,
+    /// or, before it is in, over the interval's workouts read from the store: the same number either way,
+    /// start included, end not.
+    func testUnitsOfAnIntervalIncludeTheStartNotTheEnd() {
+        var full = appointments()[0]
+        full.markPerformed(parts: [.strength, .cardio], at: date(2027, 3, 1))
+        let plain = WorkoutContent(blocks: [WorkoutBlock(items: [WorkoutItem(name: "Row", sets: [WorkoutSet(reps: 8, weight: 30, isDone: true)])])])
+        let week = DateInterval(start: date(2027, 3, 1, 0), end: date(2027, 3, 8, 0))
+        let all = [record(full, on: week.start), record(plain, kind: .cardio, on: date(2027, 3, 4)), record(full, on: week.end),
+                   record(full, on: week.start.addingTimeInterval(-1))]
+        XCTAssertEqual(StatsEngine.totals(of: all, in: week).units, UnitCounts(gym: 1, cardio: 2))
+        let inWeek = all.filter { $0.date >= week.start && $0.date < week.end }
+        XCTAssertEqual(StatsEngine.totals(of: inWeek, in: week).units,
+                       inWeek.reduce(UnitCounts()) { $0 + $1.units }, "only the interval's workouts: the same units")
+    }
+
+    /// The index the prewarm installs is the store as it was read; the next read compares the stamps
+    /// once. A workout made planned again meanwhile is dropped and nothing is decoded again.
+    func testPrewarmedIndexIsReconciledByStamps() {
+        func stamp(_ status: String) -> HistoryStamp { HistoryStamp(updatedAt: date(2027, 3, 1), status: status, title: "FULL BODY A") }
+        let kept = record(appointments()[0], on: date(2027, 3, 1)), undone = record(appointments()[1], on: date(2027, 3, 2))
+        let entries = Dictionary(uniqueKeysWithValues: [kept, undone].map {
+            ($0.id, HistoryIndex.Entry(stamp: stamp("completed"), record: $0, effort: 0))
+        })
+        var index = HistoryIndex()
+        index.update(to: entries.mapValues(\.stamp)) { _ in entries }
+        XCTAssertEqual(index.records.map(\.id), [kept.id, undone.id])
+
+        var decoded: [UUID] = []
+        XCTAssertTrue(index.update(to: [kept.id: stamp("completed")]) { ids in
+            decoded += ids
+            return [:]
+        })
+        XCTAssertEqual(index.records.map(\.id), [kept.id])
+        XCTAssertFalse(index.contains(undone.id))
+        XCTAssertEqual(decoded, [], "nothing changed for the workout that is still performed")
+    }
+
     // MARK: - O3
 
     /// The stored volume number now follows the working volume (warm-ups left out), as the stats do;
