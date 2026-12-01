@@ -19,7 +19,7 @@ struct StartOptionsSheet: View {
     @State private var stage: Int?
     @State private var alternatives: [String] = []
     @State private var easyTempo = false
-    @State private var only: OnlyPart = .both
+    @State private var only: PartChoice = .both
     @State private var reason = ""
     /// The planned session was edited by hand: making it again replaces that.
     @State private var confirmReplace = false
@@ -29,36 +29,6 @@ struct StartOptionsSheet: View {
     init(template: WorkoutTemplate, session: WorkoutSession? = nil) {
         self.template = template
         self.session = session
-    }
-
-    /// "Strength only" / "Cardio only" (`PlanSelection.skipParts`).
-    private enum OnlyPart: String, CaseIterable, Identifiable {
-        case both, strength, cardio
-        var id: String { rawValue }
-
-        var title: String {
-            switch self {
-            case .both: return "Strength and cardio"
-            case .strength: return "Strength only"
-            case .cardio: return "Cardio only"
-            }
-        }
-
-        var skipParts: [WorkoutPart] {
-            switch self {
-            case .both: return []
-            case .strength: return [.cardio]
-            case .cardio: return [.strength]
-            }
-        }
-
-        init(skipParts: [WorkoutPart]) {
-            switch Set(skipParts) {
-            case [.cardio]: self = .strength
-            case [.strength]: self = .cardio
-            default: self = .both
-            }
-        }
     }
 
     /// What the sheet works from: the template, its program's plan, every week's prescription, the
@@ -217,7 +187,7 @@ struct StartOptionsSheet: View {
             }
             if hasParts {
                 Picker("Parts", selection: $only) {
-                    ForEach(OnlyPart.allCases) { Text($0.title).tag($0) }
+                    ForEach(PartChoice.allCases) { Text($0.title).tag($0) }
                 }
             }
             TextField("Reason (optional)", text: $reason, axis: .vertical)
@@ -323,7 +293,7 @@ struct StartOptionsSheet: View {
         stage = selection.stage ?? choice.selection.stage
         alternatives = selection.alternatives
         easyTempo = selection.easyTempo
-        only = OnlyPart(skipParts: selection.skipParts)
+        only = PartChoice(skipParts: selection.skipParts)
         reason = selection.reason ?? ""
     }
 
@@ -388,5 +358,54 @@ struct StartOptionsSheet: View {
     private func finish(_ session: WorkoutSession, thenStart: Bool) {
         dismiss()
         if thenStart { router.afterDismiss { live.requestStart(.session(session)) } }
+    }
+}
+
+/// Which parts of a workout with strength and cardio: "Strength only" in Start options
+/// (`PlanSelection.skipParts`), what was done when marking it done afterwards.
+enum PartChoice: String, CaseIterable, Identifiable {
+    case both, strength, cardio
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .both: return "Strength and cardio"
+        case .strength: return "Strength only"
+        case .cardio: return "Cardio only"
+        }
+    }
+
+    /// The parts done.
+    var parts: Set<WorkoutPart> {
+        switch self {
+        case .both: return [.strength, .cardio]
+        case .strength: return [.strength]
+        case .cardio: return [.cardio]
+        }
+    }
+
+    /// The parts left out.
+    var skipParts: [WorkoutPart] {
+        switch self {
+        case .both: return []
+        case .strength: return [.cardio]
+        case .cardio: return [.strength]
+        }
+    }
+
+    init(skipParts: [WorkoutPart]) {
+        switch Set(skipParts) {
+        case [.cardio]: self = .strength
+        case [.strength]: self = .cardio
+        default: self = .both
+        }
+    }
+
+    init(parts: [WorkoutPart]) {
+        switch Set(parts) {
+        case [.strength]: self = .strength
+        case [.cardio]: self = .cardio
+        default: self = .both
+        }
     }
 }
