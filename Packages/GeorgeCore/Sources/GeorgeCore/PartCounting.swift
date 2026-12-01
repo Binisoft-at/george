@@ -285,7 +285,8 @@ extension WorkoutContent {
         guard let origin else { return [] }
         let selection = origin.selection
         let indices = blocks.indices.filter { self.part(ofBlock: $0) == part }
-        let byHand = part.map { origin.editedParts?.contains($0) == true } ?? (origin.userEdited == true)
+        // Without parts, a hand edit of loads only (`editedParts == []`) leaves the plan as it was.
+        let byHand = part.map { origin.editedParts?.contains($0) == true } ?? origin.changedByHand
         var reasons: [String] = []
         // A hand edit already explains a difference from the plan.
         if !selection.alternatives.isEmpty && !byHand {

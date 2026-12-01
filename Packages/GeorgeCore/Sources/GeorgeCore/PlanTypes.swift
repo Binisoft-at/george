@@ -166,7 +166,8 @@ public struct SessionOrigin: Codable, Hashable, Sendable {
     public var originalDate: Date?
     /// The planned session was edited by hand before Start.
     public var userEdited: Bool?
-    /// The parts whose prescription that edit changed.
+    /// The parts whose prescription that edit changed; [] when it changed loads or notes only, nil
+    /// for a workout without parts whose prescription changed (`recordingHandEdit`).
     public var editedParts: [WorkoutPart]?
     /// The stage differs from the calendar week (a repeat is not an adaptation).
     public var isRepeat: Bool
@@ -196,8 +197,8 @@ public struct SessionOrigin: Codable, Hashable, Sendable {
         if let isAdjusted { self.isAdjusted = isAdjusted }
     }
 
-    /// Sets `isRepeat` and `isAdjusted` from the selection, the calendar week and `userEdited` – call
-    /// it after changing any of them.
+    /// Sets `isRepeat` and `isAdjusted` from the selection, the calendar week and the hand edits – call
+    /// it after changing any of them. An edit of loads only (`changedByHand` false) isn't an adjustment.
     public mutating func updateFlags() {
         if let stage = selection.stage, let programWeek {
             isRepeat = stage != programWeek
@@ -205,7 +206,7 @@ public struct SessionOrigin: Codable, Hashable, Sendable {
             isRepeat = false
         }
         isAdjusted = isRepeat || !selection.alternatives.isEmpty || selection.easyTempo || !selection.skipParts.isEmpty
-            || userEdited == true
+            || changedByHand
     }
 
     enum CodingKeys: String, CodingKey {
