@@ -285,7 +285,7 @@ public struct ProgressionContext: Hashable, Sendable {
     public static func make(session: WorkoutContent, item: WorkoutItem, template: WorkoutContent?, plan: ProgramPlan?,
                             last: PreviousPerformance.Entry?) -> ProgressionContext? {
         guard let origin = session.origin,
-              plan != nil || template?.hasPlan == true || origin.selection.stage != nil else { return nil }
+              plan?.shapesSessions == true || template?.hasPlan == true || origin.selection.stage != nil else { return nil }
         let block = session.locate(itemID: item.id)?.block
             ?? session.blocks.firstIndex { $0.items.contains { $0.exerciseKey == item.exerciseKey } }
         let part = block.flatMap { session.part(ofBlock: $0) }

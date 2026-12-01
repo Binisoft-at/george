@@ -318,7 +318,8 @@ struct ProgramHeader: View {
                     Chip(text: "Active", systemImage: "star.fill", tint: .orange)
                 }
             }
-            if let plan = program.plan {
+            // A plan with only the import's keys has no weeks to show.
+            if let plan = program.plan, plan.shapesSessions {
                 planLine(plan)
             }
             Picker("Show", selection: $mode) {

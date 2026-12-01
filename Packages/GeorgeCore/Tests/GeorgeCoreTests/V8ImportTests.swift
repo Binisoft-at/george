@@ -488,6 +488,42 @@ final class V8ImportTests: XCTestCase {
         XCTAssertFalse(ImportPlanner.plan(result, existing: [moved, elsewhere], sessions: []).canApply)
     }
 
+    /// Own workout keys (not exported ids) without program values: the program keeps a plan with only
+    /// those keys, for the next import – and its workouts still make plain sessions (no origin, format
+    /// 2, editable on v7), as without a plan.
+    func testAKeysOnlyPlanKeepsSessionsPlain() throws {
+        let csv = """
+        # George program CSV v2
+        program,workout,workout_key,exercise,sets,reps
+        Plain Block,UPPER,upper,Bench Press,3,8
+        Plain Block,LOWER,lower,Squat,3,8
+        """
+        let result = try ProgramCSV.parse(csv)
+        XCTAssertEqual(result.errors, [])
+        XCTAssertNil(result.programs[0].plan)
+        let plan = ImportPlanner.plan(result, existing: [], sessions: [])
+        XCTAssertTrue(plan.canApply)
+        let store = applied(plan, result, onto: [])
+        let keysOnly = try XCTUnwrap(store[0].plan, "the keys are kept for a re-import")
+        XCTAssertEqual(Set(keysOnly.templateKeys.keys), ["upper", "lower"])
+        XCTAssertFalse(keysOnly.shapesSessions)
+        for template in store[0].templates {
+            let content = try XCTUnwrap(template.content)
+            XCTAssertFalse(content.hasPlan)
+            let session = content.resolved(PlanSelection(), programWeek: nil, plan: keysOnly)
+            XCTAssertNil(session.origin, template.name)
+            XCTAssertEqual(session.requiredVersion, 2, template.name)
+            XCTAssertEqual(session.blocks.flatMap(\.items).map(\.name), content.blocks.flatMap(\.items).map(\.name))
+            // Anything a session is resolved with makes it a plan session again.
+            for shaping in [ProgramPlan(start: "2027-03-01"), ProgramPlan(weekCount: 4),
+                            ProgramPlan(specialWeeks: [PlanWeek(week: 3, kind: .deload)]),
+                            ProgramPlan(zones: [ZoneGuide(kind: .zone2, zone: "Z2")])] {
+                XCTAssertTrue(shaping.shapesSessions)
+                XCTAssertNotNil(content.resolved(PlanSelection(), programWeek: nil, plan: shaping).origin)
+            }
+        }
+    }
+
     /// A single workout shared as CSV (no program values, no zone rows) and imported again updates
     /// that workout and leaves the program's calendar and intensity guide alone.
     func testASharedWorkoutKeepsTheProgramCalendar() throws {

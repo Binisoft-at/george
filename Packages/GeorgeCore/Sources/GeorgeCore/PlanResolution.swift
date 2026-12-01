@@ -327,8 +327,9 @@ extension WorkoutContent {
     /// with the plain prescription of the calendar week (`programWeek`, else the stage) as planned.
     /// Prefill is the caller's (after this, as for any new session).
     ///
-    /// A template without a plan or parts, in a program without a plan, with nothing chosen, gives
-    /// exactly `sessionCopy()`: no origin, so a plain workout stays as it always was.
+    /// A template without a plan or parts, in a program without a plan (or one with only the import's
+    /// keys, `ProgramPlan.shapesSessions`), with nothing chosen, gives exactly `sessionCopy()`: no
+    /// origin, so a plain workout stays as it always was.
     public func resolved(_ selection: PlanSelection, programWeek: Int?, plan programPlan: ProgramPlan?) -> WorkoutContent {
         let stage = selection.stage
         let zones = programPlan?.zones ?? []
@@ -347,8 +348,8 @@ extension WorkoutContent {
                 }
             }
         }
-        let needsOrigin = hasPlan || programPlan != nil || hasParts || !selection.alternatives.isEmpty || selection.easyTempo
-            || !selection.skipParts.isEmpty
+        let needsOrigin = hasPlan || programPlan?.shapesSessions == true || hasParts || !selection.alternatives.isEmpty
+            || selection.easyTempo || !selection.skipParts.isEmpty
         guard needsOrigin else { return session }
 
         let plannedWeek = programWeek ?? stage

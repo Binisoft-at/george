@@ -9,9 +9,10 @@ import GeorgeCore
 extension GeorgeStore {
     // MARK: Plan and week
 
-    /// The plan of the program `template` belongs to; nil without one.
+    /// The plan of the program `template` belongs to; nil without one, and for a plan with only the
+    /// import's keys (`ProgramPlan.shapesSessions`): its workouts have no weeks and stay plain.
     func programPlan(for template: WorkoutTemplate) -> ProgramPlan? {
-        template.program?.plan
+        template.program?.plan.flatMap { $0.shapesSessions ? $0 : nil }
     }
 
     /// The stage (the week whose prescription was used) of this template's latest performed plan

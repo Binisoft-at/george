@@ -90,6 +90,14 @@ public struct ProgramPlan: Codable, Hashable, Sendable {
     /// Written by a newer George: show it, but don't edit or replace it (the import refuses).
     public var isNewerFormat: Bool { version > ProgramPlan.currentVersion }
 
+    /// Whether the plan holds anything a session is resolved with: a start, a week count, special
+    /// weeks or an intensity guide. A plan with only the import's keys (`program_key`, the
+    /// `workout_key` map) is there for a re-import to find the program again: its workouts behave as
+    /// without a plan – plain sessions, no `origin`, still format 2.
+    public var shapesSessions: Bool {
+        start != nil || weekCount != nil || !specialWeeks.isEmpty || !zones.isEmpty
+    }
+
     // MARK: Calendar
 
     /// The first day of week 1 (start of that day in `calendar`); nil without a readable start.
