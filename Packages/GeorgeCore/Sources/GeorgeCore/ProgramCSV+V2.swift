@@ -386,7 +386,7 @@ extension ProgramCSV {
                          : "Couldn't read duration “\(value("duration"))” for \(name) (\(phaseKind.csvValue)) – write 4 min, 90 s or 4:00")
                     return
                 }
-                for seconds in Set(durations) where seconds < 60 {
+                for seconds in Set(durations).sorted() where seconds < 60 {
                     warn(line, "\(phaseKind.displayName) is \(seconds) seconds – write \(seconds) min for minutes")
                 }
                 if (LooseParse.seconds(value("rest")) ?? 0) > 0 || (LooseParse.seconds(value("rest_after_round")) ?? 0) > 0 {
@@ -573,8 +573,9 @@ extension ProgramCSV {
                 finished[key] = w.targets[key]?.builder.finish(warnings: &warnings)
             }
             for warning in warnings { warn(warning.line, warning.message) }
-            for target in w.targets.values {
-                checkPlacements(of: target.builder, blocks: finished[target.key] ?? [], warn: warn)
+            for key in w.targetOrder {
+                guard let target = w.targets[key] else { continue }
+                checkPlacements(of: target.builder, blocks: finished[key] ?? [], warn: warn)
             }
 
             let parts = w.lineWithPart != nil
@@ -612,10 +613,15 @@ extension ProgramCSV {
             for alternative in alternatives {
                 let mine = w.targetOrder.filter { $0.variant == alternative }.compactMap { w.targets[$0] }
                 var seen: [BlockSlot: [V2Target]] = [:]
+                var slotOrder: [BlockSlot] = []
                 for group in mine {
-                    for slot in slots(finished[group.key] ?? []) { seen[slot, default: []].append(group) }
+                    for slot in slots(finished[group.key] ?? []) {
+                        if seen[slot] == nil { slotOrder.append(slot) }
+                        seen[slot, default: []].append(group)
+                    }
                 }
-                for (slot, list) in seen {
+                for slot in slotOrder {
+                    let list = seen[slot] ?? []
                     if let every = list.first(where: { $0.key.weeks == nil }), let other = list.first(where: { $0 !== every }) {
                         fail(max(every.line, other.line), "The alternative “\(alternative)” of \(w.name)\(slotText(slot)) has rows for every week (line \(every.line)) and for some weeks (line \(other.line)) – give all of its rows a week, or none")
                         continue
