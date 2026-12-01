@@ -313,9 +313,9 @@ newer George wrote.
 **Warnings** (never block): a phase shorter than 60 seconds ("write 8 min for minutes"), rest on a
 phase, `between_rounds` without a recovery phase or round rest, `after_each_round` that puts a
 recovery right before the cool-down, weeks without `program_start`, unreadable rest or rounds,
-`week_kind`/`week_label` or a lone `cardio_phase` on a row with a workout (they are read only on plan
-and zone rows), `zone`/`hr_guide`/`rir` where they don't apply, and the v1 warnings (unreadable
-numbers, more values than sets).
+`week_kind`/`week_label` on a row with a workout, a lone `cardio_phase` on a row with a workout or a
+week (they are read only on plan and zone rows), `zone`/`hr_guide`/`rir` where they don't apply, and
+the v1 warnings (unreadable numbers, more values than sets).
 
 ## Example (v2)
 
