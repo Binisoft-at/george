@@ -511,8 +511,12 @@ extension ProgramCSV {
                     fail(row.line, "week \(week) is outside 1–\(limit)" + (weekCount == nil ? "" : " (program_weeks)"))
                 }
             }
-            if start == nil, let first = p.weekRows.map(\.line).min() {
-                warn(first, "\(p.name) has weeks but no program_start – George can't show the current week; you choose the week before Start")
+            // A file without program values (a shared workout) may go into a program that has a start:
+            // the import planner says it when the program has none.
+            let givesProgramValues = ["program_key", "program_weeks", "program_end"].contains { p.values[$0] != nil }
+                || !p.specialWeeks.isEmpty || !p.zones.isEmpty
+            if start == nil, givesProgramValues, let first = p.weekRows.map(\.line).min() {
+                warn(first, ProgramCSV.noStartWarning(p.name))
             }
             for note in p.noteRows {
                 guard let w = p.workouts.first(where: { $0.name == note.workout }), let target = w.targets[note.key] else {
@@ -534,11 +538,12 @@ extension ProgramCSV {
             }
             let key = p.values["program_key"]?.value
             var plan: ProgramPlan?
-            // Keys George exported from ids identify, but they make no plan: a plain program exported and
-            // imported again stays plain.
-            func isName(_ key: String?) -> Bool { key.map { UUID(uuidString: $0) == nil } ?? false }
-            let hasPlanValues = isName(key) || ["program_start", "program_weeks", "program_end"].contains { p.values[$0] != nil }
-            if hasPlanValues || !p.specialWeeks.isEmpty || !p.zones.isEmpty || workouts.contains(where: { isName($0.key) }) {
+            // Only program values make a plan. A key George exported from an id identifies but makes no
+            // plan (a plain program exported and imported again stays plain), and workout keys alone
+            // (a shared workout) leave the program's calendar as it is.
+            let isName = key.map { UUID(uuidString: $0) == nil } ?? false
+            let hasPlanValues = isName || ["program_start", "program_weeks", "program_end"].contains { p.values[$0] != nil }
+            if hasPlanValues || !p.specialWeeks.isEmpty || !p.zones.isEmpty {
                 plan = ProgramPlan(key: key, start: start, weekCount: weekCount, end: p.values["program_end"]?.value,
                                    specialWeeks: p.specialWeeks.map(\.week).sorted { $0.week < $1.week },
                                    zones: p.zones.map(\.guide))

@@ -88,7 +88,8 @@ public struct ImportPlan: Sendable {
         /// Templates of the program that the file doesn't have: they stay as they are.
         public var kept: [String]
         /// The plan to store: the imported one with the program's workout keys merged in (keys of
-        /// new templates are added when they exist). Nil keeps the program's own plan.
+        /// new templates are added when they exist); for a file with workout keys but no program
+        /// values, the program's own plan with the keys added. Nil keeps the program's own plan.
         public var plan: ProgramPlan?
         /// Untouched planned sessions of updated templates, made again from the new data.
         public var refreshSessions: [UUID]
@@ -194,6 +195,17 @@ public enum ImportPlanner {
                     if let key = action.key, let id = action.target.updatedID { imported.templateKeys[key] = id }
                 }
                 plan = imported
+            } else if templates.contains(where: { $0.key != nil }) {
+                // Workout keys without program values (a shared workout): the program's plan as it is,
+                // with the keys added.
+                var merged = program?.plan ?? ProgramPlan()
+                for action in templates {
+                    if let key = action.key, let id = action.target.updatedID { merged.templateKeys[key] = id }
+                }
+                plan = merged
+            }
+            if imported.plan == nil, (plan ?? program?.plan)?.start == nil, imported.workouts.contains(where: { $0.content.hasPlan }) {
+                warnings.append(CSVWarning(line: 0, message: ProgramCSV.noStartWarning(imported.name)))
             }
             let planChanged = plan != nil && plan != program?.plan
             let changed = Set(templates.compactMap { action in

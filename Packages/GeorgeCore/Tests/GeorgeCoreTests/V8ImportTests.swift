@@ -475,6 +475,32 @@ final class V8ImportTests: XCTestCase {
         XCTAssertEqual(plan.programs[0].notes, .unchanged)
     }
 
+    /// A single workout shared as CSV (no program values, no zone rows) and imported again updates
+    /// that workout and leaves the program's calendar and intensity guide alone.
+    func testASharedWorkoutKeepsTheProgramCalendar() throws {
+        let result = try twelveWeeks()
+        let first = ImportPlanner.plan(result, existing: [], sessions: [])
+        let store = applied(first, result, onto: [])
+        let program = store[0]
+        let a = try XCTUnwrap(program.templates.first { $0.name == "FULL BODY A" })
+        let content = try XCTUnwrap(a.content).applyingZoneGuides(program.plan?.zones ?? [])
+        let shared = ProgramCSV.export(ProgramCSV.ExportProgram(name: program.name, workouts: [
+            ProgramCSV.ExportWorkout(name: a.name, subtitle: "", kind: .gym, order: 1, scheduleDays: [2], notes: "", content: content, key: "A"),
+        ]))
+        let back = try ProgramCSV.parse(shared)
+        XCTAssertEqual(back.errors, [])
+        XCTAssertEqual(back.warnings, [])
+        XCTAssertNil(back.programs[0].plan, "no program values, no zone rows")
+        let plan = ImportPlanner.plan(back, existing: store, sessions: [])
+        XCTAssertEqual(plan.programs[0].templates.map(\.target), [.update(a.id, matchedBy: .key)])
+        XCTAssertEqual(plan.programs[0].plan, program.plan, "the calendar, the guide and the keys stay")
+        XCTAssertEqual(plan.programs[0].kept, ["FULL BODY B", "FULL BODY C"])
+        // Each phase carries its guide instead of a zone row.
+        let phase = try XCTUnwrap(back.programs[0].workouts[0].content.allItems.first { $0.phase?.kind == .zone2 }?.phase)
+        XCTAssertEqual(phase.rpe, IntensityRange(low: 3, high: 4))
+        XCTAssertEqual(phase.zone, "Z2")
+    }
+
     func testANewProgramCopyLeavesTheKeyToTheOriginal() throws {
         let result = try twelveWeeks()
         let original = ExistingProgram(id: UUID(), name: "Twelve Week Block", plan: ProgramPlan(key: "twelve-weeks"))
@@ -667,10 +693,14 @@ final class V8ImportTests: XCTestCase {
             "Line 4: Rest on a cardio phase is left out: phases run back to back – add an active_recovery phase",
             "Line 7: Couldn't read rest “abc” for Squat.",
             "Line 7: zone and hr_guide are read only on cardio_phase rows – left out for Squat",
-            "Line 3: Imported Program has weeks but no program_start – George can't show the current week; you choose the week before Start",
             "Line 4: after_each_round puts an active recovery right before the cool-down – leave recovery_placement empty for recovery only between rounds",
             "Line 7: between_rounds changes nothing here: the group has no active_recovery phase and no rest_after_round",
         ])
+        // Without program values the file may update a program that has a start; a new one has none.
+        let missingStart = "Imported Program has weeks but no program_start – George can't show the current week; you choose the week before Start"
+        XCTAssertEqual(ImportPlanner.plan(result, existing: [], sessions: []).warnings.last?.message, missingStart)
+        let started = ExistingProgram(id: UUID(), name: "Imported Program", plan: ProgramPlan(start: "2027-01-04"))
+        XCTAssertFalse(ImportPlanner.plan(result, existing: [started], sessions: []).warnings.contains { $0.message == missingStart })
         // after_each_round written: the recovery follows every round, the last one too.
         let content = result.programs[0].workouts[0].content
         let group = try XCTUnwrap(content.plan?.variants.first?.blocks.first { $0.style == .interval })

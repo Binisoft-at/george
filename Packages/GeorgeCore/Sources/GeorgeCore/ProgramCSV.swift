@@ -186,6 +186,11 @@ public enum ProgramCSV {
         return result
     }
 
+    /// Weeks are used but nothing says when week 1 starts.
+    static func noStartWarning(_ program: String) -> String {
+        "\(program) has weeks but no program_start – George can't show the current week; you choose the week before Start"
+    }
+
     /// Whether a header cell names a v2 column.
     static func isV2Column(_ header: String) -> Bool {
         let key = normalizeHeader(header)
