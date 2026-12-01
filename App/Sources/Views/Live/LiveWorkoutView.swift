@@ -139,7 +139,8 @@ struct LiveWorkoutView: View {
                     content: Binding(get: { live.content }, set: { live.replaceContent($0) }),
                     itemID: request.itemID, setID: request.setID, mode: .session(isLive: true),
                     // Done goes through the live tick (time, rest, pace, undo, records).
-                    onToggleDone: { (setID: UUID) in live.toggleSet(setID) }
+                    onToggleDone: { (setID: UUID) in live.toggleSet(setID) },
+                    workoutKind: live.session?.kind
                 )
             }
             .presentationDetents([.medium, .large])
@@ -1024,8 +1025,10 @@ struct LiveSetRow: View {
                         .foregroundStyle(platesExact ? Color.secondary : Color.orange)
                         .accessibilityLabel("Plates: \(plates)")
                 }
-                // While the set is being done (or always, without the Start button).
-                if (set.effectiveWeight ?? 0) > 0, live.phase == .working || !CoachPrefs.startButton {
+                // While the set is being done (or always, without the Start button). A band exercise
+                // goes to a lighter band (in `ValueTiles`), never to fewer kilograms.
+                if !item.usesBand(workoutKind: live.session?.kind), (set.effectiveWeight ?? 0) > 0,
+                   live.phase == .working || !CoachPrefs.startButton {
                     Button {
                         actions.dropWeight(set.id, item.id)
                     } label: {

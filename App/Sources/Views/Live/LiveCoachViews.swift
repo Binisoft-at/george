@@ -567,7 +567,8 @@ struct LivePanelSheet: View {
             }
             if let item = live.currentItem, let set = live.currentSet, item.isExerciseItem {
                 HStack(spacing: 12) {
-                    if (set.effectiveWeight ?? 0) > 0 {
+                    // A band exercise goes to a lighter band on its row, never to fewer kilograms.
+                    if !item.usesBand(workoutKind: live.session?.kind), (set.effectiveWeight ?? 0) > 0 {
                         control("arrow.down.circle", "Lower weight") { afterClosing { actions.dropWeight(set.id, item.id) } }
                     }
                     control("arrow.triangle.swap", "Swap exercise") { afterClosing { actions.swap(item.id) } }
