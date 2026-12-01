@@ -551,7 +551,7 @@ struct CardioRecapCard: View {
     var body: some View {
         let sets = steps.compactMap { live.content.set(id: $0.setID) }
         VStack(alignment: .leading, spacing: 10) {
-            Label("Cardio done", systemImage: "checkmark.seal.fill")
+            heading(sets)
                 .font(.headline)
                 .foregroundStyle(Color.accentColor)
             Text(summary(sets))
@@ -577,6 +577,16 @@ struct CardioRecapCard: View {
         .sheet(isPresented: $showDetails) {
             CardioDetailsSheet(steps: steps)
         }
+    }
+
+    /// Honest about how it ended: done only when every phase was done; skipped or stopped phases
+    /// make it "ended early", none that ran "skipped".
+    private func heading(_ sets: [WorkoutSet]) -> Label<Text, Image> {
+        if !sets.isEmpty && sets.allSatisfy(\.isDone) { return Label("Cardio done", systemImage: "checkmark.seal.fill") }
+        if sets.contains(where: { $0.isDone || ($0.outcome == .stopped && ($0.seconds ?? 0) > 0) }) {
+            return Label("Cardio ended early", systemImage: "stop.circle")
+        }
+        return Label("Cardio skipped", systemImage: "forward.circle")
     }
 
     /// "30:05 · 4 of 4 phases · 4/4 hard".
@@ -686,8 +696,10 @@ struct CardioDetailsSheet: View {
 
     private func save() {
         let trimmed = resistance.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Whole numbers in a sensible range only (a mistyped huge number must not crash the conversion).
+        func whole(_ value: Double?) -> Int? { value.flatMap { $0 > 0 && $0 < 1_000 ? Int($0.rounded()) : nil } }
         let actuals = CardioActuals(watts: watts.flatMap { $0 > 0 ? $0 : nil }, resistance: trimmed.isEmpty ? nil : trimmed,
-                                    cadence: cadence.map { Int($0.rounded()) }, heartRate: heartRate.map { Int($0.rounded()) })
+                                    cadence: whole(cadence), heartRate: whole(heartRate))
         let effort = rpe.map { min(10, max(1, $0)) }
         let ids = targets
         live.edit { content in

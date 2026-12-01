@@ -31,7 +31,7 @@ struct FinishWorkoutSheet: View {
                         }
                         .frame(width: 56, height: 56)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(live.content.finishesComplete && live.content.totalSets > 0 ? "Every set done – brilliant." : "Great effort – wrap it up?")
+                            Text(live.content.isComplete ? "Every set done – brilliant." : "Great effort – wrap it up?")
                                 .font(.headline)
                             if live.pace.onTimeStreak >= 3 {
                                 Label("\(live.pace.onTimeStreak) sets in a row on time", systemImage: "flame.fill")

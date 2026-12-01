@@ -24,6 +24,9 @@ enum GeorgeIntents {
     private static func liveController() throws -> (LiveWorkoutController, GeorgeStore) {
         guard let store, let live else { throw GeorgeIntentError.notReady }
         if !live.isActive { live.restore() }
+        // Woken from the Lock Screen while cardio phases ran: they are caught up before the action
+        // (a Pause then stops the phase that is really running, with its real time left).
+        live.catchUpPhases()
         return (live, store)
     }
 

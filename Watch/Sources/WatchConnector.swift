@@ -952,9 +952,10 @@ extension WatchLiveState {
     /// set is unknown or already closed.
     mutating func skipPhase(_ id: UUID, now: Date) -> Bool {
         guard let location = position(of: id), !exercises[location.exerciseIndex].sets[location.setIndex].isClosed else { return false }
-        let running = currentSetID == id && setStartedAt != nil
+        // Running by the schedule's clock too: the phone may be asleep and not have moved on to it yet.
+        let running = phaseSchedule?.current(at: now)?.setID == id || (currentSetID == id && setStartedAt != nil)
         exercises[location.exerciseIndex].sets[location.setIndex].outcome = running ? "stopped" : "skipped"
-        guard currentSetID == id else { return true }
+        guard running || currentSetID == id else { return true }
         let rest = phaseSchedule.map { schedule in Array(schedule.phases.drop { $0.setID != id }.dropFirst()) } ?? []
         guard running, let next = rest.first else {
             currentSetID = nextOpenSetID(after: location)

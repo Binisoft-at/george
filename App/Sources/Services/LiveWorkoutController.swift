@@ -783,7 +783,8 @@ final class LiveWorkoutController {
         // Worked out at the first weighted tick (`currentBestWeights`), not here: live mode opens first.
         bestWeights = nil
         startNudges()
-        if let endedPhase { catchUpPhases(runningEnd: endedPhase, now: Date()) }
+        // (Within its last second it counts as ended: no timer was started for it.)
+        if let endedPhase { catchUpPhases(runningEnd: endedPhase, now: max(Date(), endedPhase)) }
         LiveActivityBridge.shared.start(liveState())
     }
 
@@ -1115,7 +1116,9 @@ final class LiveWorkoutController {
         }
         if let timed = pausedTimed {
             pausedTimed = nil
-            if timed.remaining > 1, currentSet?.id == timed.setID, let item = currentItem, let set = currentSet,
+            // A cardio phase paused in its last second runs out now (and the next one follows) rather
+            // than standing still.
+            if timed.remaining > 1 || currentItem?.phase != nil, currentSet?.id == timed.setID, let item = currentItem, let set = currentSet,
                let seconds = set.targetSeconds ?? set.seconds {
                 let total = Double(seconds) * (item.perSide ? 2 : 1)
                 startTimedSet(seconds: seconds, setID: set.id, startedAt: now.addingTimeInterval(timed.remaining - total), perSide: item.perSide, silent: true)
@@ -1242,6 +1245,9 @@ final class LiveWorkoutController {
                 guard !Task.isCancelled else { return }
             }
             guard let self, self.currentSet?.id == setID, self.currentSet?.isClosed == false else { return }
+            // A cardio phase left running for hours isn't completed by a timer that wakes up that late
+            // (the same limit as `PhaseChain.catchUp`): Skip or Finish records it as stopped.
+            if self.currentItem?.phase != nil, Date().timeIntervalSince(end) > PhaseChain.catchUpLimit { return }
             self.timedSide = nil
             // Woken late (the app slept): it isn't "done" now. A phase that chains into the next one
             // lets that one speak.
@@ -3494,6 +3500,8 @@ extension LiveWorkoutController {
     func closeRunningPhaseForFinish(at now: Date) {
         guard isPhaseRunning else { return }
         closeCurrentPhase(at: now)
+        // Its boundary notifications go now, not only once Finish is done waiting for Apple Health.
+        refreshPhaseNotifications()
     }
 
     /// "Finish strength now", "Skip strength", "Skip cardio": every open set of `part` is skipped (a
@@ -3518,8 +3526,16 @@ extension LiveWorkoutController {
     /// the cardio), and the voice says what's next.
     private func moveOnAfterClosing(line: String?) {
         let previous = currentSet?.id
-        currentRef = content.nextPendingSet()
+        // The set that was due stays due while it is open (the other part was closed); otherwise the
+        // next open one after it.
+        if currentSet?.isClosed != false {
+            currentRef = content.nextPendingSet(after: currentRef)
+        }
         if currentSet?.id != previous {
+            // A timed set of the part just closed (a cardio hold that isn't a phase) stops with it.
+            timedSetTask?.cancel()
+            timedSetEndsAt = nil
+            timedSide = nil
             pace.setUndone(previous: pace.lastSetAt)
             focusedItemID = currentItem?.id ?? focusedItemID
         }
