@@ -837,145 +837,39 @@ final class GeorgeStore {
 
     // MARK: Import
 
-    /// What an import did, with a way back (the toast's Undo).
-    struct ImportOutcome {
-        var programs: [Program]
-        var created: Int
-        var replaced: Int
-        var undo: () -> Void
-    }
-
-    /// The program an imported program goes into: `existing`, else one with the same name.
-    func importTarget(for imported: ImportedProgram, into existing: Program?) -> Program? {
-        existing ?? fetchPrograms().first { $0.name.caseInsensitiveCompare(imported.name) == .orderedSame }
-    }
-
-    /// Creates programs (or adds to an existing one) from a parsed CSV.
-    @discardableResult
-    func importPrograms(_ imported: [ImportedProgram], into existing: Program? = nil, replaceTemplates: Bool = false) -> [Program] {
-        importProgramsWithUndo(imported, into: existing, replaceTemplates: replaceTemplates).programs
-    }
-
-    /// What an import does to a program's notes (ImportView's preview).
-    func notesChange(for imported: ImportedProgram, into existing: Program?, replace: Bool) -> ProgramCSV.NotesChange {
-        guard let target = importTarget(for: imported, into: existing) else { return .unchanged }
-        return ProgramCSV.notesChange(existing: target.notes, imported: imported.notes, replace: replace)
-    }
-
-    /// Imports and remembers what changed: new programs and templates are removed again by `undo`,
-    /// replaced templates get their old content, notes and weekdays back. Without `replaceTemplates`,
-    /// a name that's taken gets a number ("UPPER (2)") and imported program notes go below yours –
-    /// nothing of yours is overwritten. ImportView writes a backup first.
-    func importProgramsWithUndo(_ imported: [ImportedProgram], into existing: Program? = nil, replaceTemplates: Bool) -> ImportOutcome {
-        struct TemplateBackup {
-            let template: WorkoutTemplate
-            let subtitle: String, kindRaw: String, notes: String, scheduleRaw: String, tagsRaw: String
-            let contentData: Data?
-        }
-        var result: [Program] = []
-        var createdPrograms: [Program] = []
-        var createdTemplates: [WorkoutTemplate] = []
-        var backups: [TemplateBackup] = []
-        var programNotes: [(Program, String)] = []
-        let previousActive = settings.activeProgramID
-        for importedProgram in imported {
-            let program: Program
-            if let match = importTarget(for: importedProgram, into: existing) {
-                program = match
-            } else {
-                let kind = importedProgram.workouts.first?.kind ?? .gym
-                program = createProgram(name: importedProgram.name, kind: kind, colorHex: importedProgram.colorHex)
-                createdPrograms.append(program)
-            }
-            // Program notes: replaced only with "Replace templates"; otherwise added below yours.
-            let mergedNotes = ProgramCSV.mergedNotes(existing: program.notes, imported: importedProgram.notes, replace: replaceTemplates,
-                                                     dateText: Date().formatted(date: .abbreviated, time: .omitted))
-            if mergedNotes != program.notes {
-                programNotes.append((program, program.notes))
-                program.notes = mergedNotes
-            }
-            var taken = program.orderedTemplates.map(\.name)
-            for workout in importedProgram.workouts {
-                if replaceTemplates, let old = program.orderedTemplates.first(where: { $0.name.caseInsensitiveCompare(workout.name) == .orderedSame }) {
-                    backups.append(TemplateBackup(template: old, subtitle: old.subtitle, kindRaw: old.kindRaw, notes: old.notes,
-                                                  scheduleRaw: old.scheduleRaw, tagsRaw: old.tagsRaw, contentData: old.contentData))
-                    old.subtitle = workout.subtitle
-                    old.kind = workout.kind
-                    old.notes = workout.notes
-                    old.scheduleDays = workout.scheduleDays
-                    old.tags = workout.tags
-                    // An explicit replace: even a workout this device can't read (or a newer George
-                    // wrote) gets the imported one. The backup written before the import keeps the old.
-                    old.storeContent(workout.content, force: true)
-                    continue
-                }
-                let name = ImportNaming.uniqueName(workout.name, taken: taken)
-                taken.append(name)
-                let template = WorkoutTemplate(name: name, subtitle: workout.subtitle, kind: workout.kind, program: program, content: workout.content)
-                template.notes = workout.notes
-                template.scheduleDays = workout.scheduleDays
-                template.tags = workout.tags
-                template.sortIndex = Double(workout.order)
-                context.insert(template)
-                if !createdPrograms.contains(where: { $0.id == program.id }) { createdTemplates.append(template) }
-            }
-            program.touch()
-            result.append(program)
-        }
-        save()
-        let createdCount = imported.reduce(0) { $0 + $1.workouts.count } - backups.count
-        let undo: () -> Void = { [weak self] in
-            guard let self else { return }
-            for template in createdTemplates { self.context.delete(template) }
-            for program in createdPrograms { self.context.delete(program) }
-            // Newest first: a template replaced twice (two imported programs into one) ends with its
-            // first backup – how it was before the import. The same for program notes.
-            for backup in backups.reversed() {
-                backup.template.subtitle = backup.subtitle
-                backup.template.kindRaw = backup.kindRaw
-                backup.template.notes = backup.notes
-                backup.template.scheduleRaw = backup.scheduleRaw
-                backup.template.tagsRaw = backup.tagsRaw
-                // The bytes as they were – not re-encoded, so nothing a newer George added is lost.
-                backup.template.restoreContentData(backup.contentData)
-            }
-            for (program, notes) in programNotes.reversed() where !createdPrograms.contains(where: { $0.id == program.id }) {
-                program.notes = notes
-            }
-            self.settings.activeProgramID = previousActive
-            self.save()
-            AppLog.info("Import undone", category: "import")
-        }
-        let replacedCount = Set(backups.map { ObjectIdentifier($0.template) }).count
-        return ImportOutcome(programs: result, created: createdCount, replaced: replacedCount, undo: undo)
-    }
+    // Importing a program CSV: GeorgeStore+Import.swift (`importPlan(for:destinations:)`,
+    // `applyImport(_:of:)`, `importPrograms(_:)`).
 
     /// The sample programs that come with the app (files in `samples/`).
     enum SampleProgram: String, CaseIterable, Identifiable {
-        case gym, bandsTennis
+        case gym, bandsTennis, strengthCardio
         var id: String { rawValue }
         var title: String {
             switch self {
             case .gym: return "Gym"
             case .bandsTennis: return "Bands & Tennis"
+            case .strengthCardio: return "Weeks + Cardio"
             }
         }
         var detail: String {
             switch self {
             case .gym: return "UPPER · LOWER · FULL – a 3-day strength block"
             case .bandsTennis: return "Elastic bands at home, built around tennis"
+            case .strengthCardio: return "A 4-week plan: strength, then cardio phases, with a deload and a test week"
             }
         }
         var programName: String {
             switch self {
             case .gym: return "Gym – Strength Block"
             case .bandsTennis: return "Elastic Bands – Tennis"
+            case .strengthCardio: return "Sample Block"
             }
         }
         var fileName: String {
             switch self {
             case .gym: return "gym-strength-block"
             case .bandsTennis: return "elastic-bands-tennis"
+            case .strengthCardio: return "strength-cardio-weeks"
             }
         }
 
@@ -1000,24 +894,34 @@ final class GeorgeStore {
             return existing
         }
         guard let parsed = sample.parsed else { return nil }
-        let programs = importPrograms(parsed.programs, replaceTemplates: true)
+        let programs = importPrograms(parsed.programs)
         if let first = programs.first { setActive(first) }
         return programs.first
     }
 
     // MARK: Export
 
+    /// The program as a George program CSV v2: its plan (weeks, special weeks, intensity guide), every
+    /// workout with its week versions and alternatives, tags, pictures, notes and color. The keys
+    /// (the plan's, else the ids) make importing it again update this program and its templates.
     func exportCSV(for program: Program) -> String {
+        let plan = program.plan
         let workouts = program.orderedTemplates.enumerated().map { index, template in
             ProgramCSV.ExportWorkout(
                 name: template.name, subtitle: template.subtitle, kind: template.kind, order: index + 1,
-                scheduleDays: template.scheduleDays, notes: template.notes, tags: template.tags, content: template.content
+                scheduleDays: template.scheduleDays, notes: template.notes, tags: template.tags, content: template.content,
+                key: Self.workoutKey(of: template, in: plan)
             )
         }
-        // Tags, pictures, the program's notes and color go along, so importing it back with
-        // "Replace templates" doesn't wipe them.
-        return ProgramCSV.export(programName: program.name, workouts: workouts, unit: unit,
-                                 programNotes: program.notes, programColor: program.colorHex)
+        return ProgramCSV.export(ProgramCSV.ExportProgram(name: program.name, notes: program.notes, color: program.colorHex,
+                                                          key: plan?.key ?? program.id.uuidString, plan: plan, workouts: workouts),
+                                 unit: unit)
+    }
+
+    /// The `workout_key` a template is exported with: the plan's key for it (the first in order when
+    /// there are several), else its id.
+    static func workoutKey(of template: WorkoutTemplate, in plan: ProgramPlan?) -> String {
+        plan?.templateKeys.filter { $0.value == template.id }.keys.sorted().first ?? template.id.uuidString
     }
 
     /// A readable log for Numbers or Excel (not a backup: it can't be imported back). Days are local
