@@ -52,6 +52,8 @@ public extension WorkoutContent {
             for i in blocks[b].items.indices {
                 for s in blocks[b].items[i].sets.indices where !blocks[b].items[i].sets[s].isDone {
                     blocks[b].items[i].sets[s].isDone = true
+                    // A skipped or stopped phase counts as done now; a done set never keeps an outcome.
+                    blocks[b].items[i].sets[s].outcome = nil
                     blocks[b].items[i].sets[s].doneAt = date
                 }
             }

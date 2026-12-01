@@ -43,6 +43,27 @@ handbook workflows are synced from it – change them there, never here.
   this build can't read or that a newer George wrote (`WorkoutContent.currentVersion`, bump it with
   every new content field), and NaN/infinity never turn a workout into empty data. Such a workout
   shows read-only ("Can't read this workout" / "Update George on this device to edit") and doesn't start.
+- Content format (`WorkoutContent.currentVersion`, 3 since v8): a save writes the lowest format that
+  holds the workout (`requiredVersion`) – 2 without any format-3 field, 3 with one (block `part`,
+  `role`, `roundRest`; item `phase`; set `targetRIR`, `rir`, `outcome`, `load`, `cardio`; content
+  `plan`, `origin`). Content a newer George wrote keeps its number. So a plain workout stays format 2
+  and fully usable on v7. Format-3 fields enter a workout only through v8 features (plans, parts,
+  phases, Start options) or content that is format 3 already – never through general mechanics like
+  finishing a timed set, the band chip or the effort prompt. A new content field: bump
+  `currentVersion`, add the field to `requiredVersion`, and keep the guard tests (`V8CoreTests`: plain
+  content writes 2 with the same keys) green.
+- Multi-week plans: the program's calendar, special weeks, intensity guide and workout keys are
+  `Program.planData` (GeorgeCore `ProgramPlan` JSON, read through `Program.plan`; a plan a newer
+  George wrote is never overwritten) – the only synced field v8 added. A template's week versions
+  and alternatives live in its content (`plan`); sessions never carry them. A session is made by
+  resolving its template for a week (`GeorgeStore+Weeks.swift`: `stageChoice`, `resolvedContent`)
+  and keeps where it came from in `origin` (planned prescription, the choice made); a workout
+  without a plan or parts, in a program without one, is copied as before (`sessionCopy`). Backups
+  carry the plan bytes as stored (`BackupArchive.Program.plan`).
+- `WorkoutSession.volumeKg` (a stored list number): total volume, warm-ups included, when v7 wrote
+  it; working volume (warm-ups left out) when v8 wrote it. Old sessions aren't rewritten, so nothing
+  compares or charts the stored number any more – Stats and Energy read `workingVolumeKg` from the
+  content in the history index.
 - Backups (`GeorgeStore+Backup.swift`, format in GeorgeCore `BackupArchive`): Settings → Import &
   Export → Export Full Backup… / Restore from Backup…; automatic ones weekly and before every import
   or restore in Documents/Backups (last 8, visible in Files). A restore merges by id: missing records
@@ -82,6 +103,27 @@ handbook workflows are synced from it – change them there, never here.
   rebuilds the last 62 days of finished workouts from the synced store and writes changed day files
   into `<App Group>/George/exchange/` (format and writer in GeorgeCore `ExchangeFormat.swift` /
   `ThaliaExport.swift`). Not on the Watch, not for `-Demo` or in-memory stores.
+
+## Mixed versions (v7 and v8 devices)
+
+Devices sync the same store, so a v7 device (George 1.2) can meet v8 data:
+
+- Format-3 templates and workouts are read-only there ("Update George on this device to edit"), a
+  live Start is refused, and an ordinary save never overwrites them (`StoredContent`).
+- Planning and logging still work on v7 (Plan This Week, Up Next "Plan", the create sheet, "plan on
+  date" in rows, Log Past Workout, "plan for" on templates): v7 reads leniently, drops every format-3
+  field (`plan`, `part`, `role`, `phase`, `roundRest`, RIR, set outcomes, actual loads, cardio extras,
+  `origin`), and writes a plain format-2 workout of the base blocks. v8 writes explicit zero
+  rests on cardio phases, so such a copy runs the base prescription back to back on v7 (one Start tap
+  per phase) and counts as one workout of its kind.
+- v7 ignores `Program.planData`: a v7 backup has no plan, and a v7 import with "Replace templates", a
+  v7 duplicate and a v7 restore drop v8 data; a v7 "Save as template" from a format-3 workout stores
+  nothing. A v7 device that renames or archives a program should leave `CD_planData` as it is (the
+  CloudKit mirror exports changed keys only) – check it on two devices before a release.
+- v7's Thalia writer still writes one `workout.done` per performed workout (THALIA.md).
+
+So: update George on every device before importing a v2 plan – the import preview, CSV_FORMAT.md,
+the AI prompt and the release notes say so too.
 
 ## Live ownership (which device runs a workout)
 

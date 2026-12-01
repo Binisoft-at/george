@@ -24,6 +24,29 @@ extension Program {
 
     var lastActivity: Date? { allSessions.map(\.date).max() }
 
+    /// The program's multi-week plan (`planData`); nil without one. Like a workout's content, a plan a
+    /// newer George wrote is read but never overwritten here (`ProgramPlan.isNewerFormat`), and one
+    /// that can't be encoded never erases the stored one.
+    var plan: ProgramPlan? {
+        get { ProgramPlan.decode(planData) }
+        set {
+            if let stored = ProgramPlan.decode(planData), stored.isNewerFormat {
+                AppLog.error("Plan not saved: a newer George wrote it", category: "store")
+                return
+            }
+            if let newValue {
+                guard let data = newValue.encoded() else {
+                    AppLog.error("Plan not saved: it can't be encoded", category: "store")
+                    return
+                }
+                planData = data
+            } else {
+                planData = nil
+            }
+            touch()
+        }
+    }
+
     func touch() { updatedAt = Date() }
 }
 
@@ -58,7 +81,7 @@ extension WorkoutTemplate {
             AppLog.error("Template not saved: \(reason.logText)", category: "store")
             return false
         }
-        exerciseNames = newValue.allItems.map(\.name).joined(separator: " · ")
+        exerciseNames = newValue.searchableExerciseNames.joined(separator: " · ")
         exerciseCount = newValue.exerciseCount
         setCount = newValue.totalSets
         estimatedMinutes = Int((Double(newValue.estimatedSeconds()) / 60).rounded())
@@ -71,7 +94,7 @@ extension WorkoutTemplate {
     func restoreContentData(_ data: Data?) {
         contentData = data
         if let content = try? WorkoutContent.decodeStrict(data) {
-            exerciseNames = content.allItems.map(\.name).joined(separator: " · ")
+            exerciseNames = content.searchableExerciseNames.joined(separator: " · ")
             exerciseCount = content.exerciseCount
             setCount = content.totalSets
             estimatedMinutes = Int((Double(content.estimatedSeconds()) / 60).rounded())

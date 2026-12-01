@@ -110,12 +110,12 @@ public extension WorkoutContent {
     }
 
     /// Adds sets (copies of the last one) or removes open sets from the end until the exercise has
-    /// `count` sets. Sets already done always stay.
+    /// `count` sets. Sets already done (or skipped) always stay.
     mutating func setSetCount(of itemID: UUID, to count: Int) {
         let target = max(1, count)
         updateItem(id: itemID) { item in
             while item.sets.count < target { item.sets.append(item.makeNextSet()) }
-            while item.sets.count > target, let index = item.sets.lastIndex(where: { !$0.isDone }) {
+            while item.sets.count > target, let index = item.sets.lastIndex(where: { !$0.isClosed }) {
                 item.sets.remove(at: index)
             }
         }

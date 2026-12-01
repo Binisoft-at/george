@@ -115,7 +115,8 @@ public enum StoredContent {
 
 public extension WorkoutContent {
     /// A copy without numbers JSON can't carry (NaN, ±infinity): they become empty. Returns how many
-    /// were removed.
+    /// were removed. Covers the blocks, a template's plan versions and a session's planned
+    /// prescription, so one bad number there never stops the whole workout from being saved.
     func removingNonFiniteNumbers() -> (content: WorkoutContent, removed: Int) {
         var copy = self
         var removed = 0
@@ -131,20 +132,37 @@ public extension WorkoutContent {
                 removed += 1
             }
         }
-        for b in copy.blocks.indices {
-            for i in copy.blocks[b].items.indices {
-                clean(&copy.blocks[b].items[i].fatigue)
-                for s in copy.blocks[b].items[i].sets.indices {
-                    clean(&copy.blocks[b].items[i].sets[s].targetWeight)
-                    clean(&copy.blocks[b].items[i].sets[s].targetMeters)
-                    clean(&copy.blocks[b].items[i].sets[s].targetRPE)
-                    clean(&copy.blocks[b].items[i].sets[s].weight)
-                    clean(&copy.blocks[b].items[i].sets[s].meters)
-                    clean(&copy.blocks[b].items[i].sets[s].rpe)
-                    clean(&copy.blocks[b].items[i].sets[s].doneAt)
-                    clean(&copy.blocks[b].items[i].sets[s].startedAt)
+        func clean(_ blocks: inout [WorkoutBlock]) {
+            for b in blocks.indices {
+                for i in blocks[b].items.indices {
+                    clean(&blocks[b].items[i].fatigue)
+                    for s in blocks[b].items[i].sets.indices {
+                        clean(&blocks[b].items[i].sets[s].targetWeight)
+                        clean(&blocks[b].items[i].sets[s].targetMeters)
+                        clean(&blocks[b].items[i].sets[s].targetRPE)
+                        clean(&blocks[b].items[i].sets[s].weight)
+                        clean(&blocks[b].items[i].sets[s].meters)
+                        clean(&blocks[b].items[i].sets[s].rpe)
+                        clean(&blocks[b].items[i].sets[s].doneAt)
+                        clean(&blocks[b].items[i].sets[s].startedAt)
+                        // A phase's watts are left out when encoding anyway; counted so the repair says so.
+                        if let watts = blocks[b].items[i].sets[s].cardio?.watts, !watts.isFinite {
+                            blocks[b].items[i].sets[s].cardio?.watts = nil
+                            removed += 1
+                        }
+                    }
                 }
             }
+        }
+        clean(&copy.blocks)
+        if var plan = copy.plan {
+            for v in plan.variants.indices { clean(&plan.variants[v].blocks) }
+            copy.plan = plan
+        }
+        if var origin = copy.origin {
+            clean(&origin.planned)
+            clean(&origin.originalDate)
+            copy.origin = origin
         }
         return (copy, removed)
     }

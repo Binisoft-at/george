@@ -325,12 +325,23 @@ final class GeorgeStore {
         save()
     }
 
+    /// A copy with copies of the program's templates. Its plan points at the copied templates and has
+    /// no import key: the copy is a new program, and a re-import still updates the original.
     func duplicate(_ program: Program) -> Program {
         let copy = createProgram(name: program.name + " copy", kind: program.kind, colorHex: program.colorHex, symbol: program.symbol, activate: false)
         copy.notes = program.notes
         copy.subtitle = program.subtitle
+        var copiedTemplates: [UUID: UUID] = [:]
         for template in program.orderedTemplates {
-            _ = duplicate(template, into: copy, renamed: false)
+            copiedTemplates[template.id] = duplicate(template, into: copy, renamed: false).id
+        }
+        if let plan = program.plan {
+            // A newer George's plan would lose what this build can't read: the copy goes without it.
+            if plan.isNewerFormat {
+                AppLog.info("Program copied without its plan (a newer George wrote it)", category: "store")
+            } else {
+                copy.plan = plan.remapped(templates: copiedTemplates)
+            }
         }
         save()
         return copy
@@ -348,6 +359,8 @@ final class GeorgeStore {
         return template
     }
 
+    /// The copy keeps the plan (week versions and alternatives) with new ids (`freshCopy`). It isn't
+    /// added to the program plan's workout keys, so a re-import updates the original, not the copy.
     @discardableResult
     func duplicate(_ template: WorkoutTemplate, into program: Program? = nil, renamed: Bool = true) -> WorkoutTemplate {
         let target = program ?? template.program
@@ -399,27 +412,19 @@ final class GeorgeStore {
             .title(templateName: templateName, date: date, indexInWeek: indexInWeek(for: date, excluding: excluding))
     }
 
-    private func makeContent(from template: WorkoutTemplate, before date: Date) -> WorkoutContent {
-        var content = template.content.freshCopy()
-        if settings.prefillFromLastTime {
-            // The shared index of last performances (built once per change of the log).
-            content.applyPrevious { item in
-                PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: self, before: date)
-            }
-        }
-        return content
-    }
-
-    /// Creates a session from a template. `start` puts it straight into live mode.
+    /// Creates a session from a template. `start` puts it straight into live mode. `selection`: the
+    /// week and alternatives chosen in Start options; nil is the default week (`stageChoice`). The
+    /// content comes from `resolvedContent` – a plan template resolved for that week, any other a
+    /// plain copy – with last time's loads filled in.
     @discardableResult
-    func makeSession(from template: WorkoutTemplate, date: Date = Date(), start: Bool) -> WorkoutSession {
+    func makeSession(from template: WorkoutTemplate, date: Date = Date(), start: Bool, selection: PlanSelection? = nil) -> WorkoutSession {
         let session = WorkoutSession(
             title: title(for: template.name, on: date),
             kind: template.kind,
             status: start ? .active : .planned,
             plannedDate: date,
             program: template.program,
-            content: makeContent(from: template, before: date)
+            content: resolvedContent(from: template, selection: selection, date: date)
         )
         session.subtitle = template.subtitle
         session.templateID = template.id
@@ -471,13 +476,24 @@ final class GeorgeStore {
         return session
     }
 
+    /// Do again: a planned copy. A session made from a plan is made again from its template with the
+    /// same week and alternatives ("Repeat week 8") instead of copying what was done; any other (or
+    /// one whose template is gone) copies its exercises and targets.
     @discardableResult
     func duplicate(_ session: WorkoutSession, asPlannedOn date: Date? = nil) -> WorkoutSession {
         let when = date ?? Date()
+        let current = session.content
+        let content: WorkoutContent
+        if let origin = current.origin, let template = template(id: session.templateID), template.contentReadState.isEditable {
+            let again = PlanSelection(stage: origin.selection.stage, alternatives: origin.selection.alternatives)
+            content = resolvedContent(from: template, selection: again, date: when)
+        } else {
+            content = current.sessionCopy()
+        }
         let copy = WorkoutSession(
             title: title(for: session.templateName.isEmpty ? session.title : session.templateName, on: when),
             kind: session.kind, status: .planned, plannedDate: when, program: session.program,
-            content: session.content.freshCopy()
+            content: content
         )
         copy.subtitle = session.subtitle
         copy.templateID = session.templateID
@@ -613,16 +629,20 @@ final class GeorgeStore {
 
     /// Push a session back into the template it came from: `.loads` raises only the weights (holds,
     /// distances) of the matching working sets, `.everything` saves exercises, sets and numbers –
-    /// never the drop sets and warm-ups added just for that workout. Returns an undo that restores
-    /// the template as it was (nil when there is no template).
+    /// never the drop sets and warm-ups added just for that workout. A plan template takes loads only,
+    /// into every week version except deload and test weeks (`templateUpdateModes(for:)`): saving
+    /// everything would flatten the plan into one week. Returns an undo that restores the template as
+    /// it was (nil when there is no template).
     @discardableResult
     func updateTemplate(from session: WorkoutSession, mode: TemplateUpdateMode = .everything) -> (() -> Void)? {
         guard let template = template(id: session.templateID) else { return nil }
         let before = template.content
+        let effective = WorkoutContent.templateUpdateModes(template: before).contains(mode) ? mode : .loads
+        let skipping: Set<Int> = before.hasPlan ? (programPlan(for: template)?.excludedFromProgression ?? []) : []
         // Stored data this build can't read (a newer George wrote it) stays as it is: nothing to undo.
-        guard template.storeContent(session.content.asTemplate(mode: mode, base: before)) else { return nil }
+        guard template.storeContent(session.content.asTemplate(mode: effective, base: before, skippingWeeks: skipping)) else { return nil }
         save()
-        AppLog.info("Template updated (\(mode.rawValue))", category: "store")
+        AppLog.info("Template updated (\(effective.rawValue))", category: "store")
         return { [weak self, weak template] in
             guard let self, let template else { return }
             template.content = before
@@ -631,10 +651,14 @@ final class GeorgeStore {
     }
 
     /// What `updateTemplate(from:mode:)` would change, as short lines ("Bench 4→3 sets",
-    /// "Row 50→52.5 kg"). Empty when the template already matches.
+    /// "Row 50→52.5 kg"; for a plan template every version's, each once). Empty when the template
+    /// already matches, and for a mode the template doesn't take (a plan template takes loads only).
     func templateChanges(from session: WorkoutSession, mode: TemplateUpdateMode) -> [String] {
         guard let template = template(id: session.templateID) else { return [] }
-        return session.content.templateChanges(into: template.content, mode: mode, unit: unit)
+        let content = template.content
+        guard WorkoutContent.templateUpdateModes(template: content).contains(mode) else { return [] }
+        let skipping: Set<Int> = content.hasPlan ? (programPlan(for: template)?.excludedFromProgression ?? []) : []
+        return session.content.templateChanges(into: content, mode: mode, unit: unit, skippingWeeks: skipping)
     }
 
     /// Whether the session changed the template's exercises, groups or set counts – not counting

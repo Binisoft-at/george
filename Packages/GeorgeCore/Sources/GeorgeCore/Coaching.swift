@@ -151,18 +151,27 @@ public struct PaceTracker: Equatable, Sendable {
         case .distance: return Double(set.effectiveSeconds ?? 120) + 10
         }
     }
+
+    /// Time a set of `item` takes: a cardio phase exactly its planned time (it chains into the next
+    /// phase, nothing to set up), anything else as `workSeconds(for:mode:)`. One side – each-side
+    /// exercises take it twice, as before.
+    public static func workSeconds(for set: WorkoutSet, item: WorkoutItem) -> Double {
+        guard item.phase != nil else { return workSeconds(for: set, mode: item.mode) }
+        return Double(max(0, set.targetSeconds ?? set.seconds ?? 0))
+    }
 }
 
 /// The plan for the rest of the workout and where the pace leads.
 public enum WorkoutPace {
-    /// Work time plus planned rests for every set still open (in execution order).
+    /// Work time plus planned rests for every set still open (in execution order). Skipped and
+    /// stopped sets are not open; cardio phases count exactly their planned time and never rest.
     public static func remainingSeconds(in content: WorkoutContent, defaultRest: Int) -> Double {
         let order = content.executionOrder()
-        let open = order.filter { content.set(at: $0)?.isDone == false }
+        let open = order.filter { content.set(at: $0)?.isClosed == false }
         var total = 0.0
         for (index, ref) in open.enumerated() {
             guard let item = content.item(at: ref), let set = content.set(at: ref) else { continue }
-            total += PaceTracker.workSeconds(for: set, mode: item.mode) * (item.perSide ? 2 : 1)
+            total += PaceTracker.workSeconds(for: set, item: item) * (item.perSide && item.phase == nil ? 2 : 1)
             if index < open.count - 1 {
                 total += Double(content.restAfter(ref, defaultRest: defaultRest) ?? 0)
             }
@@ -175,7 +184,10 @@ public enum WorkoutPace {
         var all = content
         for b in all.blocks.indices {
             for i in all.blocks[b].items.indices {
-                for s in all.blocks[b].items[i].sets.indices { all.blocks[b].items[i].sets[s].isDone = false }
+                for s in all.blocks[b].items[i].sets.indices {
+                    all.blocks[b].items[i].sets[s].isDone = false
+                    all.blocks[b].items[i].sets[s].outcome = nil
+                }
             }
         }
         return remainingSeconds(in: all, defaultRest: defaultRest)
@@ -240,6 +252,48 @@ public struct ProgressionSuggestion: Equatable, Sendable {
     public var reason: String
 }
 
+/// What the progression chip needs to know about a session made from a plan ("plan mode"): the
+/// week being trained, whether this part or last time's was adapted, and the exercise's normal rep
+/// range across the plan.
+public struct ProgressionContext: Hashable, Sendable {
+    /// Kind of the stage being trained: a deload or test week gets no suggestion.
+    public var upcomingWeekKind: WeekKind?
+    /// The exercise's part is replaced or changed in the session being trained.
+    public var upcomingIsAdapted: Bool
+    /// The part was adapted in the session "last time" is judged on.
+    public var lastWasAdapted: Bool
+    /// The stage of that session, for the reason ("week 4").
+    public var lastStage: Int?
+    /// `normalRepRange` of the exercise in the template (deload and test weeks left out).
+    public var repRange: ClosedRange<Int>?
+
+    public init(upcomingWeekKind: WeekKind? = nil, upcomingIsAdapted: Bool = false, lastWasAdapted: Bool = false,
+                lastStage: Int? = nil, repRange: ClosedRange<Int>? = nil) {
+        self.upcomingWeekKind = upcomingWeekKind
+        self.upcomingIsAdapted = upcomingIsAdapted
+        self.lastWasAdapted = lastWasAdapted
+        self.lastStage = lastStage
+        self.repRange = repRange
+    }
+
+    /// The context for `item` of `session`; nil for a session not made from a plan, which keeps the
+    /// general rules: no `origin`, or one only because the workout has parts (no week versions, no
+    /// program plan, no stage). `last` is the entry "last time" is judged on
+    /// (`PreviousPerformance.entries`), `template` the session's template.
+    public static func make(session: WorkoutContent, item: WorkoutItem, template: WorkoutContent?, plan: ProgramPlan?,
+                            last: PreviousPerformance.Entry?) -> ProgressionContext? {
+        guard let origin = session.origin,
+              plan != nil || template?.hasPlan == true || origin.selection.stage != nil else { return nil }
+        let block = session.locate(itemID: item.id)?.block
+            ?? session.blocks.firstIndex { $0.items.contains { $0.exerciseKey == item.exerciseKey } }
+        let part = block.flatMap { session.part(ofBlock: $0) }
+        let kind = origin.weekKind ?? origin.selection.stage.flatMap { plan?.kind(ofWeek: $0) }
+        let range = template?.normalRepRange(of: item.exerciseKey, excludingWeeks: plan?.excludedFromProgression ?? [])
+        return ProgressionContext(upcomingWeekKind: kind, upcomingIsAdapted: session.isAdapted(part: part),
+                                  lastWasAdapted: last?.isAdapted ?? false, lastStage: last?.stage, repRange: range)
+    }
+}
+
 /// Double progression with reps in reserve (RIR = 10 − RPE): add weight when the top of the rep range
 /// was reached or 3+ reps were left, add a rep when 1–2 were left, keep it when it was all-out, and go
 /// a step lighter when reps were missed at all-out effort.
@@ -247,10 +301,75 @@ public struct ProgressionSuggestion: Equatable, Sendable {
 /// The day matters too: on a low-energy day or with a high muscular load, "go up" becomes "hold",
 /// and with overtraining-level load the advice is to go lighter.
 public enum ProgressionAdvisor {
+    /// With a `context` (a session made from a plan) the plan's rule applies instead of the general
+    /// one (`planSuggestion`); without one, nothing changes.
     public static func suggest(lastSets: [WorkoutSet]?, mode: ExerciseMode, plan: WorkoutSet?, incrementKg: Double,
-                               intensity: CoachIntensity, loadStatus: LoadStatus?) -> ProgressionSuggestion? {
-        guard let base = suggest(lastSets: lastSets, mode: mode, plan: plan, incrementKg: incrementKg) else { return nil }
+                               intensity: CoachIntensity, loadStatus: LoadStatus?,
+                               context: ProgressionContext? = nil) -> ProgressionSuggestion? {
+        let suggestion: ProgressionSuggestion?
+        if let context {
+            suggestion = planSuggestion(lastSets: lastSets, mode: mode, plan: plan, incrementKg: incrementKg, context: context)
+        } else {
+            suggestion = suggest(lastSets: lastSets, mode: mode, plan: plan, incrementKg: incrementKg)
+        }
+        guard let base = suggestion else { return nil }
         return adjust(base, lastSets: lastSets ?? [], incrementKg: incrementKg, intensity: intensity, loadStatus: loadStatus)
+    }
+
+    /// The plan's rule: no suggestion in a deload or test week or for an adapted part. The next small
+    /// step only when every judged set reached the top of the exercise's normal rep range at the
+    /// planned effort (RIR at least the low end of its target) and last time wasn't adapted; reps
+    /// missed at full effort go a step lighter; anything else keeps the load. Reps left in the tank
+    /// never add weight on their own – a calendar week or a ticked session doesn't either.
+    static func planSuggestion(lastSets: [WorkoutSet]?, mode: ExerciseMode, plan: WorkoutSet?, incrementKg: Double,
+                               context: ProgressionContext) -> ProgressionSuggestion? {
+        if let kind = context.upcomingWeekKind, kind != .normal { return nil }
+        guard !context.upcomingIsAdapted, mode == .reps, let lastSets else { return nil }
+        let working = judgedSets(lastSets)
+        guard let top = working.max(by: { ($0.effectiveWeight ?? 0, $0.effectiveReps ?? 0) < ($1.effectiveWeight ?? 0, $1.effectiveReps ?? 0) }),
+              let topReps = top.effectiveReps, topReps > 0 else { return nil }
+        let weight = top.effectiveWeight ?? 0
+        let lastWeight = weight > 0 ? weight : nil
+        let range = context.repRange ?? top.targetRepsRange ?? plan?.targetRepsRange
+        let rirSet = working.last { $0.loggedRIR != nil }
+        let rir = rirSet?.loggedRIR
+        let minReps = working.compactMap(\.effectiveReps).min() ?? topReps
+        let week = context.lastStage.map { " (week \($0))" } ?? ""
+
+        if let range {
+            let atTop = working.allSatisfy { ($0.effectiveReps ?? 0) >= range.upperBound }
+            let atEffort = working.allSatisfy { set in
+                guard let logged = set.loggedRIR, let target = set.targetRIR.flatMap({ RIRRange($0) }) else { return true }
+                return logged >= target.low
+            }
+            if atTop && atEffort {
+                if context.lastWasAdapted {
+                    return ProgressionSuggestion(kind: .keep, weightKg: lastWeight, reps: range.upperBound,
+                                                 reason: "Last time was adapted – same load, show it again at the planned effort")
+                }
+                if weight > 0 {
+                    return ProgressionSuggestion(kind: .addWeight, weightKg: weight + incrementKg, reps: range.lowerBound,
+                                                 reason: "Every set reached \(range.upperBound) reps at the planned effort\(week) – the plan allows the next small step")
+                }
+                return ProgressionSuggestion(kind: .addReps, weightKg: nil, reps: topReps + 1,
+                                             reason: "Every set reached \(range.upperBound) reps at the planned effort\(week) – try one more")
+            }
+            if minReps < range.lowerBound, rir == 0 {
+                if weight > 0 {
+                    return ProgressionSuggestion(kind: .lighten, weightKg: max(0, weight - incrementKg), reps: range.lowerBound,
+                                                 reason: "Reps were missed at full effort last time")
+                }
+                return ProgressionSuggestion(kind: .keep, weightKg: nil, reps: topReps, reason: "Reps were missed at full effort last time – match it")
+            }
+        }
+        if let rirSet, let logged = rirSet.loggedRIR, let target = rirSet.targetRIR.flatMap({ RIRRange($0) }), logged > target.high {
+            return ProgressionSuggestion(kind: .keep, weightKg: lastWeight, reps: range?.upperBound ?? topReps,
+                                         reason: "Felt easier than planned – same load, aim for the top")
+        }
+        let planned = plan?.targetReps?.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "-", with: "–")
+        let reps = plan?.targetRepsValue ?? range?.lowerBound ?? topReps
+        let aim = (planned?.isEmpty == false ? planned : nil) ?? String(reps)
+        return ProgressionSuggestion(kind: .keep, weightKg: lastWeight, reps: reps, reason: "Same load – aim for \(aim) reps")
     }
 
     /// Tones a suggestion down for the day.
@@ -292,7 +411,7 @@ public enum ProgressionAdvisor {
               let topReps = top.effectiveReps, topReps > 0 else { return nil }
         let weight = top.effectiveWeight ?? 0
         let range = plan?.targetRepsRange ?? top.targetRepsRange
-        let rir = working.last(where: { $0.rpe != nil })?.repsInReserve
+        let rir = working.last(where: { $0.loggedRIR != nil })?.loggedRIR
         let minReps = working.compactMap(\.effectiveReps).min() ?? topReps
         let hitTop = range.map { minReps >= $0.upperBound } ?? false
         let missed = range.map { minReps < $0.lowerBound } ?? false

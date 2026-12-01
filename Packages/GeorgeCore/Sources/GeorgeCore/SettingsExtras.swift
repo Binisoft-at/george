@@ -96,5 +96,13 @@ public struct SettingsExtras: Codable, Hashable, Sendable {
     public enum Key {
         /// Settings → Thalia → "Send to Thalia" (default on).
         public static let thaliaDeliver = "thalia.deliver"
+        /// Coach settings → "Show heart-rate guides" next to cardio phases (default on).
+        public static let cardioHRGuides = "cardio.hrGuides"
+    }
+
+    /// Whether cardio phases show their heart-rate guide (always labelled a guide). On unless turned off.
+    public var showsHRGuides: Bool {
+        get { bool(Key.cardioHRGuides) ?? true }
+        set { self.set(newValue, for: Key.cardioHRGuides) }
     }
 }

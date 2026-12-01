@@ -44,17 +44,23 @@ public enum TakenOverDiscard {
 extension WorkoutContent {
     /// The sets ticked after `date` (every ticked set when nil) taken back: not done, no tick or
     /// start time. The numbers typed stay. A ticked set without a time counts as ticked before.
+    /// Sets skipped or stopped during the workout are opened again the same way; a part left out
+    /// when the session was planned (skipped without a time) stays left out.
     public func takingBackSets(doneAfter date: Date?) -> WorkoutContent {
         var result = self
         for b in result.blocks.indices {
             for i in result.blocks[b].items.indices {
                 for s in result.blocks[b].items[i].sets.indices {
                     let set = result.blocks[b].items[i].sets[s]
-                    guard set.isDone else { continue }
-                    if let date {
-                        guard let doneAt = set.doneAt, doneAt > date else { continue }
+                    if set.isDone {
+                        if let date {
+                            guard let doneAt = set.doneAt, doneAt > date else { continue }
+                        }
+                    } else {
+                        guard set.outcome != nil, let doneAt = set.doneAt, doneAt > (date ?? .distantPast) else { continue }
                     }
                     result.blocks[b].items[i].sets[s].isDone = false
+                    result.blocks[b].items[i].sets[s].outcome = nil
                     result.blocks[b].items[i].sets[s].doneAt = nil
                     result.blocks[b].items[i].sets[s].startedAt = nil
                 }

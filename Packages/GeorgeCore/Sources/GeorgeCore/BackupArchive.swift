@@ -93,6 +93,9 @@ public struct BackupArchive: Codable, Hashable, Sendable {
         public var sortIndex = 0.0
         public var createdAt = Date()
         public var updatedAt = Date()
+        /// The program's plan (`ProgramPlan` JSON, `Program.planData`) exactly as stored. Optional, so
+        /// backups written before plans existed still read.
+        public var plan: Blob? = nil
         public init() {}
     }
 

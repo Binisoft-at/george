@@ -79,23 +79,25 @@ final class V7SafetyTests: XCTestCase {
     }
 
     func testNewerVersionIsNotOverwritten() throws {
-        // A newer George wrote format 3 with a field this build doesn't know.
-        let newer = Data(#"{"version":3,"blocks":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","style":"single","items":[{"name":"Bench","futureField":1,"sets":[{"targetReps":"8"}]}]}]}"#.utf8)
-        XCTAssertEqual(StoredContent.readState(of: newer), .newer(version: 3))
+        // A newer George wrote a newer format with a field this build doesn't know.
+        let next = WorkoutContent.currentVersion + 1
+        let newer = Data(#"{"version":\#(next),"blocks":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","style":"single","items":[{"name":"Bench","futureField":1,"sets":[{"targetReps":"8"}]}]}]}"#.utf8)
+        XCTAssertEqual(StoredContent.readState(of: newer), .newer(version: next))
         XCTAssertFalse(StoredContent.readState(of: newer).isEditable)
         let read = WorkoutContent.decode(newer)
         XCTAssertEqual(read.exerciseCount, 1, "still shown")
-        XCTAssertEqual(read.version, 3)
-        XCTAssertEqual(StoredContent.write(read, over: newer), .keep(.newerVersion(3)))
+        XCTAssertEqual(read.version, next)
+        XCTAssertEqual(StoredContent.write(read, over: newer), .keep(.newerVersion(next)))
         // Content read from a newer format is not written over older data either.
         let older = try XCTUnwrap(sampleContent().encoded())
-        XCTAssertEqual(StoredContent.write(read, over: older), .keep(.newerVersion(3)))
+        XCTAssertEqual(StoredContent.write(read, over: older), .keep(.newerVersion(next)))
         // An explicit replace (import with "Replace templates", restore) may.
         guard case .write = StoredContent.write(sampleContent(), over: newer, force: true) else { return XCTFail() }
         // A newer shape this build can't decode at all is still "newer", not broken – and kept.
-        let reshaped = Data(#"{"version":4,"blocks":"a new shape"}"#.utf8)
-        XCTAssertEqual(StoredContent.readState(of: reshaped), .newer(version: 4))
-        XCTAssertEqual(StoredContent.write(sampleContent(), over: reshaped), .keep(.newerVersion(4)))
+        let later = WorkoutContent.currentVersion + 2
+        let reshaped = Data(#"{"version":\#(later),"blocks":"a new shape"}"#.utf8)
+        XCTAssertEqual(StoredContent.readState(of: reshaped), .newer(version: later))
+        XCTAssertEqual(StoredContent.write(sampleContent(), over: reshaped), .keep(.newerVersion(later)))
     }
 
     func testOlderFormatIsReadAndWrittenAsCurrent() throws {
@@ -104,8 +106,16 @@ final class V7SafetyTests: XCTestCase {
         let content = WorkoutContent.decode(v1)
         XCTAssertEqual(content.version, WorkoutContent.currentVersion)
         guard case .write(let data) = StoredContent.write(content, over: v1) else { return XCTFail() }
-        XCTAssertEqual(StoredContent.storedVersion(of: data), WorkoutContent.currentVersion)
-        XCTAssertEqual(WorkoutContent(blocks: []).version, 2, "roundOffset is format 2")
+        // Written as the lowest format that holds it: plain content stays format 2 (`roundOffset`).
+        XCTAssertEqual(StoredContent.storedVersion(of: data), content.requiredVersion)
+        XCTAssertEqual(StoredContent.storedVersion(of: data), 2)
+        XCTAssertEqual(WorkoutContent(blocks: []).requiredVersion, 2, "roundOffset is format 2")
+        // A format-3 field makes it format 3.
+        var phased = content
+        phased.blocks[0].part = .strength
+        guard case .write(let phasedData) = StoredContent.write(phased, over: data) else { return XCTFail() }
+        XCTAssertEqual(StoredContent.storedVersion(of: phasedData), 3)
+        XCTAssertEqual(StoredContent.readState(of: phasedData), .readable)
     }
 
     func testUnreadableDataIsKept() throws {

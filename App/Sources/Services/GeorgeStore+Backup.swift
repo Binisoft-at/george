@@ -264,6 +264,8 @@ extension GeorgeStore {
         r.sortIndex = p.sortIndex
         r.createdAt = p.createdAt
         r.updatedAt = p.updatedAt
+        // The bytes as stored, so a plan a newer George wrote comes back whole.
+        r.plan = BackupArchive.Blob.from(p.planData)
         return r
     }
 
@@ -278,6 +280,7 @@ extension GeorgeStore {
         p.isPinned = r.isPinned
         p.sortIndex = r.sortIndex
         p.createdAt = r.createdAt
+        p.planData = r.plan?.data
         p.updatedAt = r.updatedAt
     }
 

@@ -16,10 +16,21 @@ public enum TemplateUpdateMode: String, CaseIterable, Sendable {
 }
 
 public extension WorkoutContent {
+    /// The ways a workout can be saved into `template`: a plan template (week versions,
+    /// alternatives) only takes loads – "Save all changes" would flatten its plan into one week.
+    static func templateUpdateModes(template: WorkoutContent) -> [TemplateUpdateMode] {
+        template.hasPlan ? [.loads] : [.loads, .everything]
+    }
+
     /// The template content this workout makes. `.loads` writes into `base` (the template's current
     /// content) and keeps its ids and structure; `.everything` builds it from the workout
     /// (`asTemplate(promoteActuals:)`). Without a base, `.loads` works like `.everything`.
-    func asTemplate(mode: TemplateUpdateMode, base: WorkoutContent?) -> WorkoutContent {
+    ///
+    /// A base with a plan only ever takes loads (whatever the mode): the heavier working-set loads
+    /// go into the base and into every version that has the exercise in the same slot – except
+    /// versions whose weeks all lie in `skippingWeeks` (the deload and test weeks keep their own).
+    func asTemplate(mode: TemplateUpdateMode, base: WorkoutContent?, skippingWeeks: Set<Int> = []) -> WorkoutContent {
+        if let base, base.hasPlan { return loadsWrittenIntoPlan(base, skippingWeeks: skippingWeeks) }
         switch mode {
         case .loads:
             guard let base else { return templateCopy(promoteActuals: true) }
@@ -30,8 +41,19 @@ public extension WorkoutContent {
     }
 
     /// Short lines for what saving this workout into `template` would change ("Bench 4→3 sets",
-    /// "Row 50→52.5 kg", "Face Pull added"). Empty when the template would stay the same.
-    func templateChanges(into template: WorkoutContent, mode: TemplateUpdateMode, unit: WeightUnit = .kg) -> [String] {
+    /// "Row 50→52.5 kg", "Face Pull added"). Empty when the template would stay the same. For a plan
+    /// template the lines cover every version, each line once.
+    func templateChanges(into template: WorkoutContent, mode: TemplateUpdateMode, unit: WeightUnit = .kg,
+                         skippingWeeks: Set<Int> = []) -> [String] {
+        if template.hasPlan {
+            let updated = asTemplate(mode: mode, base: template, skippingWeeks: skippingWeeks)
+            var lines: [String] = []
+            for line in updated.allVersionsFlattened.changes(comparedTo: template.allVersionsFlattened, unit: unit)
+                where !lines.contains(line) {
+                lines.append(line)
+            }
+            return lines
+        }
         let old = mode == .everything ? template.withSwapsFolded() : template
         return asTemplate(mode: mode, base: template).changes(comparedTo: old, unit: unit)
     }
@@ -53,9 +75,11 @@ public extension WorkoutContent {
         return copy
     }
 
-    /// The template a workout makes: see `asTemplate(promoteActuals:)`.
+    /// The template a workout makes: see `asTemplate(promoteActuals:)`. A session's `origin` stays
+    /// with the session.
     internal func templateCopy(promoteActuals: Bool) -> WorkoutContent {
         var copy = self
+        copy.origin = nil
         for b in copy.blocks.indices {
             copy.blocks[b].id = UUID()
             copy.blocks[b].items = copy.blocks[b].foldedSwaps()
@@ -100,6 +124,57 @@ public extension WorkoutContent {
             }
         }
         return result
+    }
+
+    /// `.loads` into a plan template: the heavier numbers of this workout written into the base and
+    /// into every variant – except those whose weeks all lie in `skippingWeeks` – pairing exercises
+    /// within the same slot (part and role) by `exerciseKey`, the n-th occurrence with the n-th, and
+    /// sets by working-set number.
+    private func loadsWrittenIntoPlan(_ base: WorkoutContent, skippingWeeks: Set<Int>) -> WorkoutContent {
+        let parts = base.planUsesParts || hasParts
+        var performed: [BlockSlot: [String: [WorkoutItem]]] = [:]
+        for block in blocks {
+            let slot = WorkoutContent.slot(of: block, parts: parts)
+            for item in block.items where item.isExerciseItem {
+                performed[slot, default: [:]][item.exerciseKey, default: []].append(item)
+            }
+        }
+        func write(into blocks: inout [WorkoutBlock]) {
+            var seen: [BlockSlot: [String: Int]] = [:]
+            for b in blocks.indices {
+                let slot = WorkoutContent.slot(of: blocks[b], parts: parts)
+                for i in blocks[b].items.indices where blocks[b].items[i].isExerciseItem {
+                    let planned = blocks[b].items[i]
+                    let n = seen[slot]?[planned.exerciseKey] ?? 0
+                    seen[slot, default: [:]][planned.exerciseKey] = n + 1
+                    guard let candidates = performed[slot]?[planned.exerciseKey], n < candidates.count else { continue }
+                    let done = candidates[n].sets.filter(\.countsAsPlannedWorkingSet)
+                    var k = 0
+                    for s in planned.sets.indices where planned.sets[s].countsAsPlannedWorkingSet {
+                        if k < done.count, done[k].isDone {
+                            blocks[b].items[i].sets[s].raiseLoads(to: done[k], mode: planned.mode)
+                        }
+                        k += 1
+                    }
+                }
+            }
+        }
+        var result = base
+        write(into: &result.blocks)
+        if var plan = result.plan {
+            for v in plan.variants.indices {
+                let weeks = plan.variants[v].weeks
+                if !weeks.isEmpty && weeks.allSatisfy({ skippingWeeks.contains($0) }) { continue }
+                write(into: &plan.variants[v].blocks)
+            }
+            result.plan = plan
+        }
+        return result
+    }
+
+    /// The base blocks followed by every variant's, for listing changes across all versions.
+    internal var allVersionsFlattened: WorkoutContent {
+        WorkoutContent(blocks: blocks + (plan?.variants.flatMap(\.blocks) ?? []))
     }
 
     /// Short lines for how this content differs from `old`, one per exercise: "Bench 4→3 sets",
@@ -193,13 +268,15 @@ extension WorkoutSet {
     }
 
     /// A done set as a template set: what was done becomes the plan – except a rep range, a missed
-    /// rep target or a hold cut short, which keep the plan.
+    /// rep target or a hold cut short, which keep the plan. The band or load really used (`load`)
+    /// becomes the planned one.
     func promotedForTemplate(mode: ExerciseMode) -> WorkoutSet {
         var copy = clearedForTemplate()
         if let r = reps, !keepsTargetReps(over: r) { copy.targetReps = String(r) }
         if let w = weight { copy.targetWeight = w }
         if let s = seconds, mode != .time || s >= (targetSeconds ?? 0) { copy.targetSeconds = s }
         if let m = meters { copy.targetMeters = m }
+        if let load, !load.isEmpty { copy.targetLoad = load }
         return copy
     }
 

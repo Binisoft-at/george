@@ -22,6 +22,9 @@ final class Program {
     var sortIndex: Double = 0
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
+    /// The multi-week plan as JSON (`ProgramPlan`: start day, week count, special weeks, the
+    /// intensity guide, workout keys); nil for a program without one. Read and written through `plan`.
+    var planData: Data?
 
     @Relationship(deleteRule: .cascade, inverse: \WorkoutTemplate.program)
     var templates: [WorkoutTemplate]? = []

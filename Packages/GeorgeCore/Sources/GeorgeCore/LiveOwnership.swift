@@ -114,7 +114,8 @@ extension WorkoutContent {
     /// or an older build that doesn't know about claims) as one copy, so nothing logged on either
     /// side is lost:
     /// - a set is done when it is done on either side; its numbers and `doneAt` come from the side
-    ///   that did it last (`mine` when neither side did it, or both at the same time);
+    ///   that did it last (`mine` when neither side did it, or both at the same time); a set done on
+    ///   neither side but skipped or stopped on one is taken from that side;
     /// - sets, exercises and blocks only one side has are kept – `theirs` go in after what comes
     ///   before them there (at the front when nothing does);
     /// - everything else (names, order, notes) is `mine`, the copy of the device that saves now.
@@ -177,14 +178,21 @@ extension WorkoutContent {
 
     /// One set as both devices had it (see `mergedLive`).
     public static func mergedLiveSet(mine: WorkoutSet, theirs: WorkoutSet) -> WorkoutSet {
-        // Done on one side only: that side's numbers. Done (or not) on both: the later tick's.
-        let useTheirs = mine.isDone != theirs.isDone
-            ? theirs.isDone
-            : (theirs.doneAt ?? .distantPast) > (mine.doneAt ?? .distantPast)
+        // Done on one side only: that side's numbers. Else skipped or stopped on one side only: that
+        // side's (a closed set is never reopened by a stale copy). Otherwise the later tick's.
+        let useTheirs: Bool
+        if mine.isDone != theirs.isDone {
+            useTheirs = theirs.isDone
+        } else if !mine.isDone, (mine.outcome != nil) != (theirs.outcome != nil) {
+            useTheirs = theirs.outcome != nil
+        } else {
+            useTheirs = (theirs.doneAt ?? .distantPast) > (mine.doneAt ?? .distantPast)
+        }
         var result = useTheirs ? theirs : mine
         result.isDone = mine.isDone || theirs.isDone
-        if result.isDone && result.doneAt == nil {
-            result.doneAt = useTheirs ? mine.doneAt : theirs.doneAt
+        if result.isDone {
+            result.outcome = nil
+            if result.doneAt == nil { result.doneAt = useTheirs ? mine.doneAt : theirs.doneAt }
         }
         return result
     }

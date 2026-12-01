@@ -58,12 +58,25 @@ public struct WorkoutSet: Codable, Hashable, Identifiable, Sendable {
     /// the weight" and warm-ups from "Add warm-up sets". Such sets are not saved back into the
     /// template, and a new workout never starts with the tag. Nil (not stored) for planned sets.
     public var addedLive: Bool?
+    /// Target reps in reserve, normalized ("3", "2-3" – see `RIRRange`). Never an RPE.
+    public var targetRIR: String?
+    /// Reps in reserve as answered, 0…10 (written instead of `rpe` when the set has a `targetRIR`).
+    public var rir: Int?
+    /// Closed without being done (a skipped or stopped phase). Nil when open or done – never set
+    /// together with `isDone`.
+    public var outcome: SetOutcome?
+    /// The load or band really used, only when it differs from `targetLoad` – written only into
+    /// content that already needs format 3 (`WorkoutContent.setLoad`).
+    public var load: String?
+    /// Optional extras of a cardio phase (watts, resistance, cadence, heart rate).
+    public var cardio: CardioActuals?
 
     public init(
         id: UUID = UUID(), kind: SetKind = .working, targetReps: String? = nil, targetWeight: Double? = nil,
         targetLoad: String? = nil, targetSeconds: Int? = nil, targetMeters: Double? = nil, targetRPE: Double? = nil,
         reps: Int? = nil, weight: Double? = nil, seconds: Int? = nil, meters: Double? = nil, rpe: Double? = nil,
-        isDone: Bool = false, doneAt: Date? = nil, startedAt: Date? = nil, note: String? = nil
+        isDone: Bool = false, doneAt: Date? = nil, startedAt: Date? = nil, note: String? = nil,
+        targetRIR: String? = nil, rir: Int? = nil, outcome: SetOutcome? = nil, load: String? = nil, cardio: CardioActuals? = nil
     ) {
         self.id = id
         self.kind = kind
@@ -82,11 +95,17 @@ public struct WorkoutSet: Codable, Hashable, Identifiable, Sendable {
         self.doneAt = doneAt
         self.startedAt = startedAt
         self.note = note
+        self.targetRIR = targetRIR
+        self.rir = rir
+        self.outcome = outcome
+        self.load = load
+        self.cardio = cardio
     }
 
     enum CodingKeys: String, CodingKey {
         case id, kind, targetReps, targetWeight, targetLoad, targetSeconds, targetMeters, targetRPE
         case reps, weight, seconds, meters, rpe, isDone, doneAt, startedAt, note, addedLive
+        case targetRIR, rir, outcome, load, cardio
     }
 
     public init(from decoder: Decoder) throws {
@@ -109,6 +128,36 @@ public struct WorkoutSet: Codable, Hashable, Identifiable, Sendable {
         startedAt = try c.decodeIfPresent(Date.self, forKey: .startedAt)
         note = try c.decodeIfPresent(String.self, forKey: .note)
         addedLive = try? c.decodeIfPresent(Bool.self, forKey: .addedLive)
+        targetRIR = try? c.decodeIfPresent(String.self, forKey: .targetRIR)
+        rir = try? c.decodeIfPresent(Int.self, forKey: .rir)
+        // An outcome this build doesn't know reads as open.
+        outcome = try? c.decodeIfPresent(SetOutcome.self, forKey: .outcome)
+        load = try? c.decodeIfPresent(String.self, forKey: .load)
+        cardio = try? c.decodeIfPresent(CardioActuals.self, forKey: .cardio)
+    }
+
+    /// Done, skipped or stopped: nothing more happens to the set in a live workout. Progress and
+    /// completion still count done sets only.
+    public var isClosed: Bool { isDone || outcome != nil }
+
+    /// The load or band used: the actual one when it was logged, else the planned one.
+    public var effectiveLoad: String? { load ?? targetLoad }
+
+    /// Whether the set holds anything that only exists in content format 3.
+    var usesFormat3Keys: Bool {
+        targetRIR != nil || rir != nil || outcome != nil || load != nil || cardio != nil
+    }
+
+    /// Sets the load text: as what was really used (`load`, kept only when it differs from the plan)
+    /// or as the plan (`targetLoad`). Empty text is no load.
+    mutating func setLoad(_ text: String?, asActual: Bool) {
+        let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let value = (trimmed?.isEmpty ?? true) ? nil : trimmed
+        if asActual {
+            load = value == targetLoad ? nil : value
+        } else {
+            targetLoad = value
+        }
     }
 
     /// Lower bound of the target reps ("8-12" -> 8, "AMRAP" -> nil).
@@ -124,9 +173,12 @@ public struct WorkoutSet: Codable, Hashable, Identifiable, Sendable {
     public var effectiveSeconds: Int? { seconds ?? targetSeconds }
     public var effectiveMeters: Double? { meters ?? targetMeters }
 
-    public var hasActuals: Bool { reps != nil || weight != nil || seconds != nil || meters != nil || rpe != nil }
+    public var hasActuals: Bool {
+        reps != nil || weight != nil || seconds != nil || meters != nil || rpe != nil
+            || rir != nil || load != nil || cardio.map { !$0.isEmpty } == true
+    }
 
-    /// A copy that keeps the prescription but clears what was performed.
+    /// A copy that keeps the prescription (incl. `targetRIR`) but clears what was performed.
     public func clearedCopy(newID: Bool = true) -> WorkoutSet {
         var copy = self
         if newID { copy.id = UUID() }
@@ -138,6 +190,10 @@ public struct WorkoutSet: Codable, Hashable, Identifiable, Sendable {
         copy.isDone = false
         copy.doneAt = nil
         copy.startedAt = nil
+        copy.rir = nil
+        copy.outcome = nil
+        copy.load = nil
+        copy.cardio = nil
         return copy
     }
 
@@ -150,10 +206,12 @@ public struct WorkoutSet: Codable, Hashable, Identifiable, Sendable {
         if let w = weight { copy.targetWeight = w }
         if let s = seconds { copy.targetSeconds = s }
         if let m = meters { copy.targetMeters = m }
+        if let load, !load.isEmpty { copy.targetLoad = load }
         return copy
     }
 
-    /// Label like "12 × 20 kg", "30s", "400 m", "AMRAP · red band".
+    /// Label like "12 × 20 kg", "30s", "400 m", "AMRAP · red band". The load or band is the one
+    /// really used when `preferActual`, else the planned one.
     public func label(mode: ExerciseMode, unit: WeightUnit, preferActual: Bool = true) -> String {
         var parts: [String] = []
         switch mode {
@@ -187,7 +245,7 @@ public struct WorkoutSet: Codable, Hashable, Identifiable, Sendable {
                 parts.append(Format.shortDuration(s))
             }
         }
-        if let load = targetLoad, !load.isEmpty { parts.append(load) }
+        if let load = preferActual ? effectiveLoad : targetLoad, !load.isEmpty { parts.append(load) }
         if parts.isEmpty { return "—" }
         return parts.joined(separator: " · ")
     }
@@ -216,12 +274,15 @@ public struct WorkoutItem: Codable, Hashable, Identifiable, Sendable {
     /// In a superset/circuit: the round this item's first set belongs to. Set when an exercise
     /// is swapped mid-workout, so the replacement continues in the round the old one stopped at.
     public var roundOffset: Int?
+    /// Set for a cardio phase: a timed item that chains into the next phase without rest (its cue
+    /// is `notes`). Nil for exercises.
+    public var phase: CardioPhase?
 
     public init(
         id: UUID = UUID(), exerciseID: String? = nil, name: String, kind: WorkoutKind? = nil,
         mode: ExerciseMode = .reps, sets: [WorkoutSet] = [], perSide: Bool = false, restSeconds: Int? = nil,
         tempo: String? = nil, notes: String? = nil, links: [String] = [], equipment: String? = nil,
-        muscles: [String] = [], imageURL: String? = nil, fatigue: Double? = nil
+        muscles: [String] = [], imageURL: String? = nil, fatigue: Double? = nil, phase: CardioPhase? = nil
     ) {
         self.id = id
         self.exerciseID = exerciseID
@@ -238,10 +299,12 @@ public struct WorkoutItem: Codable, Hashable, Identifiable, Sendable {
         self.muscles = muscles
         self.imageURL = imageURL
         self.fatigue = fatigue
+        self.phase = phase
     }
 
     enum CodingKeys: String, CodingKey {
         case id, exerciseID, name, kind, mode, sets, perSide, restSeconds, tempo, notes, links, equipment, muscles, imageURL, fatigue, roundOffset
+        case phase
     }
 
     public init(from decoder: Decoder) throws {
@@ -262,6 +325,24 @@ public struct WorkoutItem: Codable, Hashable, Identifiable, Sendable {
         imageURL = try c.decodeIfPresent(String.self, forKey: .imageURL)
         fatigue = try c.decodeIfPresent(Double.self, forKey: .fatigue)
         roundOffset = try c.decodeIfPresent(Int.self, forKey: .roundOffset)
+        phase = try? c.decodeIfPresent(CardioPhase.self, forKey: .phase)
+    }
+
+    /// The title shown for the item: the phase title ("Hard") for a cardio phase, else its name.
+    public var displayName: String { phase?.kind.displayName ?? name }
+
+    /// A real exercise, not a cardio phase. PRs, history, prefill, the progression chip and
+    /// celebrations look at these only.
+    public var isExerciseItem: Bool { phase == nil }
+
+    /// Whether the item is trained with an elastic band, so its load shows as a band level instead of
+    /// a weight: its kind (or the workout's, as items often have none) is band, its equipment names a
+    /// band, or a set's load reads as one. A display rule only; cardio phases never are.
+    public func usesBand(workoutKind: WorkoutKind?) -> Bool {
+        guard phase == nil else { return false }
+        if (kind ?? workoutKind) == .band { return true }
+        if let equipment, equipment.lowercased().contains("band") { return true }
+        return sets.contains { BandLevel.parse($0.targetLoad) != nil || BandLevel.parse($0.load) != nil }
     }
 
     /// Stable key used to match the same exercise across sessions.
@@ -273,8 +354,9 @@ public struct WorkoutItem: Codable, Hashable, Identifiable, Sendable {
     public var completedSets: Int { sets.filter(\.isDone).count }
     public var isComplete: Bool { !sets.isEmpty && sets.allSatisfy(\.isDone) }
 
-    /// "3 × 12 · 20 kg · rest 60s · each side"
+    /// "3 × 12 · 20 kg · RIR 2–3 · rest 60s · each side"; a cardio phase reads "Hard · 4 × 4:00 · RPE 7–8".
     public func prescription(unit: WeightUnit) -> String {
+        if let phase { return phasePrescription(phase) }
         var parts: [String] = []
         let working = sets.filter { $0.kind != .warmup }
         let warmups = sets.count - working.count
@@ -293,9 +375,34 @@ public struct WorkoutItem: Codable, Hashable, Identifiable, Sendable {
             parts.append("No sets")
         }
         if warmups > 0 { parts.append("+\(warmups) warm-up") }
+        if let rir = sharedTargetRIR(of: working) { parts.append(rir.text) }
         if perSide { parts.append("each side") }
         if let tempo, !tempo.isEmpty { parts.append("tempo \(tempo)") }
         if let restSeconds, restSeconds > 0 { parts.append("rest \(Format.shortDuration(restSeconds))") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The RIR target every working set shares; nil when there is none or they differ.
+    private func sharedTargetRIR(of working: [WorkoutSet]) -> RIRRange? {
+        guard let first = working.first?.targetRIR, working.allSatisfy({ $0.targetRIR == first }) else { return nil }
+        return RIRRange(first)
+    }
+
+    /// "Hard · 4 × 4:00 · RPE 7–8", "Warm-up · 8:00 · Level 3" – the guide as stored on the phase.
+    private func phasePrescription(_ phase: CardioPhase) -> String {
+        var parts = [phase.kind.displayName]
+        let durations = sets.map { max(0, $0.targetSeconds ?? 0) }
+        if let first = durations.first {
+            if Set(durations).count == 1 {
+                parts.append(durations.count == 1 ? Format.clock(first) : "\(durations.count) × \(Format.clock(first))")
+            } else {
+                parts.append(durations.map(Format.clock).joined(separator: ", "))
+            }
+        }
+        let loads = Set(sets.compactMap(\.targetLoad).filter { !$0.isEmpty })
+        if loads.count == 1, let load = loads.first { parts.append(load) }
+        let intensity = phase.intensityText(showHeartRate: false)
+        if !intensity.isEmpty { parts.append(intensity) }
         return parts.joined(separator: " · ")
     }
 
@@ -380,10 +487,17 @@ public struct WorkoutBlock: Codable, Hashable, Identifiable, Sendable {
     public var timeCapSeconds: Int?
     public var notes: String?
     public var items: [WorkoutItem]
+    /// The part of the workout (strength or cardio); nil in workouts without parts.
+    public var part: WorkoutPart?
+    /// The block's role in its part; nil means `.main`.
+    public var role: BlockRole?
+    /// Where a grouped block rests; nil means after each round (also after the last one).
+    public var roundRest: RoundRestPlacement?
 
     public init(
         id: UUID = UUID(), section: String? = nil, style: BlockStyle = .single, rounds: Int? = nil,
-        restAfterRoundSeconds: Int? = nil, timeCapSeconds: Int? = nil, notes: String? = nil, items: [WorkoutItem] = []
+        restAfterRoundSeconds: Int? = nil, timeCapSeconds: Int? = nil, notes: String? = nil, items: [WorkoutItem] = [],
+        part: WorkoutPart? = nil, role: BlockRole? = nil, roundRest: RoundRestPlacement? = nil
     ) {
         self.id = id
         self.section = section
@@ -393,10 +507,14 @@ public struct WorkoutBlock: Codable, Hashable, Identifiable, Sendable {
         self.timeCapSeconds = timeCapSeconds
         self.notes = notes
         self.items = items
+        self.part = part
+        self.role = role
+        self.roundRest = roundRest
     }
 
     enum CodingKeys: String, CodingKey {
         case id, section, style, rounds, restAfterRoundSeconds, timeCapSeconds, notes, items
+        case part, role, roundRest
     }
 
     public init(from decoder: Decoder) throws {
@@ -409,11 +527,78 @@ public struct WorkoutBlock: Codable, Hashable, Identifiable, Sendable {
         timeCapSeconds = try c.decodeIfPresent(Int.self, forKey: .timeCapSeconds)
         notes = try c.decodeIfPresent(String.self, forKey: .notes)
         items = try c.decodeIfPresent([WorkoutItem].self, forKey: .items) ?? []
+        // Unknown values (a newer George): no part, the main role, rest after each round.
+        part = try? c.decodeIfPresent(WorkoutPart.self, forKey: .part)
+        role = try? c.decodeIfPresent(BlockRole.self, forKey: .role)
+        roundRest = try? c.decodeIfPresent(RoundRestPlacement.self, forKey: .roundRest)
     }
 
     /// Rounds of a superset/circuit: the planned number, else as many as its exercises fill (warm-ups,
     /// drop sets and a swapped exercise's replacement don't add rounds – see `roundSlots`).
     public var roundCount: Int { rounds ?? workingRoundCount }
+
+    /// The (part, role) group the block belongs to – what a plan variant replaces.
+    public var slot: BlockSlot { BlockSlot(part: part, role: role ?? .main) }
+
+    /// A straight-set block for items taken out of this one (ungroup, detach, duplicate): the same
+    /// section, part and role, so nothing moves to another part or counts differently.
+    func splitOff(_ items: [WorkoutItem]) -> WorkoutBlock {
+        WorkoutBlock(section: section, style: .single, items: items, part: part, role: role)
+    }
+
+    /// A block of cardio phases only (no rest between them, no round rest).
+    public var isPhaseBlock: Bool { !items.isEmpty && items.allSatisfy { $0.phase != nil } }
+
+    /// The round sets item `itemIndex` should have: the block's rounds, one fewer for an active
+    /// recovery in a group that rests only between rounds (nothing follows the last round).
+    public func expectedRoundSets(itemIndex: Int) -> Int {
+        max(0, roundCount - roundShortfall(itemIndex: itemIndex))
+    }
+
+    /// 1 for an active-recovery phase in a group that rests only between rounds, else 0.
+    func roundShortfall(itemIndex: Int) -> Int {
+        guard style.isGrouped, roundRest == .betweenRounds, items.indices.contains(itemIndex),
+              items[itemIndex].phase?.kind == .activeRecovery else { return 0 }
+        return 1
+    }
+
+    /// Rough time of the block: work per set plus rests (see `WorkoutContent.estimatedSeconds()`).
+    /// A cardio phase takes exactly its planned time – no overhead, no rest, no round rest.
+    public var estimatedSeconds: Int {
+        var total = 0
+        for item in items {
+            for set in item.sets {
+                if item.phase != nil {
+                    total += max(0, set.targetSeconds ?? 0)
+                    continue
+                }
+                let work: Int
+                switch item.mode {
+                case .reps: work = max(20, (set.targetRepsValue ?? 10) * 3)
+                case .time: work = set.targetSeconds ?? 30
+                case .distance: work = set.targetSeconds ?? Int((set.targetMeters ?? 400) / 3)
+                }
+                total += work * (item.perSide ? 2 : 1)
+                if style == .single {
+                    total += item.restSeconds ?? 60
+                } else {
+                    total += 10
+                }
+            }
+        }
+        if style.isGrouped && !isPhaseBlock {
+            // The v1 rule rests after every round; between rounds leaves out the last one.
+            let rests = roundRest == .betweenRounds ? roundCount - 1 : roundCount
+            total += (restAfterRoundSeconds ?? 60) * max(0, rests)
+        }
+        return total
+    }
+
+    /// Whether the block holds anything that only exists in content format 3.
+    var usesFormat3Keys: Bool {
+        part != nil || role != nil || roundRest != nil
+            || items.contains { $0.phase != nil || $0.sets.contains(where: \.usesFormat3Keys) }
+    }
 
     public var title: String {
         if items.count == 1 { return items[0].name }
@@ -426,34 +611,55 @@ public struct WorkoutBlock: Codable, Hashable, Identifiable, Sendable {
 /// Everything inside a workout: ordered blocks of exercises with their sets.
 /// Stored as JSON in templates and sessions so the whole structure syncs as one value.
 public struct WorkoutContent: Codable, Hashable, Sendable {
-    /// The format this build writes. Bump it whenever a field is added to the content (sets, items,
-    /// blocks): a device on an older build then refuses to overwrite it instead of silently dropping
-    /// the new field everywhere (see `StoredContent`). 1: the first format; 2: `roundOffset`.
-    public static let currentVersion = 2
+    /// The newest format this build reads and writes. Bump it whenever a field is added to the
+    /// content (sets, items, blocks): a device on an older build then refuses to overwrite it instead
+    /// of silently dropping the new field everywhere (see `StoredContent`). 1: the first format;
+    /// 2: `roundOffset`; 3: parts, phases, RIR, set outcomes, actual loads, cardio extras, plan, origin.
+    public static let currentVersion = 3
 
     /// The format the content was read from: `currentVersion` for anything this build understands
     /// (older formats are read up to it), higher when it came from a newer George.
     public var version: Int
     public var blocks: [WorkoutBlock]
+    /// A template's week versions and alternatives. Sessions never carry it.
+    public var plan: TemplatePlan?
+    /// Where a session made from a plan came from: the planned prescription and the choice made.
+    public var origin: SessionOrigin?
 
-    public init(blocks: [WorkoutBlock] = []) {
+    public init(blocks: [WorkoutBlock] = [], plan: TemplatePlan? = nil, origin: SessionOrigin? = nil) {
         self.version = WorkoutContent.currentVersion
         self.blocks = blocks
+        self.plan = plan
+        self.origin = origin
     }
 
-    enum CodingKeys: String, CodingKey { case version, blocks }
+    enum CodingKeys: String, CodingKey { case version, blocks, plan, origin }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let stored = (try? c.decodeIfPresent(Int.self, forKey: .version)) ?? 1
         version = max(stored, WorkoutContent.currentVersion)
         blocks = try c.decodeIfPresent([WorkoutBlock].self, forKey: .blocks) ?? []
+        plan = try c.decodeIfPresent(TemplatePlan.self, forKey: .plan)
+        origin = try c.decodeIfPresent(SessionOrigin.self, forKey: .origin)
     }
 
+    /// Writes the lowest format that holds the content (`requiredVersion`), so a workout without
+    /// any of the format-3 fields stays format 2 and fully usable on an older George. Content read
+    /// from a newer format keeps its number.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(version, forKey: .version)
+        try c.encode(version > WorkoutContent.currentVersion ? version : requiredVersion, forKey: .version)
         try c.encode(blocks, forKey: .blocks)
+        try c.encodeIfPresent(plan, forKey: .plan)
+        try c.encodeIfPresent(origin, forKey: .origin)
+    }
+
+    /// 3 when any field of format 3 is present (block `part`, `role`, `roundRest`; item `phase`; set
+    /// `targetRIR`, `rir`, `outcome`, `load`, `cardio`; `plan`, `origin`), else 2.
+    public var requiredVersion: Int {
+        if plan != nil || origin != nil || blocks.contains(where: \.usesFormat3Keys) { return 3 }
+        return 2
     }
 
     public static let empty = WorkoutContent()
@@ -504,7 +710,20 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
     public var completedSets: Int { allItems.reduce(0) { $0 + $1.completedSets } }
     public var progress: Double { totalSets == 0 ? 0 : Double(completedSets) / Double(totalSets) }
     public var isComplete: Bool { totalSets > 0 && completedSets == totalSets }
-    public var hasAnyActuals: Bool { allItems.contains { $0.sets.contains { $0.isDone || $0.hasActuals } } }
+    public var hasAnyActuals: Bool { allItems.contains { $0.sets.contains { $0.isClosed || $0.hasActuals } } }
+
+    /// The exercises without cardio phases – what PRs, history, prefill and celebrations look at.
+    public var exerciseItems: [WorkoutItem] { allItems.filter(\.isExerciseItem) }
+
+    /// Whether the workout is split into parts (strength, cardio): any block has a part.
+    public var hasParts: Bool { blocks.contains { $0.part != nil } }
+
+    /// The part block `index` counts for: its own, strength for a block left without one in a
+    /// workout with parts, nil in a workout without parts.
+    public func part(ofBlock index: Int) -> WorkoutPart? {
+        guard blocks.indices.contains(index), hasParts else { return nil }
+        return blocks[index].part ?? .strength
+    }
 
     /// Ordered distinct section titles.
     public var sections: [String] {
@@ -550,31 +769,16 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
         return Array(Set(all)).sorted()
     }
 
-    /// Rough duration estimate: work time per set plus rest.
+    /// Rough duration estimate: work time per set plus rest. Cardio phases count exactly their
+    /// planned time (a 4 × 4 with 3 recoveries between and 8 + 5 minutes around it is 38:00); a group
+    /// that rests only between rounds has one round rest fewer. See `WorkoutBlock.estimatedSeconds`.
     public func estimatedSeconds() -> Int {
-        var total = 0
-        for block in blocks {
-            for item in block.items {
-                for set in item.sets {
-                    let work: Int
-                    switch item.mode {
-                    case .reps: work = max(20, (set.targetRepsValue ?? 10) * 3)
-                    case .time: work = set.targetSeconds ?? 30
-                    case .distance: work = set.targetSeconds ?? Int((set.targetMeters ?? 400) / 3)
-                    }
-                    total += work * (item.perSide ? 2 : 1)
-                    if block.style == .single {
-                        total += item.restSeconds ?? 60
-                    } else {
-                        total += 10
-                    }
-                }
-            }
-            if block.style.isGrouped {
-                total += (block.restAfterRoundSeconds ?? 60) * max(0, block.roundCount)
-            }
-        }
-        return total
+        blocks.reduce(0) { $0 + $1.estimatedSeconds }
+    }
+
+    /// `estimatedSeconds()` of one part's blocks (see `part(ofBlock:)`); 0 in a workout without parts.
+    public func plannedSeconds(part: WorkoutPart) -> Int {
+        blocks.indices.reduce(0) { total, b in self.part(ofBlock: b) == part ? total + blocks[b].estimatedSeconds : total }
     }
 
     public func summary(unit: WeightUnit = .kg) -> String {
@@ -699,7 +903,7 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
     /// otherwise the next open set after the one that came before it (`anchorID`), so an edit
     /// elsewhere never moves the plan back to something skipped earlier.
     public func resolveCurrent(currentID: UUID?, anchorID: UUID?) -> SetRef? {
-        if let currentID, let ref = locate(setID: currentID), set(at: ref)?.isDone == false { return ref }
+        if let currentID, let ref = locate(setID: currentID), set(at: ref)?.isClosed == false { return ref }
         if let anchorID, let anchor = locate(setID: anchorID) { return nextPendingSet(after: anchor) }
         return nextPendingSet()
     }
@@ -711,23 +915,26 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
         return order[index - 1]
     }
 
-    /// The first set not yet done, in execution order.
+    /// The first open set (not done, skipped or stopped), in execution order.
     public func nextPendingSet(after current: SetRef? = nil) -> SetRef? {
         let order = executionOrder()
         var startIndex = 0
         if let current, let idx = order.firstIndex(of: current) { startIndex = idx + 1 }
         if startIndex < order.count {
-            for ref in order[startIndex...] where set(at: ref)?.isDone == false { return ref }
+            for ref in order[startIndex...] where set(at: ref)?.isClosed == false { return ref }
         }
-        // Wrap around to anything skipped earlier.
-        for ref in order where set(at: ref)?.isDone == false { return ref }
+        // Wrap around to anything left open earlier (never to a skipped or stopped set).
+        for ref in order where set(at: ref)?.isClosed == false { return ref }
         return nil
     }
 
     /// Rest to take after finishing the set at `ref`, or nil when no rest is needed. A set followed
-    /// by its drop set gets no rest; grouped blocks rest after the last set of a round.
+    /// by its drop set gets no rest; grouped blocks rest after the last set of a round – except after
+    /// the last round when the group rests only between rounds. Cardio phases never rest: the next
+    /// phase follows.
     public func restAfter(_ ref: SetRef, defaultRest: Int) -> Int? {
         guard let item = item(at: ref) else { return nil }
+        if item.phase != nil { return nil }
         if item.sets.indices.contains(ref.setIndex + 1), item.sets[ref.setIndex + 1].kind == .drop { return nil }
         let block = blocks[ref.blockIndex]
         if block.style.isGrouped && block.items.count > 1 {
@@ -736,6 +943,7 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
             guard let slot = slots.first(where: { $0.itemIndex == ref.itemIndex && $0.setIndex == ref.setIndex }) else { return nil }
             // Warm-ups run as a lead-in before the first round: no round rest after them.
             if slot.round < 0 { return nil }
+            if block.roundRest == .betweenRounds, slot.round >= (slots.last?.round ?? 0) { return nil }
             let lastInRound = slots.last { $0.round == slot.round }
             if lastInRound?.itemIndex == slot.itemIndex && lastInRound?.setIndex == slot.setIndex {
                 return block.restAfterRoundSeconds ?? item.restSeconds ?? defaultRest
@@ -763,12 +971,19 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
         body(&blocks[index])
     }
 
-    /// Toggle a set. When completing, targets are copied into actuals if nothing was logged.
+    /// Toggle a set. When completing, targets are copied into actuals if nothing was logged. A
+    /// skipped or stopped set is completed (its outcome goes): ticking it says it was done.
     @discardableResult
     public mutating func toggleSet(id: UUID, at date: Date = Date()) -> Bool {
         var nowDone = false
         updateSet(id: id) { set in
-            set.isDone.toggle()
+            if set.outcome != nil && !set.isDone {
+                set.outcome = nil
+                set.isDone = true
+            } else {
+                set.isDone.toggle()
+                set.outcome = nil
+            }
             nowDone = set.isDone
             if set.isDone {
                 set.doneAt = date
@@ -789,6 +1004,7 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
                 item.sets[i].isDone = done
                 item.sets[i].doneAt = done ? date : nil
                 if done {
+                    item.sets[i].outcome = nil
                     if item.sets[i].reps == nil { item.sets[i].reps = item.sets[i].targetRepsValue }
                     if item.sets[i].weight == nil { item.sets[i].weight = item.sets[i].targetWeight }
                     if item.sets[i].seconds == nil { item.sets[i].seconds = item.sets[i].targetSeconds }
@@ -799,6 +1015,25 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
 
     public mutating func addSet(to itemID: UUID) {
         updateItem(id: itemID) { item in item.sets.append(item.makeNextSet()) }
+    }
+
+    /// The band or load chosen for every open set of an exercise (the band chip, "same for the rest").
+    /// See `setLoad(_:setID:)`.
+    public mutating func setLoad(_ text: String?, forOpenSetsOf itemID: UUID) {
+        let writesActual = requiredVersion >= 3
+        updateItem(id: itemID) { item in
+            for i in item.sets.indices where !item.sets[i].isClosed {
+                item.sets[i].setLoad(text, asActual: writesActual)
+            }
+        }
+    }
+
+    /// The band or load of one set. Content that already needs format 3 keeps the plan and stores
+    /// what was really used in `load` (only when it differs from `targetLoad`); plain content
+    /// changes `targetLoad` exactly as before, so a v7-style workout stays format 2.
+    public mutating func setLoad(_ text: String?, setID: UUID) {
+        let writesActual = requiredVersion >= 3
+        updateSet(id: setID) { $0.setLoad(text, asActual: writesActual) }
     }
 
     public mutating func removeSet(id: UUID) {
@@ -812,27 +1047,33 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
         blocks[ref.blockIndex].items[ref.itemIndex].sets.insert(copy, at: ref.setIndex + 1)
     }
 
-    /// Append exercises. With `asGroup` they form one superset/circuit block.
+    /// Append exercises. With `asGroup` they form one superset/circuit block. In a workout with
+    /// parts they join the part of the last block (as its main work).
     public mutating func append(items newItems: [WorkoutItem], asGroup: Bool = false, section: String? = nil) {
         guard !newItems.isEmpty else { return }
         let resolvedSection = section ?? blocks.last?.section
+        let part = blocks.last?.part
         if asGroup && newItems.count > 1 {
-            blocks.append(WorkoutBlock(section: resolvedSection, style: newItems.count == 2 ? .superset : .circuit, items: newItems))
+            blocks.append(WorkoutBlock(section: resolvedSection, style: newItems.count == 2 ? .superset : .circuit, items: newItems,
+                                       part: part))
         } else {
             for item in newItems {
-                blocks.append(WorkoutBlock(section: resolvedSection, style: .single, items: [item]))
+                blocks.append(WorkoutBlock(section: resolvedSection, style: .single, items: [item], part: part))
             }
         }
     }
 
-    /// Insert exercises right after the given item (or at the end).
+    /// Insert exercises right after the given item (or at the end), in the same section, part and
+    /// role as its block.
     public mutating func insert(items newItems: [WorkoutItem], afterItem itemID: UUID?) {
         guard let itemID, let loc = locate(itemID: itemID) else {
             append(items: newItems)
             return
         }
-        let section = blocks[loc.block].section
-        let newBlocks = newItems.map { WorkoutBlock(section: section, style: .single, items: [$0]) }
+        let anchor = blocks[loc.block]
+        let newBlocks = newItems.map {
+            WorkoutBlock(section: anchor.section, style: .single, items: [$0], part: anchor.part, role: anchor.role)
+        }
         blocks.insert(contentsOf: newBlocks, at: loc.block + 1)
     }
 
@@ -850,7 +1091,7 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
         if blocks[loc.block].style.isGrouped {
             blocks[loc.block].items.insert(copy, at: loc.item + 1)
         } else {
-            blocks.insert(WorkoutBlock(section: blocks[loc.block].section, style: .single, items: [copy]), at: loc.block + 1)
+            blocks.insert(blocks[loc.block].splitOff([copy]), at: loc.block + 1)
         }
     }
 
@@ -900,7 +1141,7 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
             }
             // Leave the group.
             let item = blocks[loc.block].items.remove(at: loc.item)
-            let single = WorkoutBlock(section: block.section, style: .single, items: [item])
+            let single = block.splitOff([item])
             blocks.insert(single, at: offset < 0 ? loc.block : loc.block + 1)
             normalizeBlocks()
             return
@@ -937,7 +1178,7 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
         guard let b = blocks.firstIndex(where: { $0.id == blockID }) else { return }
         let block = blocks[b]
         guard block.items.count > 1 || block.style.isGrouped else { return }
-        let singles = block.items.map { WorkoutBlock(section: block.section, style: .single, items: [$0]) }
+        let singles = block.items.map { block.splitOff([$0]) }
         blocks.replaceSubrange(b...b, with: singles)
     }
 
@@ -945,7 +1186,7 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
     public mutating func detach(itemID: UUID) {
         guard let loc = locate(itemID: itemID), blocks[loc.block].items.count > 1 else { return }
         let item = blocks[loc.block].items.remove(at: loc.item)
-        blocks.insert(WorkoutBlock(section: blocks[loc.block].section, style: .single, items: [item]), at: loc.block + 1)
+        blocks.insert(blocks[loc.block].splitOff([item]), at: loc.block + 1)
         normalizeBlocks()
     }
 
@@ -990,26 +1231,48 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
 
     // MARK: Derivations
 
-    /// A fresh copy for a new session: new ids, actuals cleared, targets kept. Answers that belong to
+    /// A copy for a duplicated template (or a program's templates): new ids for the blocks, items and
+    /// sets – those of every plan variant too – actuals cleared, targets kept. Answers that belong to
     /// one workout (the fatigue question) and the "added during the workout" tag don't carry over.
     /// A swapped exercise's `roundOffset` stays: its sets still continue the round of the one before.
+    /// The `plan` stays; `origin` (a session's) goes.
     public func freshCopy() -> WorkoutContent {
         var copy = self
         // A new record holds only what this build knows (fields of a newer George aren't in it).
         copy.version = WorkoutContent.currentVersion
-        for b in copy.blocks.indices {
-            copy.blocks[b].id = UUID()
-            for i in copy.blocks[b].items.indices {
-                copy.blocks[b].items[i].id = UUID()
-                copy.blocks[b].items[i].fatigue = nil
-                copy.blocks[b].items[i].sets = copy.blocks[b].items[i].sets.map {
+        copy.blocks = WorkoutContent.freshBlocks(blocks)
+        if var plan = copy.plan {
+            for v in plan.variants.indices { plan.variants[v].blocks = WorkoutContent.freshBlocks(plan.variants[v].blocks) }
+            copy.plan = plan
+        }
+        copy.origin = nil
+        return copy
+    }
+
+    /// A new session's content: `freshCopy()` without the plan (a session never carries one) and
+    /// without an origin. Every session's content is built this way.
+    public func sessionCopy() -> WorkoutContent {
+        var copy = self
+        copy.plan = nil
+        return copy.freshCopy()
+    }
+
+    /// Blocks with new ids everywhere and the performed values cleared.
+    private static func freshBlocks(_ blocks: [WorkoutBlock]) -> [WorkoutBlock] {
+        var result = blocks
+        for b in result.indices {
+            result[b].id = UUID()
+            for i in result[b].items.indices {
+                result[b].items[i].id = UUID()
+                result[b].items[i].fatigue = nil
+                result[b].items[i].sets = result[b].items[i].sets.map {
                     var set = $0.clearedCopy()
                     set.addedLive = nil
                     return set
                 }
             }
         }
-        return copy
+        return result
     }
 
     /// Turn a performed session into a template: performed values become the new targets (a rep range
