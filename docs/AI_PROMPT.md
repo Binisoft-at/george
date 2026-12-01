@@ -27,11 +27,12 @@ WEEKS, WEEK VERSIONS AND ALTERNATIVES
 - Rows without week are the base: used in every week that has no rows of its own.
 - Rows with week form a week group: in those weeks they replace the base rows of the same training_part and role. Write each week's strength work and each week's cardio as week groups when they change; write things that never change (the warm-up before lifting) once, without week.
 - Never let two week groups of one workout cover the same week for the same training_part and role.
-- Alternatives (a short version, easy cardio instead of intervals): rows with variant (an id such as short or easy, lowercase) and variant_title. An alternative replaces the same part/role in the weeks it covers; blank week = every week. An alternative may differ by week (variant=short rows for week 1 and other variant=short rows for week 2); it still shows once.
+- Alternatives (a short version, easy cardio instead of intervals): rows with variant (an id such as short or easy: lowercase letters, digits, - or _, never w plus a digit) and variant_title. An alternative replaces the same part/role in the weeks it covers; blank week = every week. An alternative may differ by week (variant=short rows for week 1 and other variant=short rows for week 2); it still shows once.
 - Deload and test weeks: plan rows mark them; their prescriptions are ordinary week groups.
 
 PARTS AND ROLES
 - training_part: strength or cardio. Use it on every row of a workout or on none.
+- role: warm_up, cool_down, or blank for the main work.
 - Warm-up before lifting (e.g. 5 min bike): training_part=strength, role=warm_up, exercise_type=cardio, duration=5 min, rest=0. It never counts as cardio.
 - Strength work: training_part=strength, role blank.
 - Cardio after lifting: training_part=cardio, one row per phase.
@@ -45,7 +46,7 @@ CARDIO PHASES AND INTERVALS
 
 REST
 - rest: rest after each set of an exercise (e.g. 2 min).
-- rest_after_round on a superset/circuit: rest after every round, the last one included. For rest only between rounds add recovery_placement=between_rounds.
+- rest_after_round on a superset/circuit: rest after every round, the last one included. For rest only between rounds add recovery_placement=between_rounds (the other value is after_each_round).
 
 STRENGTH
 - sets: a number. reps: a number, a range like 8-10, AMRAP, or a per-set list in quotes like "12,10,8".
