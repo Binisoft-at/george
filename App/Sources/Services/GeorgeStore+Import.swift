@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import BinisoftKit
 import GeorgeCore
 
 /// A program CSV into the store: what the import will do (GeorgeCore `ImportPlanner`, shown by the
