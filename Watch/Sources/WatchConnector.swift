@@ -269,6 +269,11 @@ final class WatchConnector: NSObject, WCSessionDelegate {
                   state.exercises[location.exerciseIndex].sets[location.setIndex].isDone else { return }
             state.toggleSet(id)
             Haptics.click()
+        case .skipSet(let id):
+            // "Skip phase", as the phone does it: a running phase stops, the next one starts now.
+            resumeIfPaused(&state, at: now)
+            guard state.skipPhase(id, now: now) else { return }
+            Haptics.click()
         case .dropWeight:
             // The phone inserts the drop set and makes it current; its next live state shows it.
             Haptics.click()
@@ -619,11 +624,14 @@ final class WatchConnector: NSObject, WCSessionDelegate {
     /// The end of a rest or of a running hold, which the wrist counts down to – for a per-side hold
     /// also the moment to switch sides.
     private struct CountdownAlarm: Equatable {
-        enum Kind: Equatable { case rest, hold }
+        enum Kind: Equatable { case rest, hold, phases }
         let kind: Kind
         let endsAt: Date
         /// Per-side holds: the end of side 1 (clicks, then a buzz to switch sides).
         let switchSidesAt: Date?
+        /// Cardio phases: where one phase ends and the next begins (clicks, then a buzz) before the
+        /// last one ends at `endsAt` – the watch moves on with the clock while the phone sleeps.
+        var boundaries: [Date] = []
 
         init?(_ state: WatchLiveState?) {
             guard let state, !state.isPaused else { return nil }
@@ -631,6 +639,11 @@ final class WatchConnector: NSObject, WCSessionDelegate {
                 kind = .rest
                 endsAt = restEndsAt
                 switchSidesAt = nil
+            } else if let schedule = state.phaseSchedule, schedule.pausedRemaining == nil, let last = schedule.phases.last {
+                kind = .phases
+                endsAt = last.endsAt
+                switchSidesAt = nil
+                boundaries = schedule.phases.dropLast().map(\.endsAt)
             } else if let holdEndsAt = state.holdEndsAt {
                 kind = .hold
                 endsAt = holdEndsAt
@@ -673,6 +686,14 @@ final class WatchConnector: NSObject, WCSessionDelegate {
                 // Switch sides.
                 Haptics.notify()
             }
+            // The next cardio phase begins.
+            for boundary in alarm.boundaries where boundary > Date() {
+                await WatchConnector.countdownClicks(before: boundary)
+                let delay = boundary.timeIntervalSinceNow
+                if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+                guard !Task.isCancelled, self?.scheduledAlarm == alarm else { return }
+                Haptics.notify()
+            }
             await WatchConnector.countdownClicks(before: alarm.endsAt)
             guard !Task.isCancelled else { return }
             let delay = alarm.endsAt.timeIntervalSinceNow
@@ -681,7 +702,7 @@ final class WatchConnector: NSObject, WCSessionDelegate {
             switch alarm.kind {
             case .rest:
                 Haptics.notify()
-            case .hold:
+            case .hold, .phases:
                 self.holdEndedAt = Date()
                 Haptics.success()
             }
@@ -778,9 +799,10 @@ extension WatchLiveState {
         return nil
     }
 
+    /// The first set that is still open (not done, skipped or stopped).
     func firstOpenSet() -> SetPosition? {
         for (exerciseIndex, exercise) in exercises.enumerated() {
-            if let setIndex = exercise.sets.firstIndex(where: { !$0.isDone }) {
+            if let setIndex = exercise.sets.firstIndex(where: { !$0.isClosed }) {
                 return SetPosition(exerciseIndex: exerciseIndex, setIndex: setIndex)
             }
         }
@@ -817,7 +839,7 @@ extension WatchLiveState {
 
     /// The set that's due: the phone's current one, else the first open set (older phones).
     var due: (exercise: WatchExercise, set: WatchSet, number: Int, of: Int)? {
-        if let current, !current.set.isDone { return current }
+        if let current, !current.set.isClosed { return current }
         guard let location = firstOpenSet() else { return nil }
         let exercise = exercises[location.exerciseIndex]
         return (exercise, exercise.sets[location.setIndex], location.setIndex + 1, exercise.sets.count)
@@ -853,6 +875,8 @@ extension WatchLiveState {
         if let weightKg { exercises[location.exerciseIndex].sets[location.setIndex].weightKg = weightKg }
         guard !exercises[location.exerciseIndex].sets[location.setIndex].isDone else { return false }
         exercises[location.exerciseIndex].sets[location.setIndex].isDone = true
+        // A skipped phase logged anyway is done, as on the phone.
+        exercises[location.exerciseIndex].sets[location.setIndex].outcome = nil
         completedSets += 1
         if currentSetID == id {
             currentSetID = nextOpenSetID(after: location)
@@ -878,6 +902,7 @@ extension WatchLiveState {
     mutating func toggleSet(_ id: UUID) -> Bool? {
         guard let location = position(of: id) else { return nil }
         exercises[location.exerciseIndex].sets[location.setIndex].isDone.toggle()
+        exercises[location.exerciseIndex].sets[location.setIndex].outcome = nil
         let isDone = exercises[location.exerciseIndex].sets[location.setIndex].isDone
         completedSets = max(0, completedSets + (isDone ? 1 : -1))
         if isDone, currentSetID == id {
@@ -918,8 +943,40 @@ extension WatchLiveState {
     func nextOpenSetID(after location: SetPosition) -> UUID? {
         let ordered = exercises.flatMap(\.sets)
         let flatIndex = exercises.prefix(location.exerciseIndex).reduce(0) { $0 + $1.sets.count } + location.setIndex
-        let later = ordered.dropFirst(flatIndex + 1).first(where: { !$0.isDone })
-        return (later ?? ordered.first(where: { !$0.isDone }))?.id
+        let later = ordered.dropFirst(flatIndex + 1).first(where: { !$0.isClosed })
+        return (later ?? ordered.first(where: { !$0.isClosed }))?.id
+    }
+
+    /// "Skip phase" (optimistic; the phone's next state has the real one): a running phase stops and
+    /// the next one of the schedule starts now; one that hadn't started is skipped. False when the
+    /// set is unknown or already closed.
+    mutating func skipPhase(_ id: UUID, now: Date) -> Bool {
+        guard let location = position(of: id), !exercises[location.exerciseIndex].sets[location.setIndex].isClosed else { return false }
+        let running = currentSetID == id && setStartedAt != nil
+        exercises[location.exerciseIndex].sets[location.setIndex].outcome = running ? "stopped" : "skipped"
+        guard currentSetID == id else { return true }
+        let rest = phaseSchedule.map { schedule in Array(schedule.phases.drop { $0.setID != id }.dropFirst()) } ?? []
+        guard running, let next = rest.first else {
+            currentSetID = nextOpenSetID(after: location)
+            setStartedAt = nil
+            phaseSchedule = nil
+            return true
+        }
+        // The rest of the run moves up to start now.
+        var start = now
+        let moved = rest.map { phase -> WatchPhase in
+            var copy = phase
+            let seconds = phase.seconds
+            copy.startsAt = start
+            copy.endsAt = start.addingTimeInterval(seconds)
+            start = copy.endsAt
+            return copy
+        }
+        phaseSchedule = WatchPhaseSchedule(phases: moved)
+        currentSetID = next.setID
+        setStartedAt = now
+        timedSetSeconds = Int(next.seconds.rounded())
+        return true
     }
 
     mutating func markPaused(at date: Date) {

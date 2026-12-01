@@ -76,6 +76,8 @@ private struct MetricsPage: View {
     private func content(at now: Date) -> some View {
         if let remaining = live.restRemaining(at: now) {
             RestLayout(live: live, remaining: remaining)
+        } else if let schedule = live.phaseSchedule {
+            PhaseLayout(live: live, schedule: schedule, date: now)
         } else if let remaining = live.holdRemaining(at: now) {
             HoldLayout(live: live, remaining: remaining, date: now)
         } else {
@@ -288,6 +290,59 @@ private struct HoldLayout: View {
                 }
             }
             PrimaryButton(live: live)
+            LivePrompts(live: live)
+        }
+        .frame(maxWidth: .infinity)
+    }
+}
+
+/// A run of cardio phases: the phase now with its countdown, round and guide, and what comes next –
+/// from the phone's schedule and the clock, so it moves on while the phone sleeps (the wrist buzzes
+/// at each new phase). Skip phase only for a phone that reads it.
+private struct PhaseLayout: View {
+    let live: WatchLiveState
+    let schedule: WatchPhaseSchedule
+    let date: Date
+    @Environment(WatchConnector.self) private var connector
+
+    var body: some View {
+        let phase = schedule.current(at: date)
+        VStack(spacing: 6) {
+            if let phase {
+                let remaining = schedule.pausedRemaining.map(Double.init) ?? max(0, phase.endsAt.timeIntervalSince(date))
+                CountdownRing(remaining: remaining, total: phase.seconds, tint: .green, caption: phase.caption.uppercased())
+                    .frame(width: 80, height: 80)
+                VStack(spacing: 0) {
+                    Text(phase.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    if !phase.detail.isEmpty {
+                        Text(phase.detail)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                    if let next = schedule.next(after: phase) {
+                        Text("Next: \(next.title) \(Format.clock(Int(next.seconds.rounded())))")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
+                }
+            }
+            if live.isPaused || phase == nil {
+                PrimaryButton(live: live)
+            } else if connector.snapshot?.readsSkipSet == true, let phase {
+                Button {
+                    connector.perform(.skipSet(phase.setID))
+                } label: {
+                    Label("Skip phase", systemImage: "forward.end.fill")
+                }
+                .buttonStyle(CapsuleButtonStyle(fill: .white.opacity(0.18), foreground: .white))
+            }
             LivePrompts(live: live)
         }
         .frame(maxWidth: .infinity)
@@ -624,7 +679,7 @@ private struct SetPill: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 6) {
-                Image(systemName: workoutSet.isDone ? "checkmark.circle.fill" : "circle")
+                Image(systemName: symbol)
                 Text(workoutSet.index)
                     .font(.footnote.weight(.bold))
                     .monospacedDigit()
@@ -643,7 +698,17 @@ private struct SetPill: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Set \(workoutSet.index), \(workoutSet.label)"))
-        .accessibilityValue(Text(workoutSet.isDone ? "Done" : "Not done"))
+        .accessibilityValue(Text(workoutSet.isDone ? "Done" : (workoutSet.outcome == "stopped" ? "Stopped" : (workoutSet.outcome == nil ? "Not done" : "Skipped"))))
+    }
+
+    /// Done, a cardio phase stopped or skipped, or open.
+    private var symbol: String {
+        if workoutSet.isDone { return "checkmark.circle.fill" }
+        switch workoutSet.outcome {
+        case nil: return "circle"
+        case "stopped"?: return "stop.circle"
+        default: return "forward.circle"
+        }
     }
 
     private var fill: Color {
