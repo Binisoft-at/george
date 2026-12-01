@@ -254,7 +254,7 @@ final class V8LiveTests: XCTestCase {
         var cardioOnly = partSession()
         for i in cardioOnly.blocks[0].items[0].sets.indices { cardioOnly.blocks[0].items[0].sets[i].outcome = .skipped }
         XCTAssertFalse(cardioOnly.awaitsCardio)
-        XCTAssertEqual(cardioOnly.nextPendingSet().flatMap { cardioOnly.set(at: $0)?.id }, ids[0])
+        XCTAssertEqual(cardioOnly.nextPendingSet().flatMap { cardioOnly.set(at: $0)?.id }, phaseIDs(cardioOnly)[0])
     }
 
     // MARK: - Coach
