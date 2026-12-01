@@ -123,7 +123,7 @@ private struct TemplateDocument: View {
         .onAppear { isShown = true }
         .onDisappear { isShown = false }
         .sheet(isPresented: $shareRoutine) {
-            RoutineShareSheet(template: template)
+            RoutineShareSheet(template: template, week: week)
         }
         .onAppear(perform: load)
         .task {
@@ -192,10 +192,14 @@ private struct TemplateDocument: View {
     private func loadPlan() {
         guard content.hasPlan || programPlan != nil else {
             stageChoice = nil
+            editor.planVersion = nil
             return
         }
         stageChoice = store.stageChoice(for: template)
-        guard content.hasPlan else { return }
+        guard content.hasPlan else {
+            editor.planVersion = nil
+            return
+        }
         let versions = content.editableVersions(weekCount: programPlan?.weekCount)
         if week == nil {
             // Just opened (or another template): the week a Start runs, and the version that week runs –
@@ -205,14 +209,26 @@ private struct TemplateDocument: View {
         } else if !versions.contains(where: { $0.key == version }) {
             version = week.map { content.versionKey(forWeek: $0, among: versions) } ?? versions.first?.key ?? .base
         }
-        versionContent = content.editingCopy(for: version)
+        showVersion()
     }
 
     /// Another week picked: the editor follows to the version that week runs.
     private func weekChanged() {
         guard content.hasPlan, let week else { return }
         version = content.versionKey(forWeek: week, among: content.editableVersions(weekCount: programPlan?.weekCount))
+        showVersion()
+    }
+
+    /// The editor shows `version`: its blocks, the slots its block menu offers, and "Apply to all
+    /// weeks", which writes into the template and shows the version again.
+    private func showVersion() {
         versionContent = content.editingCopy(for: version)
+        editor.planVersion = PlanVersionEditing(slots: content.slotsOwned(by: version)) { old, new, fields in
+            // An edit of this version not written back yet goes first, so the copy below keeps it.
+            versionEdited(versionContent)
+            content = content.applyingToAllVersions(from: old, to: new, fields: fields)
+            versionContent = content.editingCopy(for: version)
+        }
     }
 
     /// An edit of the shown version goes back to the variants (and base) it came from.
@@ -232,7 +248,7 @@ private struct TemplateDocument: View {
         .onChange(of: versionContent) { _, edited in versionEdited(edited) }
         .onChange(of: week) { _, _ in weekChanged() }
         .onChange(of: version) { _, _ in
-            if content.hasPlan { versionContent = content.editingCopy(for: version) }
+            if content.hasPlan { showVersion() }
         }
         .task(id: editCount) {
             guard pendingEdit != nil else { return }
