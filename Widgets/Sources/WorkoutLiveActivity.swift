@@ -60,9 +60,11 @@ struct WorkoutLiveActivity: Widget {
 
 /// Lines shared by the Lock Screen and the Dynamic Island.
 enum LiveText {
-    /// "Set 2 of 4 · 8 × 60 kg", or the workout's progress once everything is done.
+    /// "Set 2 of 4 · 8 × 60 kg", "Next: Active recovery 3:00" during a cardio phase, or the workout's
+    /// progress once everything is done.
     static func subline(_ state: WorkoutActivityAttributes.ContentState, title: String) -> String {
         if state.allSetsDone { return "\(title) · \(state.completedSets) of \(state.totalSets) sets" }
+        if state.caption != nil { return state.nextLine ?? state.setLine }
         return [state.setPosition, state.setLine].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

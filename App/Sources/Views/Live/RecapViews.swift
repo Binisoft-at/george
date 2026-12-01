@@ -72,7 +72,8 @@ struct WorkoutRecap: Identifiable, Equatable {
         let metrics = store.measuredNumbers(for: session)
         // The streak as of when this workout ended – an old workout doesn't show today's streak.
         let streak = store.streakSummary(healthEntries: health.externalWorkouts, now: session.endedAt ?? session.date)
-        let highlights: [Highlight] = content.allItems
+        // Exercises only: cardio phases are summed up by the cardio recap, not listed as highlights.
+        let highlights: [Highlight] = content.exerciseItems
             .filter { $0.completedSets > 0 }
             .map { item -> (WorkoutItem, Double) in
                 let volume = item.sets.filter(\.isDone).reduce(0.0) { $0 + Double($1.effectiveReps ?? 0) * ($1.effectiveWeight ?? 0) }
@@ -534,5 +535,180 @@ struct RecapOverviewSection: View {
                 ShareRecapButton(recap: recap)
             }
             .padding(.vertical, 8)
+    }
+}
+
+// MARK: - Cardio recap
+
+/// After a run of cardio phases: what was done ("30:05 · 4 of 4 phases · 4/4 hard") against the
+/// planned minutes (shown as planned – never as measured zone minutes), and an optional "Add details"
+/// (watts, resistance, cadence, heart rate, RPE). Nothing here is ever asked for.
+struct CardioRecapCard: View {
+    let steps: [PhaseStep]
+    @Environment(LiveWorkoutController.self) private var live
+    @State private var showDetails = false
+
+    var body: some View {
+        let sets = steps.compactMap { live.content.set(id: $0.setID) }
+        VStack(alignment: .leading, spacing: 10) {
+            heading(sets)
+                .font(.headline)
+                .foregroundStyle(Color.accentColor)
+            Text(summary(sets))
+                .font(.subheadline.weight(.semibold))
+                .monospacedDigit()
+            Text("Planned \(Format.minutes(Double(steps.reduce(0) { $0 + $1.seconds })))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            if sets.contains(where: { $0.isDone || $0.outcome == .stopped }) {
+                Button {
+                    showDetails = true
+                } label: {
+                    Label(sets.contains { $0.cardio != nil || $0.rpe != nil } ? "Edit Details" : "Add Details (optional)",
+                          systemImage: "square.and.pencil")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.glass)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card()
+        .sheet(isPresented: $showDetails) {
+            CardioDetailsSheet(steps: steps)
+        }
+    }
+
+    /// Honest about how it ended: done only when every phase was done; skipped or stopped phases
+    /// make it "ended early", none that ran "skipped".
+    private func heading(_ sets: [WorkoutSet]) -> Label<Text, Image> {
+        if !sets.isEmpty && sets.allSatisfy(\.isDone) { return Label("Cardio done", systemImage: "checkmark.seal.fill") }
+        if sets.contains(where: { $0.isDone || ($0.outcome == .stopped && ($0.seconds ?? 0) > 0) }) {
+            return Label("Cardio ended early", systemImage: "stop.circle")
+        }
+        return Label("Cardio skipped", systemImage: "forward.circle")
+    }
+
+    /// "30:05 · 4 of 4 phases · 4/4 hard".
+    private func summary(_ sets: [WorkoutSet]) -> String {
+        let seconds = zip(steps, sets).reduce(0) { total, pair in
+            if pair.1.isDone { return total + (pair.1.seconds ?? pair.0.seconds) }
+            return total + (pair.1.outcome == .stopped ? (pair.1.seconds ?? 0) : 0)
+        }
+        var parts = [Format.clock(seconds), "\(sets.filter(\.isDone).count) of \(steps.count) phases"]
+        let hard = zip(steps, sets).filter { $0.0.kind.isHard }
+        if !hard.isEmpty { parts.append("\(hard.filter { $0.1.isDone }.count)/\(hard.count) hard") }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Optional extras of the phases just done: for every hard phase at once (every phase without hard
+/// ones) or one phase. Saved on the phase sets (`cardio`, `rpe`).
+struct CardioDetailsSheet: View {
+    let steps: [PhaseStep]
+    @Environment(LiveWorkoutController.self) private var live
+    @Environment(\.dismiss) private var dismiss
+    /// nil: every hard phase (every phase when there are no hard ones).
+    @State private var target: UUID?
+    @State private var watts: Double?
+    @State private var resistance = ""
+    @State private var cadence: Double?
+    @State private var heartRate: Double?
+    @State private var rpe: Double?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("For", selection: $target) {
+                        Text(worked.contains { $0.kind.isHard } ? "All hard phases" : "All phases").tag(UUID?.none)
+                        ForEach(worked, id: \.setID) { step in
+                            Text(label(step)).tag(Optional(step.setID))
+                        }
+                    }
+                } footer: {
+                    Text("Optional – the workout counts without any of this.")
+                }
+                Section("Details") {
+                    LabeledContent("Watts") { NumberField(placeholder: "—", value: $watts) }
+                    LabeledContent("Resistance or level") {
+                        TextField("—", text: $resistance)
+                            .multilineTextAlignment(.trailing)
+                            .frame(maxWidth: 140)
+                    }
+                    LabeledContent("Cadence (rpm)") { NumberField(placeholder: "—", value: $cadence, allowsDecimal: false) }
+                    LabeledContent("Heart rate (bpm)") { NumberField(placeholder: "—", value: $heartRate, allowsDecimal: false) }
+                    LabeledContent("RPE (1–10)") { NumberField(placeholder: "—", value: $rpe) }
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Cardio Details")
+            .inlineTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        save()
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+            .onAppear(perform: load)
+            .onChange(of: target) { _, _ in load() }
+        }
+        .macSheet(width: 460, height: 560)
+    }
+
+    /// The phases that ran: done or stopped.
+    private var worked: [PhaseStep] {
+        steps.filter { step in
+            guard let set = live.content.set(id: step.setID) else { return false }
+            return set.isDone || set.outcome == .stopped
+        }
+    }
+
+    private var targets: [UUID] {
+        if let target { return [target] }
+        let hard = worked.filter { $0.kind.isHard }
+        return (hard.isEmpty ? worked : hard).map(\.setID)
+    }
+
+    /// "Hard · 2/4 · 0:16–0:20".
+    private func label(_ step: PhaseStep) -> String {
+        var parts = [step.title]
+        if let round = step.round, let count = step.roundCount, count > 1 { parts.append("\(round)/\(count)") }
+        parts.append("\(Format.clock(step.offset))–\(Format.clock(step.offset + step.seconds))")
+        return parts.joined(separator: " · ")
+    }
+
+    /// What the first phase of the choice has already.
+    private func load() {
+        let set = targets.first.flatMap { live.content.set(id: $0) }
+        watts = set?.cardio?.watts
+        resistance = set?.cardio?.resistance ?? ""
+        cadence = set?.cardio?.cadence.map(Double.init)
+        heartRate = set?.cardio?.heartRate.map(Double.init)
+        rpe = set?.rpe
+    }
+
+    private func save() {
+        let trimmed = resistance.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Whole numbers in a sensible range only (a mistyped huge number must not crash the conversion).
+        func whole(_ value: Double?) -> Int? { value.flatMap { $0 > 0 && $0 < 1_000 ? Int($0.rounded()) : nil } }
+        let actuals = CardioActuals(watts: watts.flatMap { $0 > 0 ? $0 : nil }, resistance: trimmed.isEmpty ? nil : trimmed,
+                                    cadence: whole(cadence), heartRate: whole(heartRate))
+        let effort = rpe.map { min(10, max(1, $0)) }
+        let ids = targets
+        live.edit { content in
+            for id in ids {
+                content.updateSet(id: id) { set in
+                    set.cardio = actuals.isEmpty ? nil : actuals
+                    set.rpe = effort
+                }
+            }
+        }
     }
 }

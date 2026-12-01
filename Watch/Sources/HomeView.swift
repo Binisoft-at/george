@@ -117,7 +117,8 @@ struct HomeView: View {
                             Button {
                                 pendingStart = PendingStart(session: planned, reachable: connector.isReachable)
                             } label: {
-                                WorkoutRow(kind: planned.kind, title: planned.title, subtitle: DayLabel.text(for: planned.date))
+                                WorkoutRow(kind: planned.kind, title: planned.title,
+                                           subtitle: [planned.stageLabel, DayLabel.text(for: planned.date)].compactMap { $0 }.joined(separator: " · "))
                             }
                             .disabled(!canStart)
                         }
@@ -174,9 +175,10 @@ struct HomeView: View {
         templates.filter(\.isSuggested) + templates.filter { !$0.isSuggested }
     }
 
+    /// "W9 · 6 exercises · ~110 min": the week a Start uses (plan templates) first.
     private static func subtitle(for template: WatchTemplate) -> String {
-        if !template.subtitle.isEmpty { return template.subtitle }
-        var parts: [String] = []
+        var parts = [template.stageLabel].compactMap { $0 }
+        if !template.subtitle.isEmpty { return (parts + [template.subtitle]).joined(separator: " · ") }
         if template.exerciseCount > 0 {
             parts.append("\(template.exerciseCount) exercise\(template.exerciseCount == 1 ? "" : "s")")
         }
@@ -196,7 +198,7 @@ private struct PendingStart {
     init(template: WatchTemplate, reachable: Bool) {
         name = template.name
         title = "Start \(template.name)?"
-        var details: [String] = []
+        var details = [template.stageLabel].compactMap { $0 }
         if !template.programName.isEmpty { details.append(template.programName) }
         if template.estimatedMinutes > 0 { details.append("About \(template.estimatedMinutes) min") }
         message = PendingStart.composeMessage(details: details, reachable: reachable)
@@ -206,7 +208,8 @@ private struct PendingStart {
     init(session: WatchSessionSummary, reachable: Bool) {
         name = session.title
         title = "Start \(session.title)?"
-        message = PendingStart.composeMessage(details: [session.kind.displayName, DayLabel.text(for: session.date)], reachable: reachable)
+        message = PendingStart.composeMessage(details: [session.stageLabel, session.kind.displayName, DayLabel.text(for: session.date)].compactMap { $0 },
+                                              reachable: reachable)
         command = .startSession(session.id)
     }
 

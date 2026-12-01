@@ -45,10 +45,15 @@ public struct WatchTemplate: Codable, Hashable, Identifiable, Sendable {
     public var kind: WorkoutKind
     public var programName: String
     public var exerciseCount: Int
+    /// Minutes of the week a Start would use (the default stage of a plan template).
     public var estimatedMinutes: Int
     public var isSuggested: Bool
+    /// The week a Start would use, shown under the name ("W9", "W6 · calendar W8", "W7 · Deload");
+    /// nil without a plan (and from older phones).
+    public var stageLabel: String?
 
-    public init(id: UUID, name: String, subtitle: String, kind: WorkoutKind, programName: String, exerciseCount: Int, estimatedMinutes: Int, isSuggested: Bool = false) {
+    public init(id: UUID, name: String, subtitle: String, kind: WorkoutKind, programName: String, exerciseCount: Int, estimatedMinutes: Int,
+                isSuggested: Bool = false, stageLabel: String? = nil) {
         self.id = id
         self.name = name
         self.subtitle = subtitle
@@ -57,6 +62,7 @@ public struct WatchTemplate: Codable, Hashable, Identifiable, Sendable {
         self.exerciseCount = exerciseCount
         self.estimatedMinutes = estimatedMinutes
         self.isSuggested = isSuggested
+        self.stageLabel = stageLabel
     }
 }
 
@@ -66,13 +72,16 @@ public struct WatchSessionSummary: Codable, Hashable, Identifiable, Sendable {
     public var kind: WorkoutKind
     public var date: Date
     public var status: String
+    /// The week of a planned plan session ("W9"); nil otherwise (and from older phones).
+    public var stageLabel: String?
 
-    public init(id: UUID, title: String, kind: WorkoutKind, date: Date, status: String) {
+    public init(id: UUID, title: String, kind: WorkoutKind, date: Date, status: String, stageLabel: String? = nil) {
         self.id = id
         self.title = title
         self.kind = kind
         self.date = date
         self.status = status
+        self.stageLabel = stageLabel
     }
 }
 
@@ -114,9 +123,12 @@ public struct WatchSet: Codable, Hashable, Identifiable, Sendable {
     public var seconds: Int?
     /// A timed set (hold) rather than reps.
     public var isTimed: Bool?
+    /// A cardio phase closed without being done: "skipped" or "stopped" (`SetOutcome` raw value;
+    /// text, so a value a newer phone adds never breaks the whole state). Nil when open or done.
+    public var outcome: String?
 
     public init(id: UUID, index: String, label: String, isDone: Bool, reps: Int? = nil, targetReps: Int? = nil,
-                weightKg: Double? = nil, seconds: Int? = nil, isTimed: Bool? = nil) {
+                weightKg: Double? = nil, seconds: Int? = nil, isTimed: Bool? = nil, outcome: String? = nil) {
         self.id = id
         self.index = index
         self.label = label
@@ -126,6 +138,75 @@ public struct WatchSet: Codable, Hashable, Identifiable, Sendable {
         self.weightKg = weightKg
         self.seconds = seconds
         self.isTimed = isTimed
+        self.outcome = outcome
+    }
+
+    /// Done, skipped or stopped: nothing more happens to it.
+    public var isClosed: Bool { isDone || outcome != nil }
+}
+
+/// One cardio phase of the running segment with clock times, so the watch counts it down and moves
+/// on by itself while the phone sleeps.
+public struct WatchPhase: Codable, Hashable, Identifiable, Sendable {
+    public var setID: UUID
+    /// "Hard", "Active recovery".
+    public var title: String
+    /// "RPE 7–8 · Z4" (may be empty).
+    public var detail: String
+    public var round: Int?
+    public var roundCount: Int?
+    public var startsAt: Date
+    public var endsAt: Date
+
+    public init(setID: UUID, title: String, detail: String, round: Int? = nil, roundCount: Int? = nil, startsAt: Date, endsAt: Date) {
+        self.setID = setID
+        self.title = title
+        self.detail = detail
+        self.round = round
+        self.roundCount = roundCount
+        self.startsAt = startsAt
+        self.endsAt = endsAt
+    }
+
+    public var id: UUID { setID }
+
+    /// "Hard 2/4", "Active recovery" – the Live Activity's caption.
+    public var caption: String {
+        guard let round, let roundCount, roundCount > 1 else { return title }
+        return "\(title) \(round)/\(roundCount)"
+    }
+
+    public var seconds: Double { max(0, endsAt.timeIntervalSince(startsAt)) }
+}
+
+/// The rest of the running phase segment (at most 12 phases): every phone update replaces it.
+public struct WatchPhaseSchedule: Codable, Hashable, Sendable {
+    public var phases: [WatchPhase]
+    /// Paused: the seconds left of the current phase (the times then start from when it resumes).
+    public var pausedRemaining: Int?
+
+    public init(phases: [WatchPhase], pausedRemaining: Int? = nil) {
+        self.phases = phases
+        self.pausedRemaining = pausedRemaining
+    }
+
+    /// The phase running at `date` (the last one once it ran out, until the phone moves on); nil
+    /// without phases.
+    public func current(at date: Date) -> WatchPhase? {
+        guard pausedRemaining == nil else { return phases.first }
+        return phases.first { date < $0.endsAt } ?? phases.last
+    }
+
+    /// The phase after `phase` in the schedule.
+    public func next(after phase: WatchPhase) -> WatchPhase? {
+        guard let index = phases.firstIndex(where: { $0.setID == phase.setID }), index + 1 < phases.count else { return nil }
+        return phases[index + 1]
+    }
+
+    /// When the phase changes next after `date` (a haptic on the watch); nil after the last.
+    public func nextBoundary(after date: Date) -> Date? {
+        guard pausedRemaining == nil else { return nil }
+        return phases.map(\.endsAt).first { $0 > date }
     }
 }
 
@@ -237,10 +318,14 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
     /// Sides of the timed current set: 2 for "30 s each side" (`timedSetSeconds` covers both sides).
     /// Nil from older phones and for one-sided holds.
     public var timedSides: Int?
+    /// While cardio phases run (or one is paused): the rest of the segment with clock times. Nil
+    /// otherwise and from older phones.
+    public var phaseSchedule: WatchPhaseSchedule?
 
     public init(sessionID: UUID, title: String, kind: WorkoutKind, startedAt: Date, accumulatedSeconds: Double, resumedAt: Date?, isPaused: Bool, restEndsAt: Date?, restTotalSeconds: Int?, currentSetID: UUID?, exercises: [WatchExercise], completedSets: Int, totalSets: Int,
                 setStartedAt: Date? = nil, lastSetEndedAt: Date? = nil, plannedRestSeconds: Int? = nil, timedSetSeconds: Int? = nil, behindSeconds: Double? = nil, lastDeltaSeconds: Double? = nil,
-                usesStartButton: Bool? = nil, question: WatchQuestion? = nil, asksEnergy: Bool? = nil, voiceMuted: Bool? = nil, viewingExerciseID: UUID? = nil, timedSides: Int? = nil) {
+                usesStartButton: Bool? = nil, question: WatchQuestion? = nil, asksEnergy: Bool? = nil, voiceMuted: Bool? = nil, viewingExerciseID: UUID? = nil, timedSides: Int? = nil,
+                phaseSchedule: WatchPhaseSchedule? = nil) {
         self.sessionID = sessionID
         self.title = title
         self.kind = kind
@@ -266,6 +351,7 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
         self.voiceMuted = voiceMuted
         self.viewingExerciseID = viewingExerciseID
         self.timedSides = timedSides
+        self.phaseSchedule = phaseSchedule
     }
 
     /// One side of a running per-side hold.
@@ -348,10 +434,12 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
                              targetReps: item.mode == .reps ? set.targetRepsValue : nil,
                              weightKg: set.effectiveWeight,
                              seconds: item.mode == .time ? set.effectiveSeconds : nil,
-                             isTimed: item.mode == .time)
+                             isTimed: item.mode == .time,
+                             outcome: set.isDone ? nil : set.outcome?.rawValue)
                 }
+                // A cardio phase shows its title ("Hard"); the device is in the detail and notes.
                 result.append(WatchExercise(
-                    id: item.id, name: item.name, detail: item.prescription(unit: unit), groupLabel: label,
+                    id: item.id, name: item.displayName, detail: item.prescription(unit: unit), groupLabel: label,
                     section: block.section, notes: item.notes, sets: sets
                 ))
             }
@@ -372,7 +460,7 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
     /// The workout that was just saved (shown as a summary on the watch).
     public var lastFinished: WatchFinishSummary?
     /// Which commands the phone's George reads (nil: a phone from before v7 – it drops a command
-    /// it can't read). 1: `WatchCommand.undoSet`.
+    /// it can't read). 1: `WatchCommand.undoSet`; 2: `WatchCommand.skipSet`.
     public var protocolVersion: Int?
     /// A workout this iPhone handed over to a Mac while the watch recorded it (nil from older
     /// phones): the watch keeps recording it without showing it live, then ends that recording as
@@ -380,7 +468,10 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
     public var handedOver: WatchHandOver?
 
     /// What this build of George reads.
-    public static let currentProtocolVersion = 1
+    public static let currentProtocolVersion = 2
+
+    /// The phone reads `WatchCommand.skipSet`: the watch offers "Skip phase".
+    public var readsSkipSet: Bool { (protocolVersion ?? 0) >= 2 }
 
     public init(generatedAt: Date = Date(), templates: [WatchTemplate], upcoming: [WatchSessionSummary], streak: WatchStreak?, live: WatchLiveState?, unit: WeightUnit, discardedSessionID: UUID? = nil, lastFinished: WatchFinishSummary? = nil,
                 protocolVersion: Int? = WatchSnapshot.currentProtocolVersion, handedOver: WatchHandOver? = nil) {
@@ -430,6 +521,9 @@ public enum WatchCommand: Codable, Hashable, Sendable {
     case recordEnergy(Int)
     /// "Mark not done": the phone unticks the set only if it is done (a repeat changes nothing).
     case undoSet(UUID)
+    /// "Skip phase": a running cardio phase stops with the time it ran and the next one starts; one
+    /// not started yet is skipped. Only sent to phones with protocol 2 (`WatchSnapshot.readsSkipSet`).
+    case skipSet(UUID)
 }
 
 public extension WatchCommand {

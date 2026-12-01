@@ -25,7 +25,7 @@ struct FinishWorkoutSheet: View {
                     HStack(spacing: 14) {
                         ZStack {
                             ProgressRing(progress: Double(live.content.completedSets) / Double(max(1, live.content.totalSets)), tint: .green, lineWidth: 7)
-                            Image(systemName: live.content.isComplete ? "flag.checkered" : "flag")
+                            Image(systemName: live.content.finishesComplete ? "flag.checkered" : "flag")
                                 .font(.title3.weight(.bold))
                                 .foregroundStyle(.green)
                         }
@@ -48,11 +48,20 @@ struct FinishWorkoutSheet: View {
                             stat("Volume", Format.volume(live.content.workingVolumeKg, unit: live.unit))
                         }
                     }
-                    if live.content.totalSets > 0 && live.content.completedSets < live.content.totalSets {
+                    if live.content.hasParts {
+                        if !live.content.finishesComplete {
+                            Label("Not every part is done — it will be saved as “stopped early” and still counts.", systemImage: "info.circle")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if live.content.totalSets > 0 && live.content.completedSets < live.content.totalSets {
                         Label("\(live.content.totalSets - live.content.completedSets) sets left — it will be saved as “stopped early” and still counts.", systemImage: "info.circle")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
+                }
+                if live.content.hasParts {
+                    partsSection
                 }
                 if let earlierEnd {
                     endSection(suggested: earlierEnd)
@@ -121,6 +130,38 @@ struct FinishWorkoutSheet: View {
         }
     }
 
+    /// Each part and how it stands ("Strength ✓", "Cardio not started"); a part not begun can be
+    /// skipped on the way out, so the workout counts as done as planned.
+    @ViewBuilder
+    private var partsSection: some View {
+        let summaries = live.content.partSummaries()
+        Section {
+            ForEach(summaries, id: \.part) { summary in
+                LabeledContent(summary.part.displayName, value: outcomeText(summary))
+            }
+            ForEach(summaries.filter { $0.outcome == .notStarted }, id: \.part) { summary in
+                Button {
+                    live.skipOpenSets(of: summary.part)
+                    finish()
+                } label: {
+                    Label("Skip \(summary.part.displayName) and Finish", systemImage: "forward.end")
+                }
+                .disabled(isSaving)
+            }
+        } header: {
+            Text("Parts")
+        }
+    }
+
+    private func outcomeText(_ summary: PartSummary) -> String {
+        switch summary.outcome {
+        case .completed: return "✓ Done"
+        case .partial: return "\(summary.countedDone) of \(summary.countedTotal) · stopped early"
+        case .skipped: return "Skipped"
+        case .notStarted: return "Not started"
+        }
+    }
+
     private func finish() {
         guard !isSaving else { return }
         isSaving = true
@@ -183,9 +224,12 @@ struct FinishWorkoutSheet: View {
         return live.watchIsRecording ? "Apple Watch recorded heart rate — saving from the watch" : "Will be saved to Apple Health"
     }
 
-    /// Logged RPEs (from the "how many more reps" question) suggest the workout's effort.
+    /// Logged RPEs (from the "how many more reps" question; an answer kept as RIR counts as 10 − RIR)
+    /// suggest the workout's effort.
     private var loggedRPEs: [Double] {
-        live.content.allItems.flatMap(\.sets).filter(\.isDone).compactMap(\.rpe)
+        live.content.allItems.flatMap(\.sets).filter(\.isDone).compactMap { set in
+            set.rpe ?? set.rir.map { EffortPrompt.rpe(forRepsInReserve: $0) }
+        }
     }
 
     private var prefilledFromSets: Bool { prefilled && !loggedRPEs.isEmpty }

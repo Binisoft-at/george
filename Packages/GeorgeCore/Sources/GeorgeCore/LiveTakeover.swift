@@ -27,10 +27,10 @@ public enum TakenOverDiscard {
         return .delete
     }
 
-    /// The earlier part as it is kept: complete (every set done, or no sets at all: "just track
-    /// time") or stopped early.
+    /// The earlier part as it is kept: complete (done as planned – with parts, each part completed
+    /// or skipped – or no sets at all: "just track time") or stopped early.
     public static func earlierPartIsComplete(_ content: WorkoutContent) -> Bool {
-        content.totalSets == 0 || content.isComplete
+        content.finishesComplete
     }
 
     /// The earlier part's active time: never more than it spanned (time logged after continuing,

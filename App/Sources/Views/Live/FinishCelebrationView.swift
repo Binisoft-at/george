@@ -108,6 +108,8 @@ struct FinishCelebrationView: View {
     /// What "Update Template" would change: heavier loads only, and everything (sets, exercises).
     @State private var loadLines: [String] = []
     @State private var allLines: [String] = []
+    /// A plan template takes loads only ("Save Loads to Plan", into every week version).
+    @State private var loadsOnly = false
     @State private var confirmAllChanges = false
     @State private var templateUndo: (() -> Void)?
     @State private var recap: WorkoutRecap?
@@ -306,15 +308,17 @@ struct FinishCelebrationView: View {
                 if lines.count > 4 {
                     Text("and \(lines.count - 4) more").font(.caption).foregroundStyle(.white.opacity(0.75))
                 }
-                Text(offersLoads
-                     ? "Save these loads into “\(summary.templateName)”? Sets and reps stay as planned."
-                     : "Save these changes into “\(summary.templateName)” so next time starts from here?")
+                Text(loadsOnly
+                     ? "Save these loads into every week of “\(summary.templateName)”? The plan's sets, reps and weeks stay as they are."
+                     : (offersLoads
+                        ? "Save these loads into “\(summary.templateName)”? Sets and reps stay as planned."
+                        : "Save these changes into “\(summary.templateName)” so next time starts from here?"))
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.75))
                 Button {
                     updateTemplate(offersLoads ? .loads : .everything)
                 } label: {
-                    Label(offersLoads ? "Update Loads" : "Update Template", systemImage: "square.and.arrow.down")
+                    Label(loadsOnly ? "Save Loads to Plan" : (offersLoads ? "Update Loads" : "Update Template"), systemImage: "square.and.arrow.down")
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.glass)
@@ -568,9 +572,13 @@ struct FinishCelebrationView: View {
                                       records: summary.records, energyKcal: summary.energyKcal, averageHeartRate: summary.averageHeartRate)
             if summary.canUpdateTemplate {
                 // The exact lines the update would write (heavier loads; all changes when the sets or
-                // exercises changed) – the card shows them before anything is saved.
-                loadLines = summary.loadChanges.isEmpty ? [] : store.templateChanges(from: session, mode: .loads)
-                allLines = store.sessionDiffersFromTemplate(session) ? store.templateChanges(from: session, mode: .everything) : []
+                // exercises changed) – the card shows them before anything is saved. A plan template
+                // takes loads only: never "Save all changes".
+                let modes = store.templateUpdateModes(for: session)
+                loadsOnly = !modes.contains(.everything)
+                loadLines = summary.loadChanges.isEmpty || !modes.contains(.loads) ? [] : store.templateChanges(from: session, mode: .loads)
+                allLines = modes.contains(.everything) && store.sessionDiffersFromTemplate(session)
+                    ? store.templateChanges(from: session, mode: .everything) : []
             }
         }
         let target = recap?.completion ?? 1

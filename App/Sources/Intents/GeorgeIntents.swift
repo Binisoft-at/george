@@ -24,6 +24,9 @@ enum GeorgeIntents {
     private static func liveController() throws -> (LiveWorkoutController, GeorgeStore) {
         guard let store, let live else { throw GeorgeIntentError.notReady }
         if !live.isActive { live.restore() }
+        // Woken from the Lock Screen while cardio phases ran: they are caught up before the action
+        // (a Pause then stops the phase that is really running, with its real time left).
+        live.catchUpPhases()
         return (live, store)
     }
 
@@ -40,11 +43,15 @@ enum GeorgeIntents {
                 live.requestStart(.empty(program: store.activeProgram, kind: nil, rescue: false))
                 return "Starting an empty workout."
             }
+            let target: LiveWorkoutController.StartTarget
             switch next {
-            case .planned(let session): live.requestStart(.session(session))
-            case .template(let template): live.requestStart(.template(template))
+            case .planned(let session): target = .session(session)
+            case .template(let template): target = .template(template)
             }
-            return "Starting \(next.title)."
+            // The default week, said aloud ("Starting FULL BODY C, week 9."): no start options from Siri.
+            let week = live.startWeek(of: target)
+            live.requestStart(target, askStage: false)
+            return startingLine(next.title, week: week)
 
         case .primary:
             guard live.isActive else { throw GeorgeIntentError.noWorkout }
@@ -71,7 +78,7 @@ enum GeorgeIntents {
             guard live.isActive else { throw GeorgeIntentError.noWorkout }
             guard live.restEndsAt != nil || live.hasPausedRest else { return "You're not resting right now." }
             live.perform(.skipRest)
-            return live.currentItem.map { "Rest skipped. Up now: \($0.name)." } ?? "Rest skipped."
+            return live.currentItem.map { "Rest skipped. Up now: \($0.displayName)." } ?? "Rest skipped."
 
         case .pause:
             guard live.isActive else { throw GeorgeIntentError.noWorkout }
@@ -87,9 +94,15 @@ enum GeorgeIntents {
         }
     }
 
+    /// "Starting FULL BODY C, week 9." – the week only for a plan workout.
+    static func startingLine(_ name: String, week: Int?) -> String {
+        guard let week else { return "Starting \(name)." }
+        return "Starting \(name), week \(week)."
+    }
+
     private static func startedMessage(_ live: LiveWorkoutController) -> String {
         guard let item = live.currentItem else { return "Go." }
-        return "Go: \(item.name)."
+        return "Go: \(item.displayName)."
     }
 
     private static func loggedMessage(_ live: LiveWorkoutController) -> String {
@@ -97,8 +110,8 @@ enum GeorgeIntents {
             return "Set done. That was the last one – finish the workout in George."
         }
         let rest = live.restRemaining()
-        if rest > 0 { return "Set done. Rest \(rest) seconds, then \(item.name)." }
-        return "Set done. Next: \(item.name)."
+        if rest > 0 { return "Set done. Rest \(rest) seconds, then \(item.displayName)." }
+        return "Set done. Next: \(item.displayName)."
     }
 }
 
@@ -124,8 +137,10 @@ struct TemplateEntity: AppEntity {
         detail = TemplateEntity.detail(exercises: template.exerciseCount, minutes: template.estimatedMinutes, program: template.program?.name)
     }
 
-    static func detail(exercises: Int, minutes: Int, program: String?) -> String {
+    /// "Week 9 · 6 exercises · 110 min · Program".
+    static func detail(exercises: Int, minutes: Int, program: String?, week: Int? = nil) -> String {
         var parts: [String] = []
+        if let week { parts.append("Week \(week)") }
         if exercises > 0 { parts.append("\(exercises) exercise\(exercises == 1 ? "" : "s")") }
         if minutes > 0 { parts.append("\(minutes) min") }
         if let program, !program.isEmpty { parts.append(program) }
@@ -190,11 +205,14 @@ struct StartTemplateIntent: AppIntent {
         guard let found = store.template(id: template.id) else { throw GeorgeIntentError.templateNotFound }
         if !live.isActive { live.restore() }
         let wasActive = live.isActive
-        live.requestStart(store.startTarget(for: found))
+        let target = store.startTarget(for: found)
+        let week = live.startWeek(of: target)
+        // The default week (said in the dialog): Siri doesn't open the start options.
+        live.requestStart(target, askStage: false)
         if wasActive {
             return .result(dialog: "Another workout is running. Choose in George what to do with it.")
         }
-        return .result(dialog: "Starting \(found.name).")
+        return .result(dialog: "\(GeorgeIntents.startingLine(found.name, week: week))")
     }
 }
 
@@ -312,20 +330,40 @@ extension WidgetBridge {
         guard let next = store.nextWorkout() else { return nil }
         switch next {
         case .planned(let session):
-            let minutes = Int((WorkoutPace.plannedSeconds(of: session.content, defaultRest: store.settings.defaultRestSeconds) / 60).rounded())
+            let content = session.content
+            let minutes = Int((WorkoutPace.plannedSeconds(of: content, defaultRest: store.settings.defaultRestSeconds) / 60).rounded())
+            // "Week 9 · 6 exercises · 110 min" for a session of a plan week.
+            let week = session.contentReadState.isEditable ? content.origin?.selection.stage : nil
+            let exercises = week == nil ? session.exerciseCount : content.exerciseItems.count
             return WidgetSnapshot.Workout(
                 title: next.title,
-                detail: TemplateEntity.detail(exercises: session.exerciseCount, minutes: minutes, program: nil),
+                detail: TemplateEntity.detail(exercises: exercises, minutes: minutes, program: nil, week: week),
                 symbol: session.kind.symbol, isPlanned: true, programName: session.program?.name ?? "",
                 plannedDay: store.calendar.startOfDay(for: store.plannedDay(of: session))
             )
         case .template(let template):
             return WidgetSnapshot.Workout(
                 title: template.name,
-                detail: TemplateEntity.detail(exercises: template.exerciseCount, minutes: template.estimatedMinutes, program: nil),
+                detail: templateDetail(template, store: store),
                 symbol: template.kind.symbol, isPlanned: false, programName: template.program?.name ?? ""
             )
         }
+    }
+
+    /// "Week 9 · 6 exercises · 110 min": the week a Start uses (the default stage) and its numbers; a
+    /// template without a plan as before.
+    @MainActor
+    private static func templateDetail(_ template: WorkoutTemplate, store: GeorgeStore) -> String {
+        if store.programPlan(for: template) != nil, template.contentReadState.isEditable {
+            let choice = store.stageChoice(for: template)
+            if choice.label != nil, let week = choice.selection.stage {
+                let content = template.content
+                let exercises = content.prescription(forWeek: week).flatMap(\.items).filter(\.isExerciseItem).count
+                let minutes = Int((Double(content.estimatedSeconds(forWeek: week)) / 60).rounded())
+                return TemplateEntity.detail(exercises: exercises, minutes: minutes, program: nil, week: week)
+            }
+        }
+        return TemplateEntity.detail(exercises: template.exerciseCount, minutes: template.estimatedMinutes, program: nil)
     }
 
     /// Without the store (never in practice): the suggested template of the snapshot.

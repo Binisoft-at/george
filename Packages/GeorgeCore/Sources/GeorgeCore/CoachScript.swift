@@ -26,6 +26,8 @@ public enum CoachCue: String, CaseIterable, Sendable, Identifiable {
     case summary
     /// A set done outside the planned order, skipping ahead.
     case offPlan
+    /// A cardio phase starts: "Hard, round 2 of 4. 4 minutes. RPE 7 to 8."
+    case phaseStart
 
     public var id: String { rawValue }
 
@@ -43,6 +45,7 @@ public enum CoachCue: String, CaseIterable, Sendable, Identifiable {
         case .motivation: return "Cheers"
         case .summary: return "Start and finish"
         case .offPlan: return "Off the plan"
+        case .phaseStart: return "Cardio phases"
         }
     }
 
@@ -60,6 +63,7 @@ public enum CoachCue: String, CaseIterable, Sendable, Identifiable {
         case .motivation: return "“Strong set.”"
         case .summary: return "“Let's go.” “Workout complete.”"
         case .offPlan: return "“Off plan: Rows. Next on plan: Bench Press.”"
+        case .phaseStart: return "“Hard, round 2 of 4. 4 minutes. RPE 7 to 8.”"
         }
     }
 
@@ -70,8 +74,10 @@ public enum CoachCue: String, CaseIterable, Sendable, Identifiable {
 /// The words the coach says. Short, specific, about the set that's actually next – never about
 /// one that's already done.
 public enum CoachScript {
-    /// "8 reps at 62.5 kilos", "45 seconds", "400 meters".
+    /// "8 reps at 62.5 kilos", "45 seconds", "400 meters" – with the band or load when there is one
+    /// ("15 reps, medium band").
     public static func spoken(_ set: WorkoutSet, mode: ExerciseMode, unit: WeightUnit) -> String {
+        let what: String
         switch mode {
         case .reps:
             var parts: [String] = []
@@ -79,12 +85,14 @@ public enum CoachScript {
             if let kg = set.effectiveWeight, kg > 0 {
                 parts.append("at \(Format.number(unit.fromKilograms(kg))) \(unit == .kg ? "kilos" : "pounds")")
             }
-            return parts.joined(separator: " ")
+            what = parts.joined(separator: " ")
         case .time:
-            return set.effectiveSeconds.map(duration) ?? ""
+            what = set.effectiveSeconds.map(duration) ?? ""
         case .distance:
-            return set.effectiveMeters.map { "\(Format.number($0)) meters" } ?? ""
+            what = set.effectiveMeters.map { "\(Format.number($0)) meters" } ?? ""
         }
+        guard let load = set.effectiveLoad?.trimmingCharacters(in: .whitespacesAndNewlines), !load.isEmpty else { return what }
+        return what.isEmpty ? load : "\(what), \(load)"
     }
 
     /// "90 seconds", "2 minutes", "2 minutes 30" – seconds up to two minutes, as people say it.
@@ -137,6 +145,47 @@ public enum CoachScript {
     }
 
     public static func exerciseDone(_ item: WorkoutItem) -> String { "\(item.name) done." }
+
+    // MARK: Cardio phases
+
+    /// "Round 2 of 4" for a set in a superset, circuit or interval round; nil outside one.
+    public static func roundText(_ round: Int?, of count: Int?) -> String? {
+        guard let round, let count, count > 1 else { return nil }
+        return "Round \(round) of \(count)"
+    }
+
+    /// Said when a phase starts: "Hard, round 2 of 4. 4 minutes. RPE 7 to 8." / "Active recovery,
+    /// 3 minutes. Easy pedalling." – the load ("Level 6") and the cue (the item's notes) when set.
+    public static func phaseStart(item: WorkoutItem, set: WorkoutSet, round: Int?, of roundCount: Int?) -> String {
+        let seconds = set.targetSeconds ?? set.seconds ?? 0
+        var line = item.displayName
+        if let rounds = roundText(round, of: roundCount) {
+            line += ", \(rounds.lowercased())."
+            if seconds > 0 { line += " \(duration(seconds))." }
+        } else {
+            line += seconds > 0 ? ", \(duration(seconds))." : "."
+        }
+        if let rpe = item.phase?.rpe {
+            line += " RPE \(rpe.text.replacingOccurrences(of: "–", with: " to "))."
+        }
+        if let load = set.effectiveLoad?.trimmingCharacters(in: .whitespacesAndNewlines), !load.isEmpty {
+            line += " \(load)."
+        }
+        if let cue = item.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !cue.isEmpty {
+            line += " " + cue + (cue.last.map { ".!?".contains($0) } == true ? "" : ".")
+        }
+        return line
+    }
+
+    /// The phase notification and the watch's line: "Hard · round 2 of 4 – 4:00 · RPE 7–8",
+    /// "Active recovery – 3:00".
+    public static func phaseNotice(title: String, round: Int?, of roundCount: Int?, seconds: Int, intensity: String) -> String {
+        var line = title
+        if let rounds = roundText(round, of: roundCount) { line += " · \(rounds.lowercased())" }
+        if seconds > 0 { line += " – \(Format.clock(seconds))" }
+        if !intensity.isEmpty { line += " · \(intensity)" }
+        return line
+    }
 
     private static let cheers = ["Strong set.", "Nice and controlled.", "That's how it's done.", "Good work.", "Solid."]
 

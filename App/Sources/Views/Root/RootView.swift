@@ -865,6 +865,14 @@ struct RootPresentation: ViewModifier {
                     NavigationStack { LogActivitySheet() }
                 }
             }
+            // A Start on a plan template whose week needs a choice (behind, review days): its start
+            // options first; they start the chosen week (`StartTarget.selected`).
+            .sheet(item: $live.stageQuestion) { template in
+                StartOptionsSheet(template: template)
+                    #if os(macOS)
+                    .frame(minWidth: 520, minHeight: 620)
+                    #endif
+            }
             .sheet(isPresented: $router.showImport) {
                 NavigationStack { ImportView() }
             }
@@ -1310,7 +1318,7 @@ struct NowPlayingAccessory: View {
                                 .lineLimit(1)
                         } else if placement != .inline, let item = live.currentItem, let set = live.currentSet {
                             // Which set the button logs – never a blind tick.
-                            Text("\(item.name) · \(set.label(mode: item.mode, unit: live.unit))")
+                            Text("\(item.displayName) · \(set.label(mode: item.mode, unit: live.unit))")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -1345,7 +1353,7 @@ struct NowPlayingAccessory: View {
         // Paused: the button resumes (it never logs a set then).
         if live.isPaused { return "Resume the workout" }
         guard let item = live.currentItem, let set = live.currentSet else { return "Set" }
-        let what = "\(item.name), \(set.label(mode: item.mode, unit: live.unit))"
+        let what = "\(item.displayName), \(set.label(mode: item.mode, unit: live.unit))"
         return live.primaryIsStart ? "Start \(what)" : "Mark \(what) done"
     }
 
@@ -1417,7 +1425,7 @@ struct MiniPlayerBar: View {
                                     .monospacedDigit()
                                     .foregroundStyle(.teal)
                             } else if let item = live.currentItem {
-                                Text("· \(item.name)").lineLimit(1)
+                                Text("· \(item.displayName)").lineLimit(1)
                             }
                         }
                         .font(.caption)

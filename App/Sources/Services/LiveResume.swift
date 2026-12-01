@@ -28,6 +28,9 @@ struct LiveResume: Codable {
     /// The watch's recording ended while the workout went on: when, and the part it saved.
     var watchStoppedAt: Date? = nil
     var watchWorkoutID: UUID? = nil
+    /// Cardio phases were running on the clock: a relaunch ticks the ones that ended meanwhile and
+    /// carries on with the one running now (`PhaseChain.catchUp`). Optional, so older states decode.
+    var phaseChainRunning: Bool? = nil
 
     private static func key(_ id: UUID) -> String { "live.resume." + id.uuidString }
 

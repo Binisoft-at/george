@@ -1,8 +1,9 @@
 import Foundation
 import UserNotifications
 
-/// While George is open, the voice coach announces the end of a rest itself – the notification then
-/// stays silent instead of playing a second "Go!". Training reminders carry a "Start" action.
+/// While George is open, the voice coach announces the end of a rest and the next cardio phase
+/// itself – the notification then stays silent instead of playing a second "Go!". Training
+/// reminders carry a "Start" action.
 final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
     static let shared = NotificationDelegate()
 
@@ -21,7 +22,9 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @u
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-        if notification.request.identifier == "george.rest" { return [] }
+        // The coach says it while George is open (rest over, the next cardio phase).
+        let id = notification.request.identifier
+        if id == "george.rest" || id.hasPrefix("george.phase.") { return [] }
         return [.banner, .sound]
     }
 
