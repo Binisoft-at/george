@@ -80,7 +80,9 @@ handbook workflows are synced from it – change them there, never here.
   After an import `CloudImportRefresher` compares a cheap fingerprint (GeorgeCore `SyncFingerprint`):
   a set ticked on the iPhone doesn't make an idle Mac rebuild its history or Today. The history index
   (`SessionHistory`, GeorgeCore `HistoryIndex`) decodes only workouts that are new or changed since
-  it last looked (the first build decodes on all cores); the muscle engine and "last time" rebuild only
+  it last looked (the first build decodes on all cores – off the main thread when the launch task
+  prewarms it, `SessionHistory.prewarm`; Stats shows "Loading history…" and Energy waits until it is
+  in, other callers still get it synchronously); the muscle engine and "last time" rebuild only
   when its records really changed. Lists of numbers fetch without the content (`sessionScalars`) and by
   date (`fetchSessions(datedFrom:)`) instead of the whole log. No screen keeps an unfiltered query of
   every workout: the Workouts list and Search query all but workouts in progress (those come from

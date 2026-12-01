@@ -22,12 +22,18 @@ extension GeorgeStore {
         AppLog.info("Energy logged: \(level)", category: "energy")
     }
 
-    /// Comparable workouts for the energy ↔ performance link.
+    /// Comparable workouts for the energy ↔ performance link. The volume is the working volume of the
+    /// content in the history index, as every screen shows it – the stored number counted warm-ups
+    /// when v7 wrote it.
     func performanceSamples() -> [PerformanceSample] {
-        // Numbers only: the workouts' content isn't loaded.
-        fetchPerformedSessions(scalarsOnly: true).filter { $0.setCount > 0 }.map {
-            PerformanceSample(date: $0.date, group: $0.templateID?.uuidString ?? $0.title,
-                              volumeKg: $0.volumeKg, completion: Double($0.doneSetCount) / Double(max(1, $0.setCount)))
+        var volumes: [UUID: Double] = [:]
+        for record in SessionHistory.shared.records(self) { volumes[record.id] = record.content.workingVolumeKg }
+        // The other numbers are fields: the workouts' content isn't loaded again.
+        return fetchPerformedSessions(scalarsOnly: true).filter { $0.setCount > 0 }.compactMap { session in
+            // One the index hasn't taken in yet comes with the next refresh.
+            guard let volume = volumes[session.id] else { return nil }
+            return PerformanceSample(date: session.date, group: session.templateID?.uuidString ?? session.title,
+                                     volumeKg: volume, completion: Double(session.doneSetCount) / Double(max(1, session.setCount)))
         }
     }
 }
@@ -99,6 +105,9 @@ struct EnergyView: View {
         .groupedList()
         .navigationTitle("Energy")
         .task(id: key) {
+            // At launch the history may still be read off the main thread: wait for it.
+            if !SessionHistory.shared.isReady(store) { await SessionHistory.shared.prewarm(store).value }
+            guard !Task.isCancelled else { return }
             let calendar = store.calendar
             let performance = EnergyAnalysis.relativePerformance(store.performanceSamples())
             insights = EnergyAnalysis.analyze(entries: mergedEntries(calendar: calendar), performance: performance, calendar: calendar)

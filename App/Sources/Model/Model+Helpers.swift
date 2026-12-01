@@ -171,7 +171,8 @@ extension WorkoutSession {
         exerciseCount = newValue.exerciseCount
         setCount = newValue.totalSets
         doneSetCount = newValue.completedSets
-        volumeKg = newValue.volumeKg
+        // Working volume (warm-ups left out), as every screen shows it; v7 stored the total.
+        volumeKg = newValue.workingVolumeKg
         touch()
         return true
     }
@@ -184,7 +185,7 @@ extension WorkoutSession {
             exerciseCount = content.exerciseCount
             setCount = content.totalSets
             doneSetCount = content.completedSets
-            volumeKg = content.volumeKg
+            volumeKg = content.workingVolumeKg
         }
         touch()
     }

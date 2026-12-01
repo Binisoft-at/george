@@ -18,6 +18,9 @@ struct StatsView: View {
     @State private var selectedWeek: Date?
     /// Built off the main thread whenever the inputs change (see `ModelKey`).
     @State private var model: ProgressModel?
+    /// The history read off the main thread at launch (`SessionHistory.prewarm`) is in: the redraw
+    /// that sets it puts the history's version into the key.
+    @State private var historyLoaded = false
 
     enum StatsRange: String, CaseIterable, Identifiable {
         case fourWeeks, twelveWeeks, sixMonths, year
@@ -42,7 +45,9 @@ struct StatsView: View {
 
     private struct ModelKey: Hashable {
         var range: StatsRange
-        var engine: MuscleAnalytics.EngineKey
+        /// Nil while the history is still being read (`SessionHistory.isReady`): asking the muscle
+        /// engine would read it here, on the main thread.
+        var engine: MuscleAnalytics.EngineKey?
         var sessionCount: Int
         var healthVersion: Int
         var weekStartsOn: Int
@@ -58,7 +63,8 @@ struct StatsView: View {
 
     var body: some View {
         // Performed workouts move `historyRevision` (not a running workout's sets: no refetch per tick).
-        let key = ModelKey(range: range, engine: muscleAnalytics.engineKey, sessionCount: store.historyRevision,
+        let historyReady = historyLoaded || SessionHistory.shared.isReady(store)
+        let key = ModelKey(range: range, engine: historyReady ? muscleAnalytics.engineKey : nil, sessionCount: store.historyRevision,
                            healthVersion: health.workoutsVersion, weekStartsOn: store.calendar.firstWeekday,
                            weeklyGoal: store.settings.weeklyGoal, minimumMinutes: store.settings.minimumMinutes,
                            countHealthWorkouts: store.settings.countHealthWorkouts,
@@ -82,7 +88,7 @@ struct StatsView: View {
                 recordsSection(model, unit: unit)
 
                 Section {
-                    WorkoutDaysChart(weeks: model.weeks, goals: model.goals, selection: $selectedWeek)
+                    WorkoutDaysChart(weeks: model.weeks, goals: model.goals, showsUnits: model.current.hasParts, selection: $selectedWeek)
                         .frame(height: 200)
                         .padding(.vertical, 8)
                 } header: {
@@ -135,10 +141,17 @@ struct StatsView: View {
             if model?.isEmpty == true {
                 MessageView(title: "No data yet", systemImage: "chart.xyaxis.line", message: "Finish a workout to see your progress here.")
             } else if model == nil {
-                ProgressView()
+                if key.engine == nil { ProgressView("Loading history…") } else { ProgressView() }
             }
         }
         .task(id: key) {
+            guard key.engine != nil else {
+                // At launch the history may still be read off the main thread: wait for it, then the
+                // redraw builds the model (it reads the history itself if the build was given up).
+                await SessionHistory.shared.prewarm(store).value
+                historyLoaded = true
+                return
+            }
             let records = SessionHistory.shared.records(store)
             let input = ProgressModel.Input(
                 records: records, external: health.healthWorkouts, engine: muscleAnalytics.engine,
@@ -171,7 +184,9 @@ struct StatsView: View {
         let partial = coverage == .partial
         return Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+                // Workouts with a strength and a cardio part count once here, and once in each unit.
                 StatTile(title: "Workouts", value: "\(now.workouts)", symbol: "figure.strengthtraining.functional",
+                         detail: now.hasParts ? now.units.breakdownText : nil,
                          delta: compares ? StatDelta(Double(now.workouts - before.workouts), partial: partial, format: { "\(Int($0))" }) : nil)
                 StatTile(title: "Active time", value: Format.minutes(now.seconds), symbol: "clock",
                          delta: compares ? StatDelta(now.seconds - before.seconds, partial: partial, threshold: 60, format: { Format.minutes($0) }) : nil)
@@ -340,6 +355,8 @@ struct StatTile: View {
     let title: String
     let value: String
     let symbol: String
+    /// A line under the value ("Gym 9 · Cardio 8").
+    var detail: String? = nil
     var delta: StatDelta? = nil
 
     var body: some View {
@@ -353,6 +370,14 @@ struct StatTile: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .contentTransition(.numericText())
+            if let detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
             if let delta {
                 Label(delta.text, systemImage: delta.sign > 0 ? "arrow.up.right" : (delta.sign < 0 ? "arrow.down.right" : "equal"))
                     .font(.caption.weight(.medium))
@@ -479,6 +504,8 @@ struct WorkoutDaysChart: View {
     /// Each week's own goal (`StreakConfig.goal(forWeekStarting:)`) – a week is measured against the
     /// goal it had, like the streak history – and its state (`StatsEngine.weekGoals`).
     let goals: [Date: WeekGoal]
+    /// Some workout in the range has parts: the tooltip shows the week's gym and cardio units.
+    var showsUnits = false
     @Binding var selection: Date?
 
     private func info(of week: WeekStat) -> WeekGoal {
@@ -563,6 +590,11 @@ struct WorkoutDaysChart: View {
                 .foregroundStyle(.secondary)
             Text("\(week.effectiveDays) days\(week.effectiveDays > week.workoutDays ? " (rescue counts double)" : "") · \(week.sessions) workouts")
                 .font(.caption.weight(.semibold))
+            if showsUnits {
+                Text(week.units.breakdownText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
         .padding(6)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))

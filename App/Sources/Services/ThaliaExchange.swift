@@ -56,8 +56,15 @@ enum ThaliaExchange {
 
 /// What one sync writes, as plain values built on the main actor from the synced store.
 struct ThaliaSnapshot: Sendable {
+    /// A finished workout and its stored content: which parts were performed is read by the writer,
+    /// off the main thread (`ThaliaParts(stored:)`).
+    struct Workout: Sendable {
+        var workout: ThaliaWorkout
+        var contentData: Data?
+    }
+
     var enabled: Bool
-    var workouts: [ThaliaWorkout]
+    var workouts: [Workout]
     var templates: [ThaliaTemplate]
     var appVersion: String
     var now: Date
@@ -89,7 +96,12 @@ actor ThaliaWriter {
         var wrote = false
         do {
             // Switched off counts as "nothing there": days that had a file get "facts":[].
-            let facts = snapshot.enabled ? ThaliaExport.factsByDay(snapshot.workouts, today: today, timeZone: zone) : [:]
+            let workouts = snapshot.workouts.map { entry in
+                var workout = entry.workout
+                workout.parts = ThaliaParts(stored: entry.contentData)
+                return workout
+            }
+            let facts = snapshot.enabled ? ThaliaExport.factsByDay(workouts, today: today, timeZone: zone) : [:]
             if try ThaliaExchangeWriter.sync(facts, source: ThaliaExport.source, appFolder: folder, today: today,
                                              now: snapshot.now, timeZone: zone) {
                 wrote = true
@@ -233,16 +245,17 @@ final class ThaliaSync {
     private func makeSnapshot() -> ThaliaSnapshot {
         let now = Date()
         let oldest = now.addingTimeInterval(-Double(BinisoftExchange.keepDays + 2) * 86_400)
-        // Only the last weeks' workouts, and without their content (only names and dates are written).
-        let sessions = store.fetchSessions(datedFrom: oldest, scalarsOnly: true).filter { $0.status.isPerformed }
+        // Only the last weeks' workouts. Their content goes along as stored bytes (whether a part was
+        // performed decides the facts) and is decoded by the writer, off the main thread.
+        let sessions = store.fetchSessions(datedFrom: oldest).filter { $0.status.isPerformed }
         var templateNames = FetchDescriptor<WorkoutTemplate>()
         templateNames.propertiesToFetch = [\.id, \.name]
         let templates = (try? store.context.fetch(templateNames)) ?? []
         let names = Dictionary(templates.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-        let workouts: [ThaliaWorkout] = sessions.compactMap { session in
+        let workouts: [ThaliaSnapshot.Workout] = sessions.compactMap { session in
             let end = session.endedAt ?? session.date
             guard end >= oldest else { return nil }
-            return ThaliaWorkout(
+            let workout = ThaliaWorkout(
                 id: session.id,
                 title: session.title,
                 templateID: session.templateID,
@@ -252,6 +265,7 @@ final class ThaliaSync {
                 // Watch workouts are in the synced store once George's own sync brought them here.
                 source: session.recordedOnWatch ? .watch : .george
             )
+            return ThaliaSnapshot.Workout(workout: workout, contentData: session.contentData)
         }
         return ThaliaSnapshot(
             enabled: isEnabled,
@@ -263,9 +277,12 @@ final class ThaliaSync {
         )
     }
 
-    /// The Thalia measures (from Thalia's catalog on this device) that count this template's workouts.
+    /// The Thalia measures (from Thalia's catalog on this device) that count this template's workouts
+    /// – and its cardio parts, once Thalia offers such a link (proposed, docs/THALIA.md).
     func measures(countingTemplate id: UUID) -> [ExchangeCatalog.Measure] {
-        catalog?.measures(linkedTo: ThaliaExport.workoutLink(templateID: id)) ?? []
+        guard let catalog else { return [] }
+        return catalog.measures(linkedTo: ThaliaExport.workoutLink(templateID: id))
+            + catalog.measures(linkedTo: ThaliaExport.cardioLink(templateID: id))
     }
 }
 #endif

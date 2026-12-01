@@ -53,6 +53,8 @@ final class StoreCaches {
     var trainings: [Training] = []
     var performedToday: (revision: Int, day: Date, sessions: [WorkoutSession])?
     var suggestions: [SuggestionKey: Suggestion] = [:]
+    /// Gym and cardio units per interval (`GeorgeStore.unitCounts(in:)`), for one version of the history.
+    var units: (version: Int, values: [DateInterval: UnitCounts])?
 }
 
 extension GeorgeStore {

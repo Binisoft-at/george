@@ -105,6 +105,8 @@ struct GeorgeApp: App {
                         live.restore()
                         watch.activate()
                     }
+                    // The workout history is decoded off the main thread (Stats waits for it).
+                    SessionHistory.shared.prewarm(store)
                     // The exercise catalog (1.5 MB) and Apple Health load side by side.
                     async let healthLoaded: Void = loadHealth()
                     await library.load()

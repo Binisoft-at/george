@@ -162,7 +162,8 @@ final class MuscleAnalytics {
 
 /// The performed sessions as plain records, shared by the muscle engine, the Progress tab, exercise
 /// history and "last time" lookups. Checked when `historyRevision` moves – only the workouts that are
-/// new or changed since are decoded (`HistoryIndex`); the first build decodes on all cores.
+/// new or changed since are decoded (`HistoryIndex`); the first build decodes on all cores, off the
+/// main thread when it is prewarmed at launch (`prewarm`).
 @MainActor
 final class SessionHistory {
     static let shared = SessionHistory()
@@ -172,6 +173,54 @@ final class SessionHistory {
     private var cachedStore: ObjectIdentifier?
     /// Moves whenever the records change (also when the index changes stores: never repeats).
     private var currentVersion = 0
+    /// The build `prewarm` runs, one at a time.
+    private var prewarming: (store: ObjectIdentifier, task: Task<Void, Never>)?
+
+    /// Whether the index was built for `store`: `records` then reads it without a full build on the
+    /// main thread (what changed since is decoded as always). Views that can wait show "Loading
+    /// history…" until it is, awaiting `prewarm`.
+    func isReady(_ store: GeorgeStore) -> Bool {
+        cachedStore == ObjectIdentifier(store)
+    }
+
+    /// Builds the index off the main thread (the launch task): the stored values are read on the main
+    /// actor, decoded in a detached task and installed if the history didn't move meanwhile (else it
+    /// starts again, at most three times). `records` stays synchronous and correct all along – a caller
+    /// that needs it earlier builds it on the main thread, as before. A build already running is
+    /// shared; await the task's `value` to wait for it.
+    @discardableResult
+    func prewarm(_ store: GeorgeStore) -> Task<Void, Never> {
+        let id = ObjectIdentifier(store)
+        if let running = prewarming, running.store == id { return running.task }
+        let task = Task {
+            for _ in 0..<3 where !isReady(store) {
+                if await buildOffMain(store) { break }
+            }
+            if prewarming?.store == id { prewarming = nil }
+        }
+        prewarming = (id, task)
+        return task
+    }
+
+    /// One build from snapshots; false when the history moved while it decoded (nothing installed).
+    private func buildOffMain(_ store: GeorgeStore) async -> Bool {
+        let revision = store.historyRevision
+        let stored = store.fetchPerformedSessions().map { session in
+            StoredSession(stamp: session.historyStamp, record: session.record(content: WorkoutContent()),
+                          effort: session.effort, contentData: session.contentData)
+        }
+        let entries = await Task.detached(priority: .userInitiated) { StoredSession.entries(stored) }.value
+        // Built on the main thread meanwhile (a screen needed it): nothing to do.
+        if isReady(store) { return true }
+        guard store.historyRevision == revision else { return false }
+        var built = HistoryIndex()
+        built.update(to: entries.mapValues(\.stamp)) { _ in entries }
+        index = built
+        cachedStore = ObjectIdentifier(store)
+        cachedRevision = revision
+        currentVersion &+= 1
+        return true
+    }
 
     /// Performed sessions, oldest first.
     func records(_ store: GeorgeStore) -> [SessionRecord] {
@@ -241,6 +290,28 @@ final class SessionHistory {
             return entries
         }
         if didChange { currentVersion &+= 1 }
+    }
+}
+
+/// A performed workout as `SessionHistory.prewarm` reads it on the main actor: plain values and the
+/// stored content, decoded off the main thread.
+private struct StoredSession: Sendable {
+    var stamp: HistoryStamp
+    /// Without its content yet.
+    var record: SessionRecord
+    var effort: Int
+    var contentData: Data?
+
+    /// The history entries, the contents decoded on all cores (as the first build on the main thread).
+    static func entries(_ sessions: [StoredSession]) -> [UUID: HistoryIndex.Entry] {
+        let contents = WorkoutContent.decodeAll(sessions.map(\.contentData))
+        var entries: [UUID: HistoryIndex.Entry] = [:]
+        for (session, content) in zip(sessions, contents) {
+            var record = session.record
+            record.content = content
+            entries[record.id] = HistoryIndex.Entry(stamp: session.stamp, record: record, effort: session.effort)
+        }
+        return entries
     }
 }
 
