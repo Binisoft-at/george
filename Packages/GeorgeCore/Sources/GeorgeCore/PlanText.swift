@@ -309,6 +309,13 @@ extension WorkoutContent {
         return chosen.isEmpty ? present : chosen
     }
 
+    /// The planned seconds of what the session runs: the parts its plan choice kept (`plannedParts`),
+    /// so "Strength only" leaves the cardio minutes out of its list line; without parts, everything.
+    public var chosenPartsSeconds: Int {
+        guard hasParts else { return estimatedSeconds() }
+        return plannedParts.reduce(0) { $0 + plannedSeconds(part: $1) }
+    }
+
     /// Whether `week` (its prescription with these alternatives) has tempo phases – "Tempo as
     /// Zone 2" is offered only then.
     public func hasTempoPhases(week: Int?, alternatives: [String]) -> Bool {
@@ -394,6 +401,25 @@ extension WorkoutContent {
     /// The content keys `storedData(_:mayContain:)` looks for.
     public enum PlanKey: String, Sendable {
         case plan, origin
+    }
+}
+
+extension ProgramPlan {
+    /// The plan with the intensity guide of `kinds` replaced by `guides` – what the Plan screen's
+    /// editor changed; a kind without a guide in `guides` loses its row. Rows of other kinds stay as
+    /// stored (order, numbers), so a save never rewrites what wasn't edited, nor a table that synced
+    /// in while the screen was open.
+    public func replacingGuides(of kinds: Set<PhaseKind>, with guides: [ZoneGuide]) -> ProgramPlan {
+        var copy = self
+        for kind in PhaseKind.allCases where kinds.contains(kind) {
+            let guide = guides.first { $0.kind == kind }
+            if let index = copy.zones.firstIndex(where: { $0.kind == kind }) {
+                if let guide { copy.zones[index] = guide } else { copy.zones.remove(at: index) }
+            } else if let guide {
+                copy.zones.append(guide)
+            }
+        }
+        return copy
     }
 }
 

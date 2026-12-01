@@ -463,6 +463,14 @@ final class V8PlanTests: XCTestCase {
         XCTAssertEqual(session(stage: 9, programWeek: 9, skipParts: [.strength, .cardio]).plannedParts, [.strength, .cardio])
         XCTAssertEqual(session(plainPlanTemplate(), stage: 2, programWeek: 2).presentParts, [], "no parts, no question")
 
+        // A planned "Strength only" session's line has its strength minutes, not the skipped 4 × 4.
+        let strengthPlanned = session(stage: 9, programWeek: 9, skipParts: [.cardio])
+        XCTAssertEqual(full.chosenPartsSeconds, full.estimatedSeconds())
+        XCTAssertEqual(strengthPlanned.chosenPartsSeconds, strengthPlanned.plannedSeconds(part: .strength))
+        XCTAssertEqual(full.chosenPartsSeconds - strengthPlanned.chosenPartsSeconds, 2280)
+        let plainPlanned = session(plainPlanTemplate(), stage: 2, programWeek: 2)
+        XCTAssertEqual(plainPlanned.chosenPartsSeconds, plainPlanned.estimatedSeconds())
+
         // "Strength only": the strength part ticked with its planned numbers, cardio skipped – a gym unit, finished.
         var strengthOnly = full
         strengthOnly.markPerformed(parts: [.strength], at: Date(timeIntervalSince1970: 1_800_000_000))
@@ -475,6 +483,41 @@ final class V8PlanTests: XCTestCase {
         cardioOnly.markPerformed(parts: [.cardio], at: Date())
         XCTAssertEqual(cardioOnly.units(sessionKind: .gym, isPerformed: true), UnitCounts(cardio: 1))
         XCTAssertEqual(cardioOnly.partChipsLine(), "Strength skipped · Cardio ✓")
+    }
+
+    // MARK: - Intensity guide
+
+    func testEditingTheIntensityGuideKeepsTheRowsNotEdited() {
+        // Stored in import order, with a number the editor would show rounded.
+        var stored = plan()
+        stored.zones = [
+            ZoneGuide(kind: .hard, zone: "Z4", rpe: IntensityRange(low: 7, high: 8)),
+            ZoneGuide(kind: .zone2, zone: "Z2", rpe: IntensityRange(low: 3.25, high: 4)),
+            ZoneGuide(kind: .tempo, zone: "Z3", rpe: IntensityRange(low: 5, high: 6)),
+        ]
+        XCTAssertEqual(stored.replacingGuides(of: [], with: []), stored, "nothing edited, nothing rewritten")
+
+        // Tempo edited, hard cleared, easy added: zone 2 stays exactly as stored, in its place.
+        let edited = stored.replacingGuides(
+            of: [.tempo, .hard, .easy],
+            with: [ZoneGuide(kind: .tempo, zone: "Z3", rpe: IntensityRange(low: 5, high: 7)),
+                   ZoneGuide(kind: .easy, rpe: IntensityRange(low: 1, high: 2))]
+        )
+        XCTAssertEqual(edited.zones, [
+            ZoneGuide(kind: .zone2, zone: "Z2", rpe: IntensityRange(low: 3.25, high: 4)),
+            ZoneGuide(kind: .tempo, zone: "Z3", rpe: IntensityRange(low: 5, high: 7)),
+            ZoneGuide(kind: .easy, rpe: IntensityRange(low: 1, high: 2)),
+        ])
+        XCTAssertEqual(edited.weekCount, stored.weekCount)
+        XCTAssertEqual(edited.specialWeeks, stored.specialWeeks)
+
+        // A table that synced in while the screen was open keeps its other rows.
+        var synced = stored
+        synced.zones.append(ZoneGuide(kind: .coolDown, zone: "Z1"))
+        let afterSync = synced.replacingGuides(of: [.tempo], with: [ZoneGuide(kind: .tempo, zone: "T")])
+        XCTAssertEqual(afterSync.guide(for: .coolDown)?.zone, "Z1")
+        XCTAssertEqual(afterSync.guide(for: .tempo), ZoneGuide(kind: .tempo, zone: "T"))
+        XCTAssertEqual(afterSync.guide(for: .hard), stored.guide(for: .hard))
     }
 
     // MARK: - Wording

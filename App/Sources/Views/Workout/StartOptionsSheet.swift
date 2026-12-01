@@ -32,12 +32,15 @@ struct StartOptionsSheet: View {
     }
 
     /// What the sheet works from: the template, its program's plan, every week's prescription, the
-    /// default week and the last week done.
+    /// default week and the last week done – for today, or for the planned session's day and the
+    /// calendar week it was planned for.
     private struct Model {
         var content: WorkoutContent
         var plan: ProgramPlan?
         var rows: [WeekOverviewRow]
         var choice: StageChoice
+        var day: Date
+        var calendarWeek: Int?
         var last: (stage: Int, date: Date)?
     }
 
@@ -201,7 +204,7 @@ struct StartOptionsSheet: View {
 
     /// What the choice adds up to: planned minutes per part.
     private func plannedSection(_ model: Model, selection: PlanSelection) -> some View {
-        let resolved = model.content.resolved(selection, programWeek: model.choice.calendarWeek, plan: model.plan)
+        let resolved = model.content.resolved(selection, programWeek: model.calendarWeek, plan: model.plan)
         var parts: [String] = []
         if resolved.hasParts {
             for part in resolved.presentParts where !selection.skipParts.contains(part) {
@@ -251,10 +254,10 @@ struct StartOptionsSheet: View {
 
     // MARK: Texts
 
-    /// "Week 9 of 12 · 25–31 Jan" for today (the calendar week), "Review days …", "Plan ended".
+    /// "Week 9 of 12 · 25–31 Jan" for today or the planned session's day, "Review days …", "Plan ended".
     private func calendarHeader(_ model: Model, plan: ProgramPlan) -> String? {
         guard plan.start != nil else { return nil }
-        return PlanText.programLine(plan: plan, on: Date(), calendar: store.calendar)
+        return PlanText.programLine(plan: plan, on: model.day, calendar: store.calendar)
     }
 
     /// Why the sheet opened by itself: behind the plan, or the plan is over.
@@ -272,7 +275,7 @@ struct StartOptionsSheet: View {
     /// "calendar week", "last done: week 8 (Fri 22 Jan)".
     private func weekMarks(_ week: Int, model: Model) -> String {
         var marks: [String] = []
-        if model.choice.calendarWeek == week { marks.append("calendar week") }
+        if model.calendarWeek == week { marks.append("calendar week") }
         if let last = model.last, last.stage == week {
             marks.append("last done: week \(week) (\(PlanText.day(last.date, calendar: store.calendar)))")
         }
@@ -285,11 +288,14 @@ struct StartOptionsSheet: View {
         guard model == nil else { return }
         let content = template.content
         let plan = store.programPlan(for: template)
-        let choice = store.stageChoice(for: template)
-        model = Model(content: content, plan: plan, rows: content.weekOverview(plan: plan), choice: choice,
-                      last: store.lastPlanSession(of: template))
+        // A planned session: its own day, and the calendar week it was planned for (kept when moved).
+        let origin = session?.content.origin
+        let day = session.map { store.plannedDay(of: $0) } ?? Date()
+        let choice = store.stageChoice(for: template, on: day)
+        model = Model(content: content, plan: plan, rows: content.weekOverview(plan: plan), choice: choice, day: day,
+                      calendarWeek: origin?.programWeek ?? choice.calendarWeek, last: store.lastPlanSession(of: template))
         // A planned session opens with its own choice; a new Start with the default week.
-        let selection = session?.content.origin?.selection ?? choice.selection
+        let selection = origin?.selection ?? choice.selection
         stage = selection.stage ?? choice.selection.stage
         alternatives = selection.alternatives
         easyTempo = selection.easyTempo

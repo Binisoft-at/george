@@ -138,8 +138,9 @@ struct TemplateRow: View {
     @State private var isHovering = false
 
     var body: some View {
-        // A template of a plan shows the week a Start runs: "W9 · FULL BODY C · ~110 min".
-        let summary = store.weekLine(for: template)?.text ?? template.summaryLine
+        // A template of a plan shows the week a Start runs: "W9 · FULL BODY C · ~110 min" (its planned
+        // session's week when Start picks that one up).
+        let summary = store.startLine(for: template)?.text ?? template.summaryLine
         HStack(spacing: 12) {
             KindIcon(kind: template.kind, colorHex: template.colorHex, size: 36)
             VStack(alignment: .leading, spacing: 3) {

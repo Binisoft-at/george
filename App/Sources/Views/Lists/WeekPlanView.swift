@@ -13,8 +13,9 @@ struct WeekPlanView: View {
     @Query private var programs: [Program]
     /// Worked out when the screen opens (every template's weeks).
     @State private var weeks: [WeekEntry] = []
-    /// The intensity guide as typed, written with Done.
+    /// The intensity guide as typed, written with Done; `loadedDrafts` as it was when the screen opened.
     @State private var drafts: [PhaseKind: ZoneDraft] = [:]
+    @State private var loadedDrafts: [PhaseKind: ZoneDraft] = [:]
     @State private var didLoad = false
 
     init(programID: UUID) {
@@ -201,16 +202,17 @@ struct WeekPlanView: View {
                              cardio: PlanText.cardioLine(cardio), isCurrent: week == current)
         }
         drafts = Dictionary(uniqueKeysWithValues: PhaseKind.allCases.map { ($0, ZoneDraft(plan.guide(for: $0))) })
+        loadedDrafts = drafts
     }
 
-    /// Writes the intensity guide when it changed (new workouts take it; made ones keep theirs).
+    /// Writes the rows of the intensity guide that were edited (new workouts take them; made ones keep
+    /// theirs). The others stay as stored – also when the plan changed meanwhile (a sync, an import).
     private func saveAndClose() {
         defer { dismiss() }
-        guard let program = programs.first, var plan = program.plan, !plan.isNewerFormat else { return }
-        let zones = PhaseKind.allCases.compactMap { kind in (drafts[kind] ?? ZoneDraft()).guide(for: kind) }
-        guard zones != plan.zones else { return }
-        plan.zones = zones
-        program.plan = plan
+        let edited = Set(PhaseKind.allCases.filter { drafts[$0] != loadedDrafts[$0] })
+        guard !edited.isEmpty, let program = programs.first, let plan = program.plan, !plan.isNewerFormat else { return }
+        let guides = edited.compactMap { kind in (drafts[kind] ?? ZoneDraft()).guide(for: kind) }
+        program.plan = plan.replacingGuides(of: edited, with: guides)
         store.save()
     }
 }

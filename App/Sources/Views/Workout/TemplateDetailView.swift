@@ -195,8 +195,12 @@ private struct TemplateDocument: View {
         stageChoice = store.stageChoice(for: template)
         guard content.hasPlan else { return }
         let versions = content.editableVersions(weekCount: programPlan?.weekCount)
-        if week == nil { week = stageChoice?.selection.stage ?? content.stageWeeks.first }
-        if !versions.contains(where: { $0.key == version }) {
+        if week == nil {
+            // Just opened (or another template): the week a Start runs, and the version that week runs –
+            // also when the week number is the one shown before, so no change of `week` follows.
+            week = stageChoice?.selection.stage ?? content.stageWeeks.first
+            version = week.map { content.versionKey(forWeek: $0, among: versions) } ?? versions.first?.key ?? .base
+        } else if !versions.contains(where: { $0.key == version }) {
             version = week.map { content.versionKey(forWeek: $0, among: versions) } ?? versions.first?.key ?? .base
         }
         versionContent = content.editingCopy(for: version)
@@ -412,7 +416,7 @@ private struct TemplateDocument: View {
                     commitEdits()
                     if let practice { practice.startTapped = true } else { store.requestStart(template, live: live, toasts: toasts) }
                 } label: {
-                    Label(startTitle, systemImage: "play.fill")
+                    StartWeekLabel(template: template, showsWeek: practice == nil && stageChoice != nil)
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
@@ -462,12 +466,6 @@ private struct TemplateDocument: View {
             .padding(.bottom, 8)
             .frame(maxWidth: 560)
         }
-    }
-
-    /// "Start", or "Start W9" for a template of a plan (the week a Start runs).
-    private var startTitle: String {
-        guard practice == nil, let stage = stageChoice?.selection.stage else { return "Start" }
-        return "Start W\(stage)"
     }
 
     /// The Thalia measures that count this template (from Thalia's catalog on this device).
@@ -553,6 +551,23 @@ private struct TemplateHistorySection: View {
                 }
             }
         }
+    }
+}
+
+/// "Start", or "Start W9" for a template of a plan: the week a Start runs – its planned session's when
+/// Start picks that one up. A view of its own, so a change of the data redraws the label, not the page.
+private struct StartWeekLabel: View {
+    let template: WorkoutTemplate
+    let showsWeek: Bool
+    @Environment(GeorgeStore.self) private var store
+
+    var body: some View {
+        Label(title, systemImage: "play.fill")
+    }
+
+    private var title: String {
+        guard showsWeek, let stage = store.startLine(for: template)?.stage else { return "Start" }
+        return "Start W\(stage)"
     }
 }
 

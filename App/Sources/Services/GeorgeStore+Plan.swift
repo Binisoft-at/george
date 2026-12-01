@@ -11,13 +11,24 @@ extension GeorgeStore {
     /// A planned session of `template` dated in the last two days or today. Starting the template starts
     /// that one, so starting UPPER doesn't put a second UPPER next to the planned one.
     func plannedSession(for template: WorkoutTemplate) -> WorkoutSession? {
+        plannedSessionsToStart()[template.id]
+    }
+
+    /// Per template, the planned session a Start of it picks up (`plannedSession(for:)`): the latest
+    /// one dated in the last two days or today – from one fetch, for lists that ask per row.
+    func plannedSessionsToStart() -> [UUID: WorkoutSession] {
         let startOfToday = calendar.startOfDay(for: Date())
         let earliest = calendar.addingDays(-2, to: startOfToday)
         let end = calendar.addingDays(1, to: startOfToday)
-        return fetchPlannedSessions()
-            .filter { $0.templateID == template.id && plannedDay(of: $0) >= earliest && plannedDay(of: $0) < end }
-            .sorted { plannedDay(of: $0) > plannedDay(of: $1) }
-            .first
+        var result: [UUID: WorkoutSession] = [:]
+        for session in fetchPlannedSessions() {
+            guard let templateID = session.templateID else { continue }
+            let day = plannedDay(of: session)
+            guard day >= earliest, day < end else { continue }
+            if let kept = result[templateID], plannedDay(of: kept) >= day { continue }
+            result[templateID] = session
+        }
+        return result
     }
 
     /// What a Start button for `template` starts: its planned session (see `plannedSession(for:)`) or a new one.
@@ -447,31 +458,41 @@ extension GeorgeStore {
 
     // MARK: Weeks of a plan on lists
 
-    /// What a Start of a plan template would run, for lists, Up Next and the template page: the
-    /// default week (`stageChoice`) and its planned minutes ("W9 · FULL BODY C · ~110 min").
+    /// What a Start of a plan template would run, for lists, Up Next and the template page: the week
+    /// (nil: the template's base) and its planned minutes ("W9 · FULL BODY C · ~110 min").
     struct WeekLine {
-        var choice: StageChoice
+        var stage: Int?
         var seconds: Int
         var text: String
     }
 
-    /// The week line of `template` for a Start on `date`; nil for a template without a plan in a
-    /// program without one. Kept per revision and day (`PlanListCache`): lists ask per row.
+    /// The week line of `template` for a new session on `date` (the default week, `stageChoice`); nil
+    /// for a template without a plan in a program without one. Kept per revision and day
+    /// (`PlanListCache`): lists ask per row.
     func weekLine(for template: WorkoutTemplate, on date: Date = Date()) -> WeekLine? {
         PlanListCache.shared.weekLine(for: template, on: date, store: self)
     }
 
-    /// The same, worked out now. `lastStages`: `lastPerformedStages()`, read once for many templates.
-    func uncachedWeekLine(for template: WorkoutTemplate, on date: Date, lastStages: [UUID: Int]) -> WeekLine? {
+    /// What a Start of `template` runs now: the planned session it picks up (`plannedSession(for:)`)
+    /// with that session's week, else a new one for the default week (`weekLine`). Nil when that
+    /// isn't from a plan. Kept per revision and day.
+    func startLine(for template: WorkoutTemplate) -> WeekLine? {
+        PlanListCache.shared.startLine(for: template, store: self)
+    }
+
+    /// The same as `weekLine`, worked out now. `lastStage`: the template's last performed stage – asked
+    /// only for a template of a plan, as it looks through the history.
+    func uncachedWeekLine(for template: WorkoutTemplate, on date: Date, lastStage: () -> Int?) -> WeekLine? {
         let plan = programPlan(for: template)
         // A plain template in a program without a plan isn't even decoded.
         guard plan != nil || WorkoutContent.storedData(template.contentData, mayContain: .plan) else { return nil }
         let content = template.content
         guard content.hasPlan || plan != nil else { return nil }
         let choice = content.stageChoice(position: plan?.position(on: date, calendar: calendar), plan: plan,
-                                         lastStage: lastStages[template.id])
+                                         lastStage: lastStage())
         let seconds = content.estimatedSeconds(forWeek: choice.selection.stage)
-        return WeekLine(choice: choice, seconds: seconds, text: PlanText.line(label: choice.label, name: template.name, seconds: seconds))
+        return WeekLine(stage: choice.selection.stage, seconds: seconds,
+                        text: PlanText.line(label: choice.label, name: template.name, seconds: seconds))
     }
 
     /// The stage of every template's latest performed plan session (template id → week), in one pass
@@ -551,8 +572,8 @@ extension GeorgeStore {
 }
 
 /// Plan lines for lists, kept between redraws: a list asks per row, and a line decodes its template
-/// and looks through the history. Template lines and the units line are kept per revision and day;
-/// a session's facts until it changes (`updatedAt`).
+/// and looks through the history. Template lines, start lines and the units line are kept per
+/// revision and day; a session's facts until it changes (`updatedAt`).
 @MainActor
 final class PlanListCache {
     static let shared = PlanListCache()
@@ -571,6 +592,9 @@ final class PlanListCache {
     private var key: Key?
     private var lines: [LineKey: GeorgeStore.WeekLine?] = [:]
     private var lastStages: [UUID: Int]?
+    /// Template id → the line of what its Start runs today, and the planned sessions a Start picks up.
+    private var starts: [UUID: GeorgeStore.WeekLine?] = [:]
+    private var plannedToStart: [UUID: WorkoutSession]?
     private var units: [Date: String?] = [:]
     private var sessions: [UUID: (updatedAt: Date, info: GeorgeStore.SessionPlanInfo?)] = [:]
 
@@ -578,9 +602,32 @@ final class PlanListCache {
         refresh(store)
         let lineKey = LineKey(template: template.id, day: store.calendar.startOfDay(for: date))
         if let kept = lines[lineKey] { return kept }
-        if lastStages == nil { lastStages = store.lastPerformedStages() }
-        let line = store.uncachedWeekLine(for: template, on: date, lastStages: lastStages ?? [:])
+        // The history is read once, and only when a template of a plan asks.
+        let line = store.uncachedWeekLine(for: template, on: date) {
+            if self.lastStages == nil { self.lastStages = store.lastPerformedStages() }
+            return self.lastStages?[template.id]
+        }
         lines[lineKey] = line
+        return line
+    }
+
+    func startLine(for template: WorkoutTemplate, store: GeorgeStore) -> GeorgeStore.WeekLine? {
+        refresh(store)
+        if let kept = starts[template.id] { return kept }
+        if plannedToStart == nil { plannedToStart = store.plannedSessionsToStart() }
+        let line: GeorgeStore.WeekLine?
+        if let planned = plannedToStart?[template.id] {
+            // Start picks up this session: its own week, whatever the default week is now.
+            line = planInfo(for: planned).flatMap { info in
+                info.stageLabel.map { label in
+                    GeorgeStore.WeekLine(stage: info.stage, seconds: info.seconds,
+                                         text: PlanText.line(label: label, name: template.name, seconds: info.seconds))
+                }
+            }
+        } else {
+            line = weekLine(for: template, on: Date(), store: store)
+        }
+        starts[template.id] = line
         return line
     }
 
@@ -600,7 +647,8 @@ final class PlanListCache {
         if WorkoutContent.storedData(session.contentData, mayContain: .origin) {
             let content = session.content
             if let origin = content.origin {
-                info = GeorgeStore.SessionPlanInfo(stageLabel: origin.stageLabel, seconds: content.estimatedSeconds(),
+                // The minutes of the parts it runs ("Strength only" leaves the cardio out).
+                info = GeorgeStore.SessionPlanInfo(stageLabel: origin.stageLabel, seconds: content.chosenPartsSeconds,
                                                    chips: session.status.isPerformed ? content.partChipsLine() : nil,
                                                    stage: origin.selection.stage, programWeek: origin.programWeek,
                                                    originalDate: origin.originalDate)
@@ -617,6 +665,8 @@ final class PlanListCache {
         key = current
         lines = [:]
         lastStages = nil
+        starts = [:]
+        plannedToStart = nil
         units = [:]
     }
 }

@@ -257,7 +257,7 @@ struct UpNextCard: View {
                 hero(
                     title: suggestion.name,
                     // A plan template: the week a Start runs ("W9 · FULL BODY C · ~110 min").
-                    subtitle: store.weekLine(for: suggestion)?.text
+                    subtitle: store.startLine(for: suggestion)?.text
                         ?? (suggestion.subtitle.isEmpty ? suggestion.summaryLine : suggestion.subtitle),
                     kind: suggestion.kind, colorHex: suggestion.colorHex,
                     buttonTitle: "Start \(suggestion.name)", symbol: "play.fill",
