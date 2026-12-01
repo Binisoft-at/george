@@ -72,7 +72,8 @@ struct WorkoutRecap: Identifiable, Equatable {
         let metrics = store.measuredNumbers(for: session)
         // The streak as of when this workout ended – an old workout doesn't show today's streak.
         let streak = store.streakSummary(healthEntries: health.externalWorkouts, now: session.endedAt ?? session.date)
-        let highlights: [Highlight] = content.allItems
+        // Exercises only: cardio phases are summed up by the cardio recap, not listed as highlights.
+        let highlights: [Highlight] = content.exerciseItems
             .filter { $0.completedSets > 0 }
             .map { item -> (WorkoutItem, Double) in
                 let volume = item.sets.filter(\.isDone).reduce(0.0) { $0 + Double($1.effectiveReps ?? 0) * ($1.effectiveWeight ?? 0) }

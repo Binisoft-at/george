@@ -80,7 +80,7 @@ struct CoachBar: View {
                                 .font(.caption.weight(.heavy))
                                 .foregroundStyle(tint(snapshot))
                                 .lineLimit(1)
-                            Text(live.currentItem?.name ?? "")
+                            Text(live.currentItem?.displayName ?? "")
                                 .font(.headline)
                                 .foregroundStyle(.primary)
                                 .lineLimit(2)
@@ -155,12 +155,11 @@ struct CoachBar: View {
         .frame(minWidth: 64, minHeight: 58)
     }
 
-    /// "set 2 of 4 · 8 × 60 kg"
+    /// "set 2 of 4 · 8 × 60 kg"; in a superset, circuit or interval "Round 2 of 4 · …"; a cardio
+    /// phase "Round 2 of 4 · 4:00 · RPE 7–8".
     private var setLine: String {
         guard let item = live.currentItem, let set = live.currentSet else { return "" }
-        let position = CoachScript.setPosition(set, in: item)
-        let what = set.label(mode: item.mode, unit: live.unit)
-        return [position.isEmpty ? nil : position, what].compactMap { $0 }.joined(separator: " · ")
+        return LiveLines.setLine(item: item, set: set, ref: live.currentRef, live: live)
     }
 
     private func headline(at date: Date) -> String {
@@ -198,6 +197,13 @@ struct CoachBar: View {
             }
             return (planned, planned)
         case .working:
+            // A running phase: what follows it (the chain moves on by itself).
+            if live.currentItem?.phase != nil, let ref = live.currentRef {
+                guard let next = live.content.chainedPhase(after: ref), let item = live.content.item(at: next),
+                      let set = live.content.set(at: next) else { return ("Last phase", "Last phase") }
+                let text = "Next: \(item.displayName) \(Format.clock(set.targetSeconds ?? 0))"
+                return (text, text)
+            }
             let text = "Working \(Format.clock(Int(live.pace.workingSeconds(at: date))))"
             return (text, text)
         }
@@ -281,7 +287,7 @@ struct PhaseRing: View {
                                  caption: "left", tint: left <= 10 ? .orange : .accentColor, countsDown: true)
             }
             let working = live.pace.workingSeconds(at: date)
-            let expected = live.currentItem.flatMap { item in live.currentSet.map { PaceTracker.workSeconds(for: $0, mode: item.mode) } } ?? 45
+            let expected = live.currentItem.flatMap { item in live.currentSet.map { PaceTracker.workSeconds(for: $0, item: item) } } ?? 45
             return RingState(progress: min(1, working / max(1, expected)), text: Format.clock(Int(working)),
                              caption: "working", tint: working > expected * 1.5 ? .orange : .accentColor, countsDown: false)
         case .ready:
@@ -550,9 +556,14 @@ struct LivePanelSheet: View {
             HStack(spacing: 12) {
                 control("backward.end.fill", "Back") { live.moveThread(by: -1) }
                 control(live.isPaused ? "play.fill" : "pause.fill", live.isPaused ? "Resume" : "Pause") { live.togglePause() }
-                control("forward.end.fill", "Skip") { live.moveThread(by: 1) }
+                if live.currentItem?.phase != nil {
+                    // A phase is skipped (or stopped with its time), never marked done.
+                    control("forward.end.fill", "Skip phase") { live.skipPhase() }
+                } else {
+                    control("forward.end.fill", "Skip") { live.moveThread(by: 1) }
+                }
             }
-            if let item = live.currentItem, let set = live.currentSet {
+            if let item = live.currentItem, let set = live.currentSet, item.isExerciseItem {
                 HStack(spacing: 12) {
                     if (set.effectiveWeight ?? 0) > 0 {
                         control("arrow.down.circle", "Lower weight") { afterClosing { actions.dropWeight(set.id, item.id) } }
@@ -560,6 +571,7 @@ struct LivePanelSheet: View {
                     control("arrow.triangle.swap", "Swap exercise") { afterClosing { actions.swap(item.id) } }
                 }
             }
+            partControls
             if live.phase == .resting {
                 HStack(spacing: 12) {
                     control("gobackward.15", "−15 s") { live.addRest(-15) }
@@ -594,6 +606,32 @@ struct LivePanelSheet: View {
                 .buttonStyle(.glassProminent)
                 .tint(.green)
             }
+        }
+    }
+
+    /// A workout with parts: finish or skip the strength part (the cardio then waits for Start), skip
+    /// the cardio before it began, or end it (the running phase keeps its time, the rest is skipped).
+    @ViewBuilder
+    private var partControls: some View {
+        if live.content.hasParts, let part = live.currentPart {
+            switch part {
+            case .strength:
+                control("flag.checkered", strengthStarted ? "Finish strength now" : "Skip strength") { live.skipOpenSets(of: .strength) }
+            case .cardio:
+                if live.content.awaitsCardio {
+                    control("forward.end", "Skip cardio") { live.skipOpenSets(of: .cardio) }
+                } else {
+                    control("stop.fill", "End cardio") { live.endCardio() }
+                }
+            }
+        }
+    }
+
+    /// A strength set is done already ("Finish strength now" rather than "Skip strength").
+    private var strengthStarted: Bool {
+        let content = live.content
+        return content.blocks.indices.contains { b in
+            content.part(ofBlock: b) == .strength && content.blocks[b].items.contains { $0.completedSets > 0 }
         }
     }
 
@@ -683,11 +721,10 @@ struct UpcomingList: View {
                         .foregroundStyle(index == 0 ? Color.accentColor : Color.secondary)
                         .frame(width: 40, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(row.item.name)
+                        Text(row.item.displayName)
                             .font(index == 0 ? .headline : .subheadline.weight(.semibold))
                             .lineLimit(2)
-                        Text([CoachScript.setPosition(row.set, in: row.item), row.set.label(mode: row.item.mode, unit: live.unit)]
-                                .filter { !$0.isEmpty }.joined(separator: " · "))
+                        Text(LiveLines.setLine(item: row.item, set: row.set, ref: live.content.locate(setID: row.set.id), live: live))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -704,7 +741,7 @@ struct UpcomingList: View {
         var result: [(item: WorkoutItem, set: WorkoutSet)] = []
         var ref = live.currentRef
         while let current = ref, result.count < 3 {
-            if let item = live.content.item(at: current), let set = live.content.set(at: current), !set.isDone {
+            if let item = live.content.item(at: current), let set = live.content.set(at: current), !set.isClosed {
                 result.append((item, set))
             }
             let next = live.content.nextPendingSet(after: current)
@@ -949,5 +986,22 @@ struct PlanPositionChip: View {
         case .skipped: return .orange
         case .later: return .secondary
         }
+    }
+}
+
+/// The set lines the coach bar and the up-next list share.
+@MainActor
+enum LiveLines {
+    /// "set 2 of 4 · 8 × 60 kg"; in a superset, circuit or interval "Round 2 of 4 · 10 × 20 kg"; a
+    /// cardio phase "Round 2 of 4 · 4:00 · Z4 · RPE 7–8" (its guide and load).
+    static func setLine(item: WorkoutItem, set: WorkoutSet, ref: WorkoutContent.SetRef?, live: LiveWorkoutController) -> String {
+        let round = ref.flatMap { live.content.roundPosition(of: $0) }.flatMap { CoachScript.roundText($0.round, of: $0.count) }
+        if item.phase != nil {
+            let seconds = set.targetSeconds ?? set.seconds ?? 0
+            return [round, seconds > 0 ? Format.clock(seconds) : nil, live.phaseDetail(setID: set.id)]
+                .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        }
+        let position = round ?? CoachScript.setPosition(set, in: item)
+        return [position, set.label(mode: item.mode, unit: live.unit)].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }

@@ -51,6 +51,16 @@ struct CoachSettingsSection: View {
         }
 
         Section {
+            Toggle(isOn: Binding(get: { settings.extras.showsHRGuides }, set: { value in store.updateSettings { $0.extras.showsHRGuides = value } })) {
+                Label("Show heart-rate guides", systemImage: "heart.text.clipboard")
+            }
+        } header: {
+            Text("Cardio")
+        } footer: {
+            Text("Cardio phases show the plan's heart-rate guide next to the RPE – always as a guide, never as a target George checks. The guides themselves are set on the plan's Intensity guide.")
+        }
+
+        Section {
             NavigationLink {
                 VoiceSettingsView()
             } label: {
