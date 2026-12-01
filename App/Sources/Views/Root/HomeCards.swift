@@ -46,6 +46,14 @@ struct StreakCard: View {
             WeekDotsView(week: summary.thisWeek, marks: store.dayMarks(for: summary.thisWeek)) { date, templateID in
                 plan(templateID, on: date)
             }
+            // The active program's plan: its week's gym and cardio units ("Week 9 · Gym 2 of 3 · Cardio 1 of 3").
+            if let units = store.programWeekUnitsLine() {
+                Label(units, systemImage: "calendar")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
             MacHealthNote(topic: .streak)
             if summary.thisWeek.status == .rescueAvailable && !live.isActive && MacHealth.offersRescue(store) {
                 Button {
@@ -231,7 +239,8 @@ struct UpNextCard: View {
             header("Planned today", symbol: "calendar", tint: .accentColor)
             hero(
                 title: planned.title,
-                subtitle: planned.subtitle.isEmpty ? planned.summaryLine : planned.subtitle,
+                // From a plan: its week and minutes ("W9 · FULL BODY C · ~110 min").
+                subtitle: store.plannedLine(for: planned) ?? (planned.subtitle.isEmpty ? planned.summaryLine : planned.subtitle),
                 kind: planned.kind, colorHex: planned.colorHex,
                 buttonTitle: "Start Workout", symbol: "play.fill",
                 onOpen: { router.open(.session(planned.id)) }
@@ -247,7 +256,9 @@ struct UpNextCard: View {
                 header("Up next" + (suggestion.program.map { " · \($0.name)" } ?? ""), symbol: "sparkles", tint: .accentColor)
                 hero(
                     title: suggestion.name,
-                    subtitle: suggestion.subtitle.isEmpty ? suggestion.summaryLine : suggestion.subtitle,
+                    // A plan template: the week a Start runs ("W9 · FULL BODY C · ~110 min").
+                    subtitle: store.weekLine(for: suggestion)?.text
+                        ?? (suggestion.subtitle.isEmpty ? suggestion.summaryLine : suggestion.subtitle),
                     kind: suggestion.kind, colorHex: suggestion.colorHex,
                     buttonTitle: "Start \(suggestion.name)", symbol: "play.fill",
                     onOpen: { router.open(.template(suggestion.id)) }

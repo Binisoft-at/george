@@ -48,6 +48,13 @@ struct PlanWeekSheet: View {
                             .foregroundStyle(.secondary)
                     }
                 } else {
+                    // The active program's plan: what this program week has had so far.
+                    if let units = store.programWeekUnitsLine() {
+                        Section {
+                            Label(units, systemImage: "calendar")
+                                .font(.subheadline.weight(.semibold))
+                        }
+                    }
                     Section {
                         ForEach($rows) { $row in
                             rowView($row)
@@ -154,7 +161,7 @@ struct PlanWeekSheet: View {
                         }
                     }
                 } else {
-                    Text(detail(of: value.choice))
+                    Text(detail(of: value.choice, on: value.date))
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -216,10 +223,12 @@ struct PlanWeekSheet: View {
         }
     }
 
-    private func detail(of choice: Choice) -> String {
+    /// A template of a plan: the week it would run that day ("W9 · FULL BODY C · ~110 min").
+    private func detail(of choice: Choice, on date: Date) -> String {
         switch choice {
         case .template(let id):
             guard let template = store.template(id: id) else { return "" }
+            if let line = store.weekLine(for: template, on: date) { return line.text }
             return template.subtitle.isEmpty ? template.summaryLine : template.subtitle
         case .routine(let id):
             return RoutineLibrary.routine(id: id)?.subtitle ?? ""

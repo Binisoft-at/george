@@ -313,7 +313,7 @@ struct PlanWorkoutView: View {
                 DatePicker("Day", selection: $date, displayedComponents: [.date])
                     .datePickerStyle(.graphical)
             }
-            Section("Workout") {
+            Section {
                 Picker("Template", selection: Binding(get: { templateID }, set: { templateID = $0; pickedByHand = true })) {
                     Text("Empty workout").tag(UUID?.none)
                     ForEach(groups, id: \.title) { group in
@@ -327,6 +327,13 @@ struct PlanWorkoutView: View {
                 #if os(iOS)
                 .pickerStyle(.navigationLink)
                 #endif
+            } header: {
+                Text("Workout")
+            } footer: {
+                // A template of a plan: the week it runs that day.
+                if let template = store.template(id: templateID), let line = store.weekLine(for: template, on: date) {
+                    Text(line.text)
+                }
             }
         }
         .navigationTitle("Plan Workout")
