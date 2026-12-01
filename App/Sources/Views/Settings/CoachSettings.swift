@@ -52,7 +52,7 @@ struct CoachSettingsSection: View {
 
         Section {
             Toggle(isOn: Binding(get: { settings.extras.showsHRGuides }, set: { value in store.updateSettings { $0.extras.showsHRGuides = value } })) {
-                Label("Show heart-rate guides", systemImage: "heart.text.clipboard")
+                Label("Show heart-rate guides", systemImage: "waveform.path.ecg")
             }
         } header: {
             Text("Cardio")

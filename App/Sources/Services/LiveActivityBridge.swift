@@ -202,6 +202,11 @@ final class LiveActivityBridge {
         let waiting = state.restEndsAt != nil || state.setStartedAt == nil
         let primaryIsStart = current != nil && waiting && ((state.usesStartButton ?? true) || isTimed)
 
+        // A cardio phase: its title and round instead of "Hold", and what follows it.
+        let schedule = state.phaseSchedule
+        let phase = schedule?.current(at: Date())
+        let nextLine = phase.flatMap { schedule?.next(after: $0) }.map { "Next: \($0.title) \(Format.clock(Int($0.seconds.rounded())))" }
+
         let line = current?.set.label ?? ""
         return WorkoutActivityAttributes.ContentState(
             exercise: current?.exercise.name ?? "",
@@ -216,7 +221,9 @@ final class LiveActivityBridge {
             holdEndsAt: holdEnd,
             isPaused: state.isPaused,
             primaryIsStart: primaryIsStart,
-            holdSide: holdSide
+            holdSide: holdSide,
+            caption: phase?.caption,
+            nextLine: nextLine
         )
     }
     #endif

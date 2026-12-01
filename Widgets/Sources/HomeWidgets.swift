@@ -88,10 +88,12 @@ struct NextWorkoutView: View {
                 Text(title)
                     .font(.headline)
                     .lineLimit(1)
+                // "Week 9 · 6 exercises · 110 min" shrinks a little rather than losing the minutes.
                 Text(detail)
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         case .systemMedium:

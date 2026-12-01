@@ -30,6 +30,11 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var primaryIsStart: Bool
         /// Per-side holds: the side running now (1 or 2); nil otherwise (and from older app versions).
         var holdSide: Int? = nil
+        /// A cardio phase: "Hard 2/4", "Active recovery" – shown instead of "Hold". Nil otherwise (and
+        /// from older app versions).
+        var caption: String? = nil
+        /// A cardio phase: "Next: Active recovery 3:00"; nil after the last one.
+        var nextLine: String? = nil
     }
 
     var sessionID: UUID
@@ -70,8 +75,9 @@ extension WorkoutActivityAttributes.ContentState {
         return primaryIsStart ? "play.fill" : "checkmark"
     }
 
-    /// "Hold", or "Side 1 of 2" for a per-side hold.
+    /// "Hold", "Side 1 of 2" for a per-side hold, or the cardio phase ("Hard 2/4").
     var holdCaption: String {
+        if let caption { return caption }
         guard let holdSide else { return "Hold" }
         return "Side \(holdSide) of 2"
     }
