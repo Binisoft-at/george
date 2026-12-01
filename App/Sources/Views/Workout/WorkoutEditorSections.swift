@@ -405,6 +405,30 @@ final class PreviousPerformanceCache {
     }
 }
 
+/// What the progression chips of one live workout need from its plan: the template's content and its
+/// program's plan, read once per workout (a plan template is large, and the chips redraw with every
+/// set).
+@MainActor
+final class LivePlanFacts {
+    static let shared = LivePlanFacts()
+
+    private var sessionID: UUID?
+    private var template: WorkoutContent?
+    private var plan: ProgramPlan?
+
+    /// Plan mode for `item` (`ProgressionContext.make`); nil for a workout not made from a plan.
+    func context(for item: WorkoutItem, last: PreviousPerformance.Entry?, live: LiveWorkoutController, store: GeorgeStore) -> ProgressionContext? {
+        guard live.content.origin != nil, let session = live.session else { return nil }
+        if sessionID != session.id {
+            let source = store.template(id: session.templateID)
+            template = source.map(\.content)
+            plan = source.flatMap { store.programPlan(for: $0) }
+            sessionID = session.id
+        }
+        return ProgressionContext.make(session: live.content, item: item, template: template, plan: plan, last: last)
+    }
+}
+
 /// Header row of a superset / circuit block.
 struct BlockHeaderRow: View {
     let block: WorkoutBlock

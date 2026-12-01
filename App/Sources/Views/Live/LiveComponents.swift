@@ -477,7 +477,8 @@ struct ValuePadPopover: ViewModifier {
 }
 
 /// A big keypad for one set: switch between reps, weight, RPE…, tap a suggestion (last time,
-/// previous set, plan, ± one step) or type. Both "," and "." work. Changes apply as you type.
+/// previous set, plan, ± one step) or type. Both "," and "." work. Changes apply as you type. A band
+/// exercise has a Band segment instead of Weight: the band levels and colours as chips.
 struct ValuePadSheet: View {
     let request: ValuePadRequest
 
@@ -497,6 +498,9 @@ struct ValuePadSheet: View {
 
     private var item: WorkoutItem? { live.content.item(id: request.itemID) }
     private var set: WorkoutSet? { item?.sets.first { $0.id == request.setID } }
+    /// The `.weight` segment is the band (`WorkoutItem.usesBand`).
+    private var usesBand: Bool { item?.usesBand(workoutKind: live.session?.kind) ?? false }
+    private var choosesBand: Bool { field == .weight && usesBand }
 
     var body: some View {
         #if os(macOS)
@@ -539,15 +543,19 @@ struct ValuePadSheet: View {
                     }
                     .pickerStyle(.segmented)
                 }
-                display
-                if field == .weight, let plates = plates(item) {
-                    // Orange when the plates at hand can't make up the weight ("≈ 60 kg").
-                    Label(plates.text, systemImage: "circle.grid.2x1")
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(plates.exact ? Color.secondary : Color.orange)
+                if choosesBand {
+                    bandChoices(item, set)
+                } else {
+                    display
+                    if field == .weight, let plates = plates(item) {
+                        // Orange when the plates at hand can't make up the weight ("≈ 60 kg").
+                        Label(plates.text, systemImage: "circle.grid.2x1")
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(plates.exact ? Color.secondary : Color.orange)
+                    }
+                    suggestions(item, set)
+                    keypad
                 }
-                suggestions(item, set)
-                keypad
                 actions
             } else {
                 MessageView(title: "Set not found", systemImage: "questionmark")
@@ -671,6 +679,50 @@ struct ValuePadSheet: View {
         }
     }
 
+    /// The band chips: levels (lightest first), then colours; last time's band is marked. A tap is
+    /// the band really used for this set (`setLoad`).
+    private func bandChoices(_ item: WorkoutItem, _ set: WorkoutSet) -> some View {
+        let current = BandLevel.parse(set.effectiveLoad)
+        let lastTime = LastTime.matching(set, in: item, previous: PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store))
+            .flatMap { BandLevel.parse($0.effectiveLoad) }
+        let columns = [GridItem(.adaptive(minimum: 96), spacing: 8)]
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(current?.text ?? set.effectiveLoad ?? "No band")
+                .font(.system(size: 34, weight: .bold, design: .rounded))
+                .foregroundStyle(Color.accentColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(maxWidth: .infinity)
+            ForEach([BandLevel.named, BandLevel.colours], id: \.self) { group in
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(group, id: \.label) { level in
+                        Button {
+                            Haptics.tap()
+                            live.edit { $0.setLoad(level.text, setID: request.setID) }
+                        } label: {
+                            VStack(spacing: 0) {
+                                Text(level.label)
+                                    .font(.subheadline.weight(.bold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                                if level == lastTime {
+                                    Text("last time").font(.caption2).foregroundStyle(.secondary)
+                                } else if level == BandLevel.parse(set.targetLoad), set.load != nil {
+                                    Text("plan").font(.caption2).foregroundStyle(.secondary)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(level == current ? Color.accentColor.opacity(0.22) : Color.clear,
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
+                        .buttonStyle(.glass)
+                        .accessibilityAddTraits(level == current ? .isSelected : [])
+                    }
+                }
+            }
+        }
+    }
+
     private var keypad: some View {
         let keys: [[String]] = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [allowsDecimal ? decimalSeparator : "", "0", "⌫"]]
         return VStack(spacing: 8) {
@@ -752,7 +804,7 @@ struct ValuePadSheet: View {
     private func title(for field: SetField) -> String {
         switch field {
         case .reps: return "Reps"
-        case .weight: return "Weight"
+        case .weight: return usesBand ? "Band" : "Weight"
         case .seconds: return "Time (s)"
         case .meters: return "Distance"
         case .rpe: return "RPE"
@@ -822,7 +874,7 @@ struct ValuePadSheet: View {
     }
 
     private func load() {
-        guard let set else { return }
+        guard let set, !choosesBand else { return }
         text = shown(set.value(field, inSession: true)).map(Format.number) ?? ""
         replaceOnType = true
     }
@@ -855,8 +907,9 @@ struct ValuePadSheet: View {
         commit()
     }
 
-    /// Writes what's typed into the set (empty clears the field).
+    /// Writes what's typed into the set (empty clears the field). The band is set by its chips.
     private func commit() {
+        guard !choosesBand else { return }
         let parsed = NumberParser.double(text)
         let stored = parsed.map { field == .weight ? live.unit.toKilograms($0) : $0 }
         let current = set?.value(field, inSession: true)
