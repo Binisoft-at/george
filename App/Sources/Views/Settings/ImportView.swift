@@ -9,7 +9,10 @@ import UIKit
 import AppKit
 #endif
 
-/// Import a program CSV (from Files, a shared file, or pasted text from another AI).
+/// Import a program CSV (from Files, a shared file, or pasted text from another AI). The preview says
+/// what happens before anything is written: per program whether it updates one of yours or is new,
+/// per workout Update / New / Rename, the loads kept, the planned workouts made again, and every
+/// problem with its line. Errors keep Import off; changes to your workouts are confirmed once more.
 struct ImportView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(Router.self) private var router
@@ -18,17 +21,18 @@ struct ImportView: View {
     @Query(sort: \Program.sortIndex) private var programs: [Program]
 
     @State private var showFilePicker = false
-    @State private var text = ""
     @State private var fileName = ""
     @State private var result: CSVImportResult?
     @State private var errorMessage: String?
-    @State private var targetProgramID: UUID?
-    /// Always off at first – for files and pasted text alike. Turning it on is your choice, and the
-    /// import asks once more before it replaces anything.
-    @State private var replaceExisting = false
+    /// Where each imported program goes (by its index in the file); missing = automatic.
+    @State private var destinations: [Int: ImportDestination] = [:]
+    /// What the import does with the chosen destinations.
+    @State private var plan: ImportPlan?
+    /// What it does with every program automatic (the picker's first entry says it).
+    @State private var automatic: ImportPlan?
     @State private var copiedPrompt = false
-    /// The import waiting for "Replace and Import".
-    @State private var confirmReplace: CSVImportResult?
+    /// Import asks once more before your workouts change.
+    @State private var confirmUpdate = false
 
     var body: some View {
         Form {
@@ -53,10 +57,15 @@ struct ImportView: View {
             }
 
             Section {
+                NavigationLink {
+                    PromptView()
+                } label: {
+                    Label("Show Prompt for Another AI", systemImage: "text.bubble")
+                }
                 Button {
                     copyPrompt()
                 } label: {
-                    Label(copiedPrompt ? "Copied!" : "Copy Prompt for Another AI", systemImage: copiedPrompt ? "checkmark" : "sparkles")
+                    Label(copiedPrompt ? "Copied!" : "Copy Prompt", systemImage: copiedPrompt ? "checkmark" : "sparkles")
                 }
                 NavigationLink {
                     FormatGuideView()
@@ -66,48 +75,35 @@ struct ImportView: View {
             } header: {
                 Text("Let an AI build it")
             } footer: {
-                Text("The prompt explains the format. Add your goals, equipment and schedule — or paste your old Apple Notes workouts and ask it to convert them.")
+                Text("The prompt explains the format. Add your goals, equipment and schedule — or paste your plan (any language) and ask it to convert it.")
             }
 
             if let errorMessage {
                 Section {
                     Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Tone.badText)
                 }
             }
 
-            if let result {
-                previewSection(result)
-                Section {
-                    Picker("Program", selection: $targetProgramID) {
-                        Text(result.programs.count == 1 ? "New / matching program “\(result.programs[0].name)”" : "New / matching programs").tag(UUID?.none)
-                        ForEach(programs) { program in
-                            Text(program.name).tag(Optional(program.id))
-                        }
-                    }
-                    Toggle("Replace templates with the same name", isOn: $replaceExisting)
-                } header: {
-                    Text("Import Into")
-                } footer: {
-                    Text(replaceExisting
-                         ? "A template with the same name gets the imported exercises, notes, tags and weekdays, and program notes are replaced. Its past workouts stay. A backup is saved first, and you can undo right after."
-                         : "Nothing of yours is overwritten: a name that's taken gets a number, e.g. “UPPER (2)”, and imported program notes go below yours. A backup is saved first.")
+            if let result, let plan {
+                ForEach(plan.programs, id: \.importedIndex) { action in
+                    programSection(action, imported: result.programs[action.importedIndex])
                 }
+                problemSections(result, plan: plan)
                 Section {
                     Button {
-                        if replaceExisting && (replaceCount(result) > 0 || replacesNotes(result)) {
-                            confirmReplace = result
-                        } else {
-                            performImport(result)
-                        }
+                        startImport()
                     } label: {
-                        Label(importTitle(result), systemImage: "square.and.arrow.down.fill")
+                        Label(importTitle(plan), systemImage: "square.and.arrow.down.fill")
                             .frame(maxWidth: .infinity)
                             .font(.headline)
                     }
                     .buttonStyle(.glassProminent)
+                    .disabled(!plan.canApply)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
+                } footer: {
+                    Text(importFooter(result, plan: plan))
                 }
             }
         }
@@ -123,19 +119,12 @@ struct ImportView: View {
             case .failure(let error): errorMessage = error.localizedDescription
             }
         }
-        // Replacing is never one tap: what goes is said once more.
-        .confirmationDialog(
-            confirmReplace.map { replaceQuestion($0) } ?? "Replace?",
-            isPresented: Binding(get: { confirmReplace != nil }, set: { if !$0 { confirmReplace = nil } }),
-            titleVisibility: .visible,
-            presenting: confirmReplace
-        ) { pending in
-            Button("Replace and Import", role: .destructive) { performImport(pending) }
-            Button("Cancel", role: .cancel) { confirmReplace = nil }
-        } message: { pending in
-            Text(replaceCount(pending) > 0
-                 ? "Their exercises, notes, tags and weekdays become the imported ones. A backup is saved first, and you can undo right after."
-                 : "Your program notes become the imported ones. A backup is saved first, and you can undo right after.")
+        // Changing your workouts is never one tap: what changes is said once more.
+        .confirmationDialog(confirmTitle, isPresented: $confirmUpdate, titleVisibility: .visible) {
+            Button("Update and Import") { performImport() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Their exercises become the imported ones; history, Thalia links and your loads are kept. A backup is saved first, and you can undo right after.")
         }
         // A CSV opened from Finder or another app, or dropped on the window – also one that comes
         // while this sheet is open already.
@@ -146,115 +135,243 @@ struct ImportView: View {
         }
     }
 
+    // MARK: Preview
+
     @ViewBuilder
-    private func previewSection(_ result: CSVImportResult) -> some View {
+    private func programSection(_ action: ImportPlan.ProgramAction, imported: ImportedProgram) -> some View {
         Section {
-            ForEach(result.programs, id: \.name) { program in
-                VStack(alignment: .leading, spacing: 6) {
-                    Label(program.name, systemImage: "folder.fill")
-                        .font(.headline)
-                    if let line = notesLine(for: program) {
-                        Label(line.text, systemImage: "note.text")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(line.caution ? Tone.cautionText : Color.secondary)
-                    }
-                    ForEach(program.workouts, id: \.name) { workout in
-                        HStack {
-                            KindIcon(kind: workout.kind, size: 24)
-                            VStack(alignment: .leading) {
-                                Text(workout.name).font(.subheadline.weight(.semibold))
-                                Text(workout.subtitle.isEmpty ? workout.content.summary(unit: store.unit) : workout.subtitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                tag(for: workout, in: program)
-                                Text("\(workout.content.exerciseCount) ex.")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
+            Picker("Import into", selection: destination(action.importedIndex)) {
+                ForEach(destinationChoices(action.importedIndex, imported: imported), id: \.destination) { choice in
+                    Text(choice.title).tag(choice.destination)
                 }
-                .padding(.vertical, 4)
             }
-            ForEach(Array(result.warnings.enumerated()), id: \.offset) { _, warning in
-                Label(warning.line > 0 ? "Line \(warning.line): \(warning.message)" : warning.message, systemImage: "exclamationmark.triangle")
+            if let line = planLine(imported.plan) {
+                Label(line, systemImage: "calendar")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+            }
+            if let line = notesLine(action.notes) {
+                Label(line, systemImage: "note.text")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if action.staysArchived {
+                Label("The program stays archived", systemImage: "archivebox")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(action.templates, id: \.importedIndex) { template in
+                workoutRow(template, workout: imported.workouts[template.importedIndex], weekCount: imported.plan?.weekCount)
+            }
+            if !action.kept.isEmpty {
+                Label("Kept (not in the file): " + action.kept.joined(separator: ", "), systemImage: "checkmark.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            if !action.refreshSessions.isEmpty {
+                let count = action.refreshSessions.count
+                Label(count == 1 ? "1 planned workout gets the new plan" : "\(count) planned workouts get the new plan",
+                      systemImage: "calendar.badge.clock")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
         } header: {
-            Text("Preview · \(result.rowCount) rows")
+            Label(imported.name, systemImage: "folder.fill")
+        }
+    }
+
+    private func workoutRow(_ action: ImportPlan.TemplateAction, workout: ImportedWorkout, weekCount: Int?) -> some View {
+        HStack(alignment: .top) {
+            KindIcon(kind: workout.kind, size: 24)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(workout.name).font(.subheadline.weight(.semibold))
+                let what = actionLine(action, workout: workout)
+                Text(what.text)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(what.isNew ? Tone.goodText : Tone.cautionText)
+                Text(contentLine(workout, weekCount: weekCount))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if action.keptLoads > 0 {
+                    Text(action.keptLoads == 1 ? "Kept 1 load you set" : "Kept \(action.keptLoads) loads you set")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    /// Errors (Import stays off), warnings and ignored columns, each with its line.
+    @ViewBuilder
+    private func problemSections(_ result: CSVImportResult, plan: ImportPlan) -> some View {
+        if !plan.errors.isEmpty {
+            Section {
+                ForEach(Array(plan.errors.enumerated()), id: \.offset) { _, error in
+                    Label(error.text, systemImage: "xmark.octagon.fill")
+                        .font(.caption)
+                        .foregroundStyle(Tone.badText)
+                }
+            } header: {
+                Text("Fix these first")
+            } footer: {
+                Text("Nothing is imported while the file has problems. Fix the lines (or ask the AI to) and load it again.")
+            }
+        }
+        if !plan.warnings.isEmpty {
+            Section("Warnings") {
+                ForEach(Array(plan.warnings.enumerated()), id: \.offset) { _, warning in
+                    Label(warning.text, systemImage: "exclamationmark.triangle")
+                        .font(.caption)
+                        .foregroundStyle(.orange)
+                }
+            }
+        }
+        if !result.ignoredColumns.isEmpty {
+            Section {
+                Label("Ignored columns: " + result.ignoredColumns.joined(separator: ", "), systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } footer: {
+                if let note = result.ignoredColumnsNote { Text(note) }
+            }
         }
     }
 
     // MARK: What the import does
 
-    /// The template an imported workout would replace (or collide with), in the program it goes into.
-    private func existing(_ workout: ImportedWorkout, in program: ImportedProgram) -> WorkoutTemplate? {
-        let target = store.importTarget(for: program, into: programs.first { $0.id == targetProgramID })
-        return target?.orderedTemplates.first { $0.name.caseInsensitiveCompare(workout.name) == .orderedSame }
+    private struct DestinationChoice {
+        let destination: ImportDestination
+        let title: String
     }
 
-    @ViewBuilder
-    private func tag(for workout: ImportedWorkout, in program: ImportedProgram) -> some View {
-        if let old = existing(workout, in: program) {
-            if replaceExisting {
-                Text("Replaces your \(old.name)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Tone.cautionText)
-            } else {
-                let taken = store.importTarget(for: program, into: programs.first { $0.id == targetProgramID })?.orderedTemplates.map(\.name) ?? []
-                Text("New · as \(ImportNaming.uniqueName(workout.name, taken: taken))")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Tone.goodText)
+    private func destination(_ index: Int) -> Binding<ImportDestination> {
+        Binding(get: { destinations[index] ?? .automatic }, set: { newValue in
+            destinations[index] = newValue
+            replan()
+        })
+    }
+
+    /// "Update “Block” (matched by key)", "New program “Block”", "Into “Other”" …
+    private func destinationChoices(_ index: Int, imported: ImportedProgram) -> [DestinationChoice] {
+        let target = automatic?.programs.first { $0.importedIndex == index }
+        var choices: [DestinationChoice] = []
+        if case .update(let id, let match)? = target?.target {
+            let how: String
+            switch match {
+            case .key, .id: how = "key"
+            case .name, .chosen: how = "name"
             }
+            choices.append(DestinationChoice(destination: .automatic, title: "Update “\(target?.existingName ?? imported.name)” (matched by \(how))"))
+            choices.append(DestinationChoice(destination: .newProgram, title: "New program “\(imported.name)”"))
+            choices += programs.filter { $0.id != id }.map { DestinationChoice(destination: .into($0.id), title: "Into “\($0.name)”") }
         } else {
-            Text("New")
-                .font(.caption2.weight(.bold))
-                .foregroundStyle(Tone.goodText)
+            choices.append(DestinationChoice(destination: .automatic, title: "New program “\(imported.name)”"))
+            if automatic?.canApply == false {
+                choices.append(DestinationChoice(destination: .newProgram, title: "New program “\(imported.name)” (a copy)"))
+            }
+            choices += programs.map { DestinationChoice(destination: .into($0.id), title: "Into “\($0.name)”") }
+        }
+        return choices
+    }
+
+    /// "12 weeks from Mon 4 Jan 2027 · week 7 Deload · week 12 Test week · review until 30 Mar ·
+    /// intensity guide for 7 phases".
+    private func planLine(_ plan: ProgramPlan?) -> String? {
+        guard let plan else { return nil }
+        let calendar = store.calendar
+        var parts: [String] = []
+        var head: [String] = []
+        if let count = plan.weekCount { head.append(count == 1 ? "1 week" : "\(count) weeks") }
+        if let start = plan.startDate(calendar: calendar) {
+            head.append("from " + start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year()))
+        }
+        if !head.isEmpty { parts.append(head.joined(separator: " ")) }
+        for week in plan.specialWeeks {
+            parts.append("week \(week.week) \(plan.label(ofWeek: week.week) ?? week.kind.displayName)")
+        }
+        if let end = plan.endDate(calendar: calendar), let count = plan.weekCount,
+           let lastWeek = plan.dates(ofWeek: count, calendar: calendar), end >= lastWeek.end {
+            parts.append("review until " + end.formatted(.dateTime.day().month(.abbreviated)))
+        }
+        if !plan.zones.isEmpty {
+            parts.append(plan.zones.count == 1 ? "intensity guide for 1 phase" : "intensity guide for \(plan.zones.count) phases")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private func notesLine(_ change: ProgramCSV.NotesChange) -> String? {
+        switch change {
+        case .append: return "Program notes are added below yours"
+        case .set: return "Program notes from the file"
+        case .replace, .unchanged: return nil
         }
     }
 
-    /// What happens to an existing program's notes ("Program notes will be replaced").
-    private func notesLine(for program: ImportedProgram) -> (text: String, caution: Bool)? {
-        switch store.notesChange(for: program, into: programs.first { $0.id == targetProgramID }, replace: replaceExisting) {
-        case .replace: return ("Program notes will be replaced", true)
-        case .append: return ("Program notes are added below yours", false)
-        case .set, .unchanged: return nil
+    /// "Update – same workout, history and Thalia link kept", "Rename FB-A → FULL BODY A …", "New".
+    private func actionLine(_ action: ImportPlan.TemplateAction, workout: ImportedWorkout) -> (text: String, isNew: Bool) {
+        guard action.target.updatedID != nil else { return ("New", true) }
+        let kept = "same workout, history and Thalia link kept"
+        if let old = action.renamedFrom { return ("Rename \(old) → \(workout.name) – \(kept)", false) }
+        return (action.changesContent ? "Update – \(kept)" : "No changes", false)
+    }
+
+    /// "4 week versions · 2 alternatives · strength + cardio · cardio 25–38 min"; a plain workout's
+    /// subtitle or summary.
+    private func contentLine(_ workout: ImportedWorkout, weekCount: Int?) -> String {
+        let content = workout.content
+        guard content.hasPlan || content.hasParts else {
+            return workout.subtitle.isEmpty ? content.summary(unit: store.unit) : workout.subtitle
         }
+        var parts: [String] = []
+        let variants = content.plan?.variants ?? []
+        let versions = variants.filter { $0.alternative == nil }.count
+        if versions > 0 { parts.append(versions == 1 ? "1 week version" : "\(versions) week versions") }
+        let alternatives = Set(variants.compactMap(\.alternative)).count
+        if alternatives > 0 { parts.append(alternatives == 1 ? "1 alternative" : "\(alternatives) alternatives") }
+        let used = Set(content.blocks.compactMap(\.part) + variants.flatMap { $0.blocks.compactMap(\.part) })
+        if !used.isEmpty {
+            parts.append(WorkoutPart.allCases.filter(used.contains).map { $0.displayName.lowercased() }.joined(separator: " + "))
+        }
+        if used.contains(.cardio) {
+            let weeks = weekCount.map { Array(1...max(1, $0)) } ?? (content.stageWeeks.isEmpty ? [1] : content.stageWeeks)
+            let minutes = weeks.map { week in
+                WorkoutContent(blocks: content.prescription(forWeek: week)).plannedSeconds(part: .cardio) / 60
+            }.filter { $0 > 0 }
+            if let low = minutes.min(), let high = minutes.max() {
+                parts.append(low == high ? "cardio \(low) min" : "cardio \(low)–\(high) min")
+            }
+        }
+        return parts.joined(separator: " · ")
     }
 
-    private func replacesNotes(_ result: CSVImportResult) -> Bool {
-        result.programs.contains { notesLine(for: $0)?.caution == true }
+    /// "Import 3 Workouts", "Update 3 Workouts", "Import · update 2, add 1".
+    private func importTitle(_ plan: ImportPlan) -> String {
+        let templates = plan.programs.flatMap(\.templates)
+        let updated = templates.filter { $0.target.updatedID != nil }.count
+        let added = templates.count - updated
+        if updated == 0 { return added == 1 ? "Import 1 Workout" : "Import \(added) Workouts" }
+        if added == 0 { return updated == 1 ? "Update 1 Workout" : "Update \(updated) Workouts" }
+        return "Import · update \(updated), add \(added)"
     }
 
-    /// "Replace UPPER and LOWER?", "Replace 3 templates?", "Replace the program notes?"
-    private func replaceQuestion(_ result: CSVImportResult) -> String {
-        let names = result.programs.flatMap { program in program.workouts.compactMap { existing($0, in: program)?.name } }
+    private func importFooter(_ result: CSVImportResult, plan: ImportPlan) -> String {
+        var text = plan.canApply ? "A backup is saved first, and you can undo right after." : "Fix the problems above to import."
+        if result.isV2 { text += " Update George on every device before using this plan." }
+        return text
+    }
+
+    /// "Update “FULL BODY A” and “FULL BODY B”?", "Update 3 workouts?".
+    private var confirmTitle: String {
+        let names = (plan?.programs ?? []).flatMap { action -> [String] in
+            guard let imported = result?.programs[action.importedIndex] else { return [] }
+            return action.templates.filter { $0.target.updatedID != nil && ($0.changesContent || $0.renamedFrom != nil) }
+                .map { imported.workouts[$0.importedIndex].name }
+        }
         switch names.count {
-        case 0: return "Replace the program notes?"
-        case 1: return "Replace your “\(names[0])”?"
-        case 2: return "Replace “\(names[0])” and “\(names[1])”?"
-        default: return "Replace \(names.count) templates?"
+        case 0: return "Update your workouts?"
+        case 1: return "Update “\(names[0])”?"
+        case 2: return "Update “\(names[0])” and “\(names[1])”?"
+        default: return "Update \(names.count) workouts?"
         }
-    }
-
-    private func replaceCount(_ result: CSVImportResult) -> Int {
-        guard replaceExisting else { return 0 }
-        return result.programs.reduce(0) { sum, program in
-            sum + program.workouts.filter { existing($0, in: program) != nil }.count
-        }
-    }
-
-    /// "Import 3 Workouts", "Import 2 · replace 1".
-    private func importTitle(_ result: CSVImportResult) -> String {
-        let total = result.programs.reduce(0) { $0 + $1.workouts.count }
-        let replacing = replaceCount(result)
-        if replacing > 0 { return "Import \(total - replacing) · replace \(replacing)" }
-        return total == 1 ? "Import 1 Workout" : "Import \(total) Workouts"
     }
 
     // MARK: Actions
@@ -269,7 +386,6 @@ struct ImportView: View {
                 return
             }
             fileName = url.lastPathComponent
-            replaceExisting = false
             parse(string, defaultName: url.deletingPathExtension().lastPathComponent)
         } catch {
             errorMessage = error.localizedDescription
@@ -291,13 +407,10 @@ struct ImportView: View {
             .replacingOccurrences(of: "```csv", with: "")
             .replacingOccurrences(of: "```", with: "")
         fileName = "Pasted text"
-        // Like a file: nothing is replaced unless you turn it on (and confirm).
-        replaceExisting = false
         parse(cleaned, defaultName: "Imported Program")
     }
 
     private func parse(_ string: String, defaultName: String) {
-        text = string
         do {
             result = try ProgramCSV.parse(string, defaultProgramName: defaultName)
             errorMessage = nil
@@ -305,57 +418,62 @@ struct ImportView: View {
             result = nil
             errorMessage = error.localizedDescription
         }
+        destinations = [:]
+        replan()
     }
 
-    private func performImport(_ result: CSVImportResult) {
-        confirmReplace = nil
-        let target = programs.first { $0.id == targetProgramID }
+    /// What the import does now (the store may have changed since the file was loaded).
+    private func replan() {
+        guard let result else {
+            plan = nil
+            automatic = nil
+            return
+        }
+        automatic = store.importPlan(for: result)
+        plan = destinations.isEmpty ? automatic : store.importPlan(for: result, destinations: destinations)
+    }
+
+    private func startImport() {
+        replan()
+        guard let plan, plan.canApply else { return }
+        if plan.needsConfirmation {
+            confirmUpdate = true
+        } else {
+            performImport()
+        }
+    }
+
+    private func performImport() {
+        guard let result, let plan, plan.canApply else { return }
         // Everything as it is now goes into Documents/Backups first (Settings → Import & Export).
         store.writeAutomaticBackup(reason: .beforeImport)
-        let outcome = store.importProgramsWithUndo(result.programs, into: target, replaceTemplates: replaceExisting)
-        AppLog.info("Imported \(outcome.programs.count) program(s), \(outcome.created) new, \(outcome.replaced) replaced", category: "import")
-        if let first = outcome.programs.first {
-            if store.settings.activeProgramID == nil { store.setActive(first) }
-            router.show(.program(first.id))
+        let outcome: GeorgeStore.ImportOutcome
+        do {
+            outcome = try store.applyImport(plan, of: result)
+        } catch {
+            errorMessage = "Nothing was imported: \(error.localizedDescription)"
+            replan()
+            return
         }
+        AppLog.info("Imported \(outcome.programs.count) program(s), \(outcome.created) new, \(outcome.updated) updated, \(outcome.refreshed) planned refreshed",
+                    category: "import")
+        if let first = outcome.programs.first { router.show(.program(first.id)) }
         Haptics.success()
-        let message = outcome.replaced > 0
-            ? "Imported \(outcome.created) · replaced \(outcome.replaced)"
-            : (outcome.created == 1 ? "Imported 1 workout" : "Imported \(outcome.created) workouts")
+        var message: String
+        if outcome.updated > 0 {
+            message = outcome.created > 0 ? "Imported \(outcome.created) · updated \(outcome.updated)"
+                : (outcome.updated == 1 ? "Updated 1 workout" : "Updated \(outcome.updated) workouts")
+        } else {
+            message = outcome.created == 1 ? "Imported 1 workout" : "Imported \(outcome.created) workouts"
+        }
+        if outcome.refreshed > 0 { message += " · \(outcome.refreshed) planned" }
         toasts.show(message, symbol: "square.and.arrow.down.fill", undo: outcome.undo)
         dismiss()
     }
 
     private func copyPrompt() {
-        let prompt = FormatGuideView.bundledText(named: "AI_PROMPT") ?? "Write a George CSV."
-        #if os(iOS)
-        UIPasteboard.general.string = prompt
-        #else
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(prompt, forType: .string)
-        #endif
+        PromptView.copy()
         copiedPrompt = true
         Haptics.success()
-    }
-}
-
-/// Renders the bundled CSV format documentation.
-struct FormatGuideView: View {
-    static func bundledText(named name: String) -> String? {
-        guard let url = Bundle.main.url(forResource: name, withExtension: "md") else { return nil }
-        return try? String(contentsOf: url, encoding: .utf8)
-    }
-
-    var body: some View {
-        ScrollView {
-            let text = FormatGuideView.bundledText(named: "CSV_FORMAT") ?? "Format guide not found."
-            Text((try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text))
-                .font(.callout)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-        }
-        .navigationTitle("CSV Format")
-        .inlineTitle()
     }
 }

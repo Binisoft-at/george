@@ -4,13 +4,17 @@ import BinisoftKit
 import GeorgeCore
 
 extension GeorgeStore {
-    /// One template as a George CSV file (anyone with George can import it).
+    /// One template as a George CSV file (anyone with George can import it): its week versions and
+    /// alternatives, without the program's values and zone rows – each cardio phase carries its
+    /// intensity guide instead.
     func exportCSV(for template: WorkoutTemplate) -> String {
+        let plan = template.program?.plan
         let workout = ProgramCSV.ExportWorkout(
             name: template.name, subtitle: template.subtitle, kind: template.kind, order: 1,
-            scheduleDays: template.scheduleDays, notes: template.notes, tags: template.tags, content: template.content
+            scheduleDays: template.scheduleDays, notes: template.notes, tags: template.tags,
+            content: template.content.applyingZoneGuides(plan?.zones ?? []), key: Self.workoutKey(of: template, in: plan)
         )
-        return ProgramCSV.export(programName: template.program?.name ?? template.name, workouts: [workout], unit: unit)
+        return ProgramCSV.export(ProgramCSV.ExportProgram(name: template.program?.name ?? template.name, workouts: [workout]), unit: unit)
     }
 }
 
