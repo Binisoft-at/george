@@ -853,6 +853,58 @@ final class V8ImportTests: XCTestCase {
         XCTAssertEqual(group.items[0].restSeconds, 0)
     }
 
+    /// Base rows of a part that week groups fill in every week are never used – a week group replaces
+    /// the whole part, not single exercises. Said once per workout and part, with the base rows' lines;
+    /// not said without program_weeks, when a week still uses the base, for the importer's own copy of
+    /// the lowest week, or for a base that is the lowest week written out (as George exports it).
+    func testBaseRowsNoWeekUsesAreSaid() throws {
+        let head = """
+        # George program CSV v2
+        program,program_start,program_weeks,workout,week,training_part,role,exercise,set_type,sets,reps,duration
+        Block,2027-03-01,3,FULL BODY A,,strength,warm_up,Bike,,,,5 min
+
+        """
+        let base = """
+        ,,,,,strength,,Squat,warmup,1,5,
+        ,,,,,strength,,Squat,,3,8,
+        ,,,,,strength,,Bench Press,,3,8,
+
+        """
+        let everyWeek = """
+        ,,,,1-2,strength,,Squat,,3,10,
+        ,,,,3,strength,,Squat,,2,8,
+        """
+        let unused = try ProgramCSV.parse(head + base + everyWeek)
+        XCTAssertEqual(unused.errors, [])
+        XCTAssertEqual(unused.warnings.map(\.text), [
+            "Line 4: Base strength rows (lines 4–6) of FULL BODY A are never used: every week has its own strength rows – a week group replaces the whole part",
+        ])
+        // The base still counts in week 3.
+        let used = try ProgramCSV.parse(head + base + ",,,,1-2,strength,,Squat,,3,10,")
+        XCTAssertEqual(used.warnings, [])
+        // Without program_weeks nobody knows the last week.
+        let open = try ProgramCSV.parse((head + base + everyWeek).replacingOccurrences(of: "2027-03-01,3,", with: "2027-03-01,,"))
+        XCTAssertEqual(open.warnings, [])
+        // No base rows: the importer copies week 1 into the base, which says nothing.
+        let groupsOnly = try ProgramCSV.parse(head + everyWeek)
+        XCTAssertEqual(groupsOnly.warnings, [])
+        XCTAssertEqual(groupsOnly.programs[0].workouts[0].content.exerciseItems.map(\.name), ["Bike", "Squat"])
+        // A base that is week 1 written out again loses nothing.
+        let exported = try ProgramCSV.parse(head + ",,,,,strength,,Squat,,3,10,\n" + everyWeek)
+        XCTAssertEqual(exported.warnings, [])
+        // A workout without parts: the main rows.
+        let plain = try ProgramCSV.parse("""
+        # George program CSV v2
+        program,program_start,program_weeks,workout,week,exercise,sets
+        Block,2027-03-01,2,A,,Squat,3
+        ,,,,1,Squat,2
+        ,,,,2,Squat,4
+        """)
+        XCTAssertEqual(plain.warnings.map(\.text), [
+            "Line 3: Base rows (line 3) of A are never used: every week has its own rows – a week group replaces all of them",
+        ])
+    }
+
     // MARK: - Time notation, weeks, dates
 
     func testLooseSecondsOldAndNew() {

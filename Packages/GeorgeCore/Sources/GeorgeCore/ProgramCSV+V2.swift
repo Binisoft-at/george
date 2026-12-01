@@ -22,6 +22,8 @@ extension ProgramCSV {
         let builder = TargetBuilder()
         var title: String?
         var note: String?
+        /// The lines of its rows by slot (`training_part`, `role`), for messages about a whole slot.
+        var slotLines: [BlockSlot: [Int]] = [:]
 
         init(key: TargetKey, line: Int) {
             self.key = key
@@ -414,7 +416,9 @@ extension ProgramCSV {
             for warning in itemWarnings { warn(warning.line, warning.message) }
 
             let target = w.target(TargetKey(variant: variant, weeks: weeks), line: line)
-            let index = target.builder.add(item, line: line, value: value, slot: BlockSlot(part: part, role: role))
+            let slot = BlockSlot(part: part, role: role)
+            target.slotLines[slot, default: []].append(line)
+            let index = target.builder.add(item, line: line, value: value, slot: slot)
             if let placement {
                 let id = target.builder.blocks[index].id
                 if target.builder.placements[id] == nil {
@@ -546,7 +550,7 @@ extension ProgramCSV {
 
             var workouts: [ImportedWorkout] = []
             for w in p.workouts.sorted(by: { $0.order < $1.order }) {
-                workouts.append(build(w, warn: warn, fail: fail))
+                workouts.append(build(w, weekCount: weekCount, warn: warn, fail: fail))
             }
             let key = p.values["program_key"]?.value
             var plan: ProgramPlan?
@@ -566,7 +570,7 @@ extension ProgramCSV {
 
         /// A workout's content: the base blocks, a plan variant per week group and per group of an
         /// alternative, and for a slot that only week groups fill, a copy of its lowest week in the base.
-        private func build(_ w: V2Workout, warn: (Int, String) -> Void, fail: (Int, String) -> Void) -> ImportedWorkout {
+        private func build(_ w: V2Workout, weekCount: Int?, warn: (Int, String) -> Void, fail: (Int, String) -> Void) -> ImportedWorkout {
             if let with = w.lineWithPart, let without = w.lineWithoutPart {
                 fail(max(with, without), "\(w.name) mixes rows with and without training_part (line \(without) has none) – give every row of it a part")
             }
@@ -607,6 +611,25 @@ extension ProgramCSV {
                         }
                         owner[slot, default: [:]][week] = group
                     }
+                }
+            }
+            // Base rows of a slot that week groups fill in every week are never used – usually a file
+            // that meant its groups to change single exercises. The lowest week written again as the
+            // base (as George exports it) loses nothing and says nothing.
+            let baseKey = TargetKey(variant: nil, weeks: nil)
+            if let weekCount, let base = w.targets[baseKey] {
+                let baseBlocks = finished[baseKey] ?? []
+                func inSlot(_ slot: BlockSlot, _ blocks: [WorkoutBlock]) -> WorkoutContent {
+                    WorkoutContent(blocks: blocks.filter { WorkoutContent.slot(of: $0, parts: parts) == slot })
+                }
+                for slot in slots(baseBlocks) {
+                    guard let weeks = owner[slot], (1...weekCount).allSatisfy({ weeks[$0] != nil }),
+                          let lines = base.slotLines[slot], let first = lines.min(), let last = lines.max() else { continue }
+                    if let lowest = weeks[1], inSlot(slot, baseBlocks).sameForImport(as: inSlot(slot, finished[lowest.key] ?? [])) { continue }
+                    let what = slotText(slot)
+                    let rows = first == last ? "line \(first)" : "lines \(first)–\(last)"
+                    let replaces = slot.part != nil && slot.role == .main ? "the whole part" : "all of them"
+                    warn(first, "Base\(what) rows (\(rows)) of \(w.name) are never used: every week has its own\(what) rows – a week group replaces \(replaces)")
                 }
             }
             // Alternatives: one group per slot and week; a group for every week is then the only one.
