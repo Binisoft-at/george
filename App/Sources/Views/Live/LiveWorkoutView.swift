@@ -1507,7 +1507,7 @@ struct SupersetCard: View {
             if current.mode == .time {
                 TimedSetDial(item: current, set: set)
             }
-            StationChips(item: current)
+            StationChips(item: current, offersWarmups: false)
             ValueTiles(item: current, set: set)
             if (set.effectiveWeight ?? 0) > 0, live.phase == .working || !CoachPrefs.startButton {
                 Button {
@@ -1734,6 +1734,8 @@ struct HowToCard: View {
 /// the open sets after it).
 struct StationChips: View {
     let item: WorkoutItem
+    /// False in a superset/circuit: warm-up sets belong before it, not between its rounds.
+    var offersWarmups = true
     @Environment(LiveWorkoutController.self) private var live
 
     var body: some View {
@@ -1777,7 +1779,7 @@ struct StationChips: View {
     }
 
     private var canAddWarmups: Bool {
-        item.mode == .reps && item.completedSets == 0 && !item.sets.contains { $0.kind == .warmup }
+        offersWarmups && item.mode == .reps && item.completedSets == 0 && !item.sets.contains { $0.kind == .warmup }
             && (item.sets.compactMap(\.effectiveWeight).max() ?? 0) >= 40
     }
 
