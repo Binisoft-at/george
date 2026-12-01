@@ -52,9 +52,18 @@ struct MuscularLoadCard: View {
     var openIn: SidebarItem? = nil
 
     var body: some View {
-        // Kept per day by the analytics, not worked out on every redraw.
-        let summary = analytics.loadSummary(days: 14)
-        let point = summary.current
+        // At launch the history is still read off the main thread: a placeholder until it's in.
+        if analytics.historyIsReady {
+            // Kept per day by the analytics, not worked out on every redraw.
+            let summary = analytics.loadSummary(days: 14)
+            card(point: summary.current, gaugeMax: summary.gaugeMax)
+        } else {
+            card(point: LoadPoint(day: Date(), acute: 0, chronic: 0, status: .calibrating), gaugeMax: 10)
+                .redacted(reason: .placeholder)
+        }
+    }
+
+    private func card(point: LoadPoint, gaugeMax: Double) -> some View {
         Button {
             router.open(.muscularLoad, in: openIn)
         } label: {
@@ -70,7 +79,7 @@ struct MuscularLoadCard: View {
                         .foregroundStyle(.tertiary)
                 }
                 LoadHeadline(point: point)
-                LoadGauge(point: point, maxValue: summary.gaugeMax)
+                LoadGauge(point: point, maxValue: gaugeMax)
                 if point.showsRatio {
                     Text(point.detailLine)
                         .font(.caption.weight(.medium))

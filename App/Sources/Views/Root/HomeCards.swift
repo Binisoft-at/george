@@ -465,6 +465,8 @@ struct UpNextCard: View {
     /// suggestion, saved change, change of the muscle analytics and quarter hour, not twice per redraw
     /// (with every template of the program decoded each time).
     private func readinessInfo(for suggestion: WorkoutTemplate) -> UpNextReadinessCache.Info {
+        // At launch, until the history is in (read off the main thread), nothing is said about muscles.
+        guard muscles.historyIsReady else { return UpNextReadinessCache.Info(score: 1, fatigued: [], fresher: nil) }
         let key = UpNextReadinessCache.Key(template: suggestion.id, revision: store.revision, engine: muscles.engineKey,
                                            quarterHour: Int(Date().timeIntervalSinceReferenceDate / 900))
         if let info = readinessCache.info(for: key) { return info }

@@ -37,6 +37,10 @@ final class MuscleAnalytics {
     /// Settings → "Count other sports", mirrored so views refresh when it's switched.
     private(set) var countsOtherSports = CoachPrefs.countOtherSports
     @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
+    /// Set once the launch's history build (`SessionHistory.prewarm`) ended: observed, so cards that
+    /// waited for it redraw.
+    private var waitedForHistory = false
+    @ObservationIgnored private var waitingForHistory: Task<Void, Never>?
 
     init(store: GeorgeStore, library: ExerciseLibrary, health: HealthKitManager? = nil) {
         self.store = store
@@ -61,6 +65,22 @@ final class MuscleAnalytics {
     /// muscle list overriding the library's primary muscles.
     func contributions(for item: WorkoutItem) -> [MuscleContribution] {
         library.contributions(for: item)
+    }
+
+    /// Whether the history may be read now: it is built (`SessionHistory.isReady`), or the launch's
+    /// build off the main thread ended. Until then Today's cards show a placeholder instead of
+    /// building the whole history on the main thread at the first frame (the engine and `engineKey`
+    /// read it); they redraw when it's in.
+    var historyIsReady: Bool {
+        if waitedForHistory || SessionHistory.shared.isReady(store) { return true }
+        if waitingForHistory == nil {
+            waitingForHistory = Task { [weak self] in
+                guard let store = self?.store else { return }
+                await SessionHistory.shared.prewarm(store).value
+                self?.waitedForHistory = true
+            }
+        }
+        return false
     }
 
     var engineKey: EngineKey {

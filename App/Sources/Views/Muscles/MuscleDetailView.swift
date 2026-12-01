@@ -279,7 +279,9 @@ struct MuscleFreshnessCard: View {
     @AppStorage("muscleMetric") private var metric: MuscleMetric = .freshness
 
     var body: some View {
-        let all = analytics.engine.freshness().filter { $0.lastTrained != nil }
+        // At launch the history is still read off the main thread: a placeholder until it's in.
+        let ready = analytics.historyIsReady
+        let all = ready ? analytics.engine.freshness().filter { $0.lastTrained != nil } : []
         let tired = all.filter { $0.status != .recovered }.sorted { $0.freshness < $1.freshness }
         let shown = Array((tired.isEmpty ? all.sorted { ($0.lastTrained ?? .distantPast) > ($1.lastTrained ?? .distantPast) } : tired).prefix(6))
         Button {
@@ -297,7 +299,11 @@ struct MuscleFreshnessCard: View {
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
                 }
-                if all.isEmpty {
+                if !ready {
+                    Text("Loading history…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                } else if all.isEmpty {
                     Text("Log a workout to see how recovered each muscle is.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
