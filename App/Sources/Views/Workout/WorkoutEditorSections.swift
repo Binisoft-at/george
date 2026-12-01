@@ -219,10 +219,17 @@ struct WorkoutEditorSections: View {
     // MARK: Parts and roles
 
     /// The (part, role) groups a block can move to: those the plan version being edited supplies
-    /// (anything else would land in the base and change other weeks), else every one.
+    /// (anything else would land in the base and change other weeks), else every one. A block the
+    /// version shows from the base can't move here at all: taking it out of its slot would change
+    /// every week that runs the base.
     private func slotChoices(for block: WorkoutBlock) -> [BlockSlot] {
-        if let owned = state.planVersion?.slots { return owned }
-        return WorkoutPart.allCases.flatMap { part in BlockRole.allCases.map { BlockSlot(part: part, role: $0) } }
+        guard let owned = state.planVersion?.slots else {
+            return WorkoutPart.allCases.flatMap { part in BlockRole.allCases.map { BlockSlot(part: part, role: $0) } }
+        }
+        // In a plan with parts a block without one counts as strength (as in `slotsOwned`).
+        let usesParts = owned.contains { $0.part != nil }
+        let current = BlockSlot(part: block.part ?? (usesParts ? .strength : nil), role: block.role ?? .main)
+        return owned.contains(current) ? owned : []
     }
 
     private func setSlot(_ slot: BlockSlot, of blockID: UUID) {
@@ -324,8 +331,9 @@ struct WorkoutEditorSections: View {
         if block.items.count > 1 {
             Button { content.detach(itemID: item.id) } label: { Label("Remove from Group", systemImage: "link.badge.plus") }
         }
-        if !(block.items.count > 1 || block.style.isGrouped) {
-            SlotMenu(current: block.slot, hasParts: content.hasParts, choices: slotChoices(for: block)) { setSlot($0, of: block.id) }
+        let slots = slotChoices(for: block)
+        if !(block.items.count > 1 || block.style.isGrouped), !slots.isEmpty {
+            SlotMenu(current: block.slot, hasParts: content.hasParts, choices: slots) { setSlot($0, of: block.id) }
         }
         Button { content.moveItem(id: item.id, by: -1) } label: { Label("Move Up", systemImage: "arrow.up") }
         Button { content.moveItem(id: item.id, by: 1) } label: { Label("Move Down", systemImage: "arrow.down") }

@@ -74,6 +74,9 @@ final class V8BandTests: XCTestCase {
         XCTAssertEqual(samples.map(\.value), [30, 22, 16])
         // 22 reps on the same band is no record; a heavier band with fewer reps is.
         XCTAssertEqual(samples.map(\.isRecord), [false, false, true])
+        // "Best" is the heavier band with fewer reps, not the most reps on the lighter one.
+        XCTAssertEqual(ExerciseProgress.best(of: samples, metric: .band)?.series, "Heavy band")
+        XCTAssertEqual(ExerciseProgress.best(of: samples, metric: .band)?.value, 16)
         XCTAssertTrue(ExerciseProgress.samples(history, metric: .oneRepMax).isEmpty)
         XCTAssertTrue(ExerciseProgress.samples(history, metric: .volume).isEmpty)
     }
@@ -109,6 +112,11 @@ final class V8BandTests: XCTestCase {
         XCTAssertEqual(Set(all.map(\.id)).count, 2)
         let more = session(14, [bandRow([done(13, band: "Red")])])
         XCTAssertEqual(StatsEngine.newRecords(in: more, comparedTo: earlier + [other]).first?.detail(), "13 reps · Red band")
+        // The chart's "Best" counts only the band in use now: colours have no order.
+        let colours = ExerciseProgress.samples(StatsEngine.history(of: "name:band row", in: earlier + [other, more]), metric: .band)
+        XCTAssertEqual(colours.map(\.series), ["Red band", "Blue band", "Red band"])
+        XCTAssertEqual(ExerciseProgress.best(of: colours, metric: .band)?.value, 13)
+        XCTAssertEqual(ExerciseProgress.best(of: Array(colours.prefix(2)), metric: .band)?.series, "Blue band")
         // A band item without band text keeps plain reps records.
         let plain = StatsEngine.personalRecords(in: [session(0, [bandRow([done(20)])])])
         XCTAssertEqual(plain.map(\.metric), [.reps])

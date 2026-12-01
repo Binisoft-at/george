@@ -136,6 +136,20 @@ public enum ExerciseProgress {
         }
     }
 
+    /// The best of a series (the chart's "Best"): the highest value – for bands the strongest session
+    /// that compares with the latest one, so a heavier named band beats more reps on a lighter one and
+    /// colours or custom bands only count against the same band.
+    public static func best(of samples: [ProgressSample], metric: ProgressMetric) -> ProgressSample? {
+        guard metric == .band else { return samples.max { $0.value < $1.value } }
+        func measure(_ sample: ProgressSample) -> BandMeasure {
+            let band = sample.series.map { BandLevel.parse($0) ?? BandLevel(label: $0, scale: .custom) }
+            return BandMeasure(band: band, reps: sample.reps ?? Int(sample.value))
+        }
+        guard let latest = samples.last.map(measure) else { return nil }
+        return samples.filter { measure($0).isComparable(with: latest) }
+            .max { measure($1).direction(from: measure($0)) == .up }
+    }
+
     /// Band sessions: the reps on the session's top band (`BandMeasure`), labelled by that band. A
     /// record beats every earlier session it can be compared with – a heavier named band, or more
     /// reps on the same band.

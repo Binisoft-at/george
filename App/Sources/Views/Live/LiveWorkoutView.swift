@@ -818,21 +818,22 @@ struct ProgressionChip: View {
         let last = PreviousPerformanceCache.shared.entry(for: item.exerciseKey, store: store)
         let plan = item.sets.first { !$0.isDone && $0.kind != .warmup }
         let context = LivePlanFacts.shared.context(for: item, last: last, live: live, store: store)
+        let usesBand = item.usesBand(workoutKind: live.session?.kind)
+        // Bands have no kilograms: last time counts by its reps (and its band) only, so the advice
+        // is about reps – never "Go up" to a weight – until the next band is due.
+        let lastSets = usesBand ? last?.sets.map { set -> WorkoutSet in
+            var reps = set
+            reps.weight = nil
+            reps.targetWeight = nil
+            return reps
+        } : last?.sets
         guard let suggestion = ProgressionAdvisor.suggest(
-            lastSets: last?.sets, mode: item.mode, plan: plan, incrementKg: live.unit.toKilograms(live.unit.increment),
+            lastSets: lastSets, mode: item.mode, plan: plan, incrementKg: live.unit.toKilograms(live.unit.increment),
             intensity: live.intensity, loadStatus: loadStatus, context: context
         ) else { return nil }
-        guard item.usesBand(workoutKind: live.session?.kind) else { return suggestion }
-        if let next = ProgressionAdvisor.nextBand(after: suggestion, lastSets: last?.sets ?? [], plan: plan, repRange: context?.repRange) {
-            return next
-        }
-        // Bands have no kilograms: the reps part of the advice only.
-        guard suggestion.weightKg != nil else { return suggestion }
-        guard suggestion.reps != nil else { return nil }
-        var reps = suggestion
-        reps.weightKg = nil
-        if reps.kind == .lighten { reps.kind = .keep }
-        return reps
+        guard usesBand else { return suggestion }
+        return ProgressionAdvisor.nextBand(after: suggestion, lastSets: lastSets ?? [], plan: plan, repRange: context?.repRange)
+            ?? suggestion
     }
 
     /// The highest load status among the exercise's main muscles.
@@ -882,7 +883,6 @@ struct ProgressionChip: View {
         Haptics.success()
     }
 }
-
 
 // MARK: - Sets
 
@@ -1509,7 +1509,9 @@ struct SupersetCard: View {
             }
             StationChips(item: current, offersWarmups: false)
             ValueTiles(item: current, set: set)
-            if (set.effectiveWeight ?? 0) > 0, live.phase == .working || !CoachPrefs.startButton {
+            // A band exercise goes to a lighter band (in `ValueTiles`), never to fewer kilograms.
+            if !current.usesBand(workoutKind: live.session?.kind), (set.effectiveWeight ?? 0) > 0,
+               live.phase == .working || !CoachPrefs.startButton {
                 Button {
                     actions.dropWeight(set.id, current.id)
                 } label: {

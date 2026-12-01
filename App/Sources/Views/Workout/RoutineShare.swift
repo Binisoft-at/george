@@ -57,10 +57,13 @@ struct RoutineSheetData {
     @MainActor
     static func make(template: WorkoutTemplate, library: ExerciseLibrary, unit: WeightUnit, week: Int? = nil) -> RoutineSheetData {
         let stored = template.content
+        let programPlan = template.program?.plan
         let planned = stored.hasPlan && week != nil
-        let content = planned ? WorkoutContent(blocks: stored.prescription(forWeek: week)) : stored
+        // Cardio phases read with the program's intensity guide ("Hard · 4 × 4:00 · RPE 7–8").
+        let content = (planned ? WorkoutContent(blocks: stored.prescription(forWeek: week)) : stored)
+            .applyingZoneGuides(programPlan?.zones ?? [])
         let seconds = planned ? stored.estimatedSeconds(forWeek: week) : content.estimatedSeconds()
-        let weekCount = template.program?.plan?.weekCount
+        let weekCount = programPlan?.weekCount
         let weekLabel = planned ? week.map { w in "Week \(w)" + (weekCount.map { " of \($0)" } ?? "") } : nil
         return RoutineSheetData(title: template.name, subtitle: template.subtitle, weekLabel: weekLabel,
                                 minutes: max(1, Int((Double(seconds) / 60).rounded())),

@@ -165,7 +165,8 @@ struct ItemEditorSheet: View {
         if old.equipment != new.equipment { fields.insert(.equipment) }
         if old.tempo != new.tempo { fields.insert(.tempo) }
         if old.perSide != new.perSide { fields.insert(.perSide) }
-        if old.sets.map(\.targetLoad) != new.sets.map(\.targetLoad) { fields.insert(.bandLoad) }
+        // Only a band goes to every week; other loads are planned week by week.
+        if usesBand, old.sets.map(\.targetLoad) != new.sets.map(\.targetLoad) { fields.insert(.bandLoad) }
         return fields
     }
 

@@ -861,7 +861,9 @@ struct ValuePadSheet: View {
             result.append(Chip(title: title, value: rounded))
         }
         let index = item.sets.firstIndex { $0.id == set.id } ?? 0
-        if let match = LastTime.matching(set, in: item, previous: PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store)) {
+        // A cardio phase has no "last time" of its own (the same machine as an exercise isn't it).
+        if item.isExerciseItem,
+           let match = LastTime.matching(set, in: item, previous: PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store)) {
             add("last time", shown(match.value(field, inSession: true)))
         }
         if index > 0 { add("previous set", shown(item.sets[index - 1].value(field, inSession: true))) }

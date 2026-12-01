@@ -427,7 +427,8 @@ struct ExerciseProgressChart: View {
 
     private func summary(_ samples: [ProgressSample], metric: ProgressMetric) -> some View {
         let records = samples.filter(\.isRecord).count
-        let best = samples.max { $0.value < $1.value }
+        // Bands: the strongest comparable session, never the most reps on a lighter band.
+        let best = ExerciseProgress.best(of: samples, metric: metric)
         return HStack(alignment: .firstTextBaseline, spacing: 16) {
             if let last = samples.last {
                 VStack(alignment: .leading, spacing: 0) {
