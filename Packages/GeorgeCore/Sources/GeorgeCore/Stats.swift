@@ -335,11 +335,6 @@ public enum StatsEngine {
     /// The comparable measure of one exercise's done sets: best e1RM for weighted reps, total reps for
     /// bodyweight reps, the top band and its reps for band reps (`BandMeasure`, never kg), longest hold
     /// for timed sets.
-    static func measure(of item: WorkoutItem, workoutKind: WorkoutKind? = nil) -> (ExerciseComparison.Measure, Double)? {
-        measured(item, workoutKind: workoutKind).map { ($0.measure, $0.value) }
-    }
-
-    /// `measure(of:)` with the band of a band exercise.
     static func measured(_ item: WorkoutItem, workoutKind: WorkoutKind?) -> (measure: ExerciseComparison.Measure, value: Double, band: BandMeasure?)? {
         let done = item.sets.filter { $0.isDone && $0.kind != .warmup }
         guard !done.isEmpty else { return nil }

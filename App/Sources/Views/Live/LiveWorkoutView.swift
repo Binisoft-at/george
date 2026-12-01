@@ -828,9 +828,11 @@ struct ProgressionChip: View {
         }
         // Bands have no kilograms: the reps part of the advice only.
         guard suggestion.weightKg != nil else { return suggestion }
-        guard let reps = suggestion.reps else { return nil }
-        return ProgressionSuggestion(kind: suggestion.kind == .lighten ? .keep : suggestion.kind, weightKg: nil, reps: reps,
-                                     reason: suggestion.reason)
+        guard suggestion.reps != nil else { return nil }
+        var reps = suggestion
+        reps.weightKg = nil
+        if reps.kind == .lighten { reps.kind = .keep }
+        return reps
     }
 
     /// The highest load status among the exercise's main muscles.
