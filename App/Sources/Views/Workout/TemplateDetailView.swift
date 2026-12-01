@@ -141,7 +141,9 @@ private struct TemplateDocument: View {
             ReorderBlocksSheet(content: editorContent)
         }
         .sheet(isPresented: $showStartOptions) {
-            StartOptionsSheet(template: template)
+            // Like Start: a planned session of this template (today's, or one missed in the last two
+            // days) is the one the options change and start – no second workout next to it.
+            StartOptionsSheet(template: template, session: store.plannedSession(for: template))
         }
         .sheet(isPresented: $showPlan) {
             NavigationStack {
