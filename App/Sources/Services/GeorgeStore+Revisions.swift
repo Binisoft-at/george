@@ -28,6 +28,23 @@ extension GeorgeStore {
         return (try? context.fetch(descriptor)) ?? []
     }
 
+    /// The performed workouts made from one template, with their content (the template page's history
+    /// fetches them the same way). A store that can't run the predicate gets them filtered from every
+    /// performed workout.
+    func fetchPerformedSessions(of templateID: UUID) -> [WorkoutSession] {
+        let id: UUID? = templateID
+        let completed = SessionStatus.completed.rawValue
+        let partial = SessionStatus.partial.rawValue
+        let descriptor = FetchDescriptor<WorkoutSession>(predicate: #Predicate { session in
+            session.templateID == id && (session.statusRaw == completed || session.statusRaw == partial)
+        })
+        do {
+            return try context.fetch(descriptor)
+        } catch {
+            return fetchPerformedSessions().filter { $0.templateID == templateID }
+        }
+    }
+
     /// Workouts that started, are planned, ended or were created on or after `start` – a superset of
     /// those dated then (`date`, `plannedDate`); callers filter exactly. Fetched with a predicate
     /// instead of every workout with its content; a store that can't run it gets the full list,

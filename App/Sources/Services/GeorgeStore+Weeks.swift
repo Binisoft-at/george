@@ -15,10 +15,21 @@ extension GeorgeStore {
     }
 
     /// The stage (the week whose prescription was used) of this template's latest performed plan
-    /// session before `date`; nil when none was performed from a plan.
-    func lastPerformedStage(of template: WorkoutTemplate, before date: Date) -> Int? {
+    /// session before `date` (nil: any day); nil when none was performed from a plan.
+    func lastPerformedStage(of template: WorkoutTemplate, before date: Date?) -> Int? {
+        let isBefore = { (day: Date) in date.map { day < $0 } ?? true }
+        guard SessionHistory.shared.isReady(self) else {
+            // At launch the history is still read off the main thread (`SessionHistory.prewarm`): only
+            // this template's workouts are read here, newest first, until one was made from a plan.
+            let sessions = fetchPerformedSessions(of: template.id).filter { isBefore($0.date) }
+            for session in sessions.sorted(by: { $0.date != $1.date ? $0.date > $1.date : $0.id.uuidString > $1.id.uuidString })
+            where WorkoutContent.storedData(session.contentData, mayContain: .origin) {
+                if let origin = session.content.origin { return origin.selection.stage }
+            }
+            return nil
+        }
         let ids = Set(fetchPerformedSessions(scalarsOnly: true)
-            .filter { $0.templateID == template.id && $0.date < date }
+            .filter { $0.templateID == template.id && isBefore($0.date) }
             .map(\.id))
         guard !ids.isEmpty else { return nil }
         // The shared history has the content decoded already, oldest first.

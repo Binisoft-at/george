@@ -602,8 +602,10 @@ final class PlanListCache {
         refresh(store)
         let lineKey = LineKey(template: template.id, day: store.calendar.startOfDay(for: date))
         if let kept = lines[lineKey] { return kept }
-        // The history is read once, and only when a template of a plan asks.
+        // The history is read once, and only when a template of a plan asks – at launch, before it is
+        // in, only this template's workouts.
         let line = store.uncachedWeekLine(for: template, on: date) {
+            guard SessionHistory.shared.isReady(store) else { return store.lastPerformedStage(of: template, before: nil) }
             if self.lastStages == nil { self.lastStages = store.lastPerformedStages() }
             return self.lastStages?[template.id]
         }
