@@ -1,0 +1,77 @@
+import XCTest
+@testable import GeorgeCore
+
+/// v8 follow-ups: the cardio recap on the finish screen, the watch's phase and band flags, the
+/// template page's Start hint, working volume without band kilograms and the library's earlier
+/// match for notes. Neutral data only.
+final class V8FollowUpTests: XCTestCase {
+    // MARK: - Fixtures
+
+    private func phaseItem(_ kind: PhaseKind, minutes: Int, sets count: Int = 1) -> WorkoutItem {
+        WorkoutItem(name: "Bike", kind: .cardio, mode: .time,
+                    sets: (0..<count).map { _ in WorkoutSet(targetSeconds: minutes * 60) },
+                    restSeconds: 0, phase: CardioPhase(kind: kind))
+    }
+
+    /// 8 min warm-up, 4 × 4 min hard with 3 min active recovery between, 5 min cool-down.
+    private func cardioBlocks(part: WorkoutPart? = .cardio) -> [WorkoutBlock] {
+        [
+            WorkoutBlock(section: "CARDIO", items: [phaseItem(.warmUp, minutes: 8)], part: part),
+            WorkoutBlock(section: "CARDIO", style: .interval, rounds: 4, restAfterRoundSeconds: 0,
+                         items: [phaseItem(.hard, minutes: 4, sets: 4), phaseItem(.activeRecovery, minutes: 3, sets: 3)],
+                         part: part, roundRest: .betweenRounds),
+            WorkoutBlock(section: "CARDIO", items: [phaseItem(.coolDown, minutes: 5)], part: part),
+        ]
+    }
+
+    private func strengthBlock(part: WorkoutPart? = .strength) -> WorkoutBlock {
+        WorkoutBlock(section: "STRENGTH",
+                     items: [WorkoutItem(name: "Goblet Squat", sets: [WorkoutSet(targetReps: "8"), WorkoutSet(targetReps: "8")], restSeconds: 90)],
+                     part: part)
+    }
+
+    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+    // MARK: - Cardio recap on the finish screen
+
+    func testFinishRecapShowsTheCardioPartOnceAPhaseRan() {
+        var content = WorkoutContent(blocks: [strengthBlock()] + cardioBlocks())
+        let cardioIDs = content.phaseSteps(in: .cardio).map(\.setID)
+        XCTAssertEqual(cardioIDs.count, 9)
+        // Not started, or skipped: nothing to recap or add details to.
+        XCTAssertTrue(content.finishRecapSteps().isEmpty)
+        var skipped = content
+        skipped.skipOpenSets(in: .cardio, at: start)
+        XCTAssertTrue(skipped.finishRecapSteps().isEmpty)
+        // Stopped at once (0 s) counts as not run.
+        var stoppedAtZero = content
+        stoppedAtZero.stopSet(id: cardioIDs[0], elapsedSeconds: 0, at: start)
+        XCTAssertTrue(stoppedAtZero.finishRecapSteps().isEmpty)
+        // One phase stopped after it ran: every phase of the cardio part, in the order they run.
+        var stopped = content
+        stopped.stopSet(id: cardioIDs[0], elapsedSeconds: 120, at: start)
+        XCTAssertEqual(stopped.finishRecapSteps().map(\.setID), cardioIDs)
+        // Done phases: the same steps; the strength part's sets are never in it.
+        content.toggleSet(id: cardioIDs[1], at: start)
+        XCTAssertEqual(content.finishRecapSteps().map(\.setID), cardioIDs)
+        XCTAssertEqual(content.finishRecapSteps().first?.offset, 0)
+    }
+
+    func testFinishRecapLeavesAPhaseWarmUpOfTheStrengthPartOut() {
+        var content = WorkoutContent(blocks: [WorkoutBlock(items: [phaseItem(.warmUp, minutes: 5)], part: .strength, role: .warmUp),
+                                              strengthBlock()] + cardioBlocks())
+        let warmUp = content.blocks[0].items[0].sets[0].id
+        content.toggleSet(id: warmUp, at: start)
+        XCTAssertTrue(content.finishRecapSteps().isEmpty, "only the strength part's warm-up ran")
+        // A workout of phases without parts: all of its phases.
+        var plain = WorkoutContent(blocks: cardioBlocks(part: nil))
+        XCTAssertFalse(plain.hasParts)
+        let ids = plain.phaseSteps().map(\.setID)
+        plain.toggleSet(id: ids[0], at: start)
+        XCTAssertEqual(plain.finishRecapSteps().map(\.setID), ids)
+        // A plain strength workout has no recap.
+        var strength = WorkoutContent(blocks: [strengthBlock(part: nil)])
+        strength.toggleSet(id: strength.blocks[0].items[0].sets[0].id, at: start)
+        XCTAssertTrue(strength.finishRecapSteps().isEmpty)
+    }
+}

@@ -114,6 +114,10 @@ struct FinishCelebrationView: View {
     @State private var templateUndo: (() -> Void)?
     @State private var recap: WorkoutRecap?
     @State private var skipped = false
+    /// The finished workout and its cardio part's phases once one ran: the cardio recap with the
+    /// optional "Add details", saved into the workout.
+    @State private var finished = WorkoutContent()
+    @State private var cardioSteps: [PhaseStep] = []
 
     private var motivation: MotivationStyle { MotivationStyle(rawValue: motivationRaw) ?? .full }
     /// No moving background, confetti or staged reveal with Reduce Motion (or celebrations off).
@@ -127,6 +131,7 @@ struct FinishCelebrationView: View {
                     if let recap {
                         hero(recap)
                         if stage >= 2 { stats(recap).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                        if stage >= 2, !cardioSteps.isEmpty { cardioCard.transition(.opacity) }
                         if stage >= 2, let comparison = summary.comparison { comparisonCard(comparison).transition(.opacity) }
                         if stage >= 2 { templateCard.transition(.opacity) }
                         if stage >= 3, !recap.records.isEmpty { records(recap).transition(.scale(scale: 0.9).combined(with: .opacity)) }
@@ -253,6 +258,21 @@ struct FinishCelebrationView: View {
             return "Beat last time on \(comparison.up) of \(comparison.exercises.count)"
         }
         return recap.headline
+    }
+
+    /// How the cardio part went ("Cardio done", "ended early") and its optional details – the same
+    /// card as on the live phase page, written into the finished workout.
+    private var cardioCard: some View {
+        CardioRecapCard(steps: cardioSteps, content: finished) { change in
+            guard let session = store.session(id: summary.sessionID) else { return }
+            var content = session.content
+            change(&content)
+            guard session.storeContent(content) else { return }
+            store.save()
+            finished = content
+        }
+        .padding(16)
+        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
     }
 
     private func comparisonCard(_ comparison: SessionComparison) -> some View {
@@ -570,6 +590,8 @@ struct FinishCelebrationView: View {
         if let session = store.session(id: summary.sessionID) {
             recap = WorkoutRecap.make(session: session, store: store, muscles: muscles, health: health,
                                       records: summary.records, energyKcal: summary.energyKcal, averageHeartRate: summary.averageHeartRate)
+            finished = session.content
+            cardioSteps = finished.finishRecapSteps()
             if summary.canUpdateTemplate {
                 // The exact lines the update would write (heavier loads; all changes when the sets or
                 // exercises changed) – the card shows them before anything is saved. A plan template

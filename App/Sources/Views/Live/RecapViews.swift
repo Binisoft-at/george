@@ -548,14 +548,18 @@ struct RecapOverviewSection: View {
 
 /// After a run of cardio phases: what was done ("30:05 · 4 of 4 phases · 4/4 hard") against the
 /// planned minutes (shown as planned – never as measured zone minutes), and an optional "Add details"
-/// (watts, resistance, cadence, heart rate, RPE). Nothing here is ever asked for.
+/// (watts, resistance, cadence, heart rate, RPE). Nothing here is ever asked for. Shown on the live
+/// phase page and on the finish screen; the caller gives it its card background.
 struct CardioRecapCard: View {
     let steps: [PhaseStep]
-    @Environment(LiveWorkoutController.self) private var live
+    /// The workout the phases are in, and how a change to it is saved (live: through the controller;
+    /// the finish screen: into the stored workout).
+    let content: WorkoutContent
+    let edit: ((inout WorkoutContent) -> Void) -> Void
     @State private var showDetails = false
 
     var body: some View {
-        let sets = steps.compactMap { live.content.set(id: $0.setID) }
+        let sets = steps.compactMap { content.set(id: $0.setID) }
         VStack(alignment: .leading, spacing: 10) {
             heading(sets)
                 .font(.headline)
@@ -579,9 +583,8 @@ struct CardioRecapCard: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card()
         .sheet(isPresented: $showDetails) {
-            CardioDetailsSheet(steps: steps)
+            CardioDetailsSheet(steps: steps, content: content, edit: edit)
         }
     }
 
@@ -612,7 +615,8 @@ struct CardioRecapCard: View {
 /// ones) or one phase. Saved on the phase sets (`cardio`, `rpe`).
 struct CardioDetailsSheet: View {
     let steps: [PhaseStep]
-    @Environment(LiveWorkoutController.self) private var live
+    let content: WorkoutContent
+    let edit: ((inout WorkoutContent) -> Void) -> Void
     @Environment(\.dismiss) private var dismiss
     /// nil: every hard phase (every phase when there are no hard ones).
     @State private var target: UUID?
@@ -671,7 +675,7 @@ struct CardioDetailsSheet: View {
     /// The phases that ran: done or stopped.
     private var worked: [PhaseStep] {
         steps.filter { step in
-            guard let set = live.content.set(id: step.setID) else { return false }
+            guard let set = content.set(id: step.setID) else { return false }
             return set.isDone || set.outcome == .stopped
         }
     }
@@ -692,7 +696,7 @@ struct CardioDetailsSheet: View {
 
     /// What the first phase of the choice has already.
     private func load() {
-        let set = targets.first.flatMap { live.content.set(id: $0) }
+        let set = targets.first.flatMap { content.set(id: $0) }
         watts = set?.cardio?.watts
         resistance = set?.cardio?.resistance ?? ""
         cadence = set?.cardio?.cadence.map(Double.init)
@@ -708,9 +712,9 @@ struct CardioDetailsSheet: View {
                                     cadence: whole(cadence), heartRate: whole(heartRate))
         let effort = rpe.map { min(10, max(1, $0)) }
         let ids = targets
-        live.edit { content in
+        edit { workout in
             for id in ids {
-                content.updateSet(id: id) { set in
+                workout.updateSet(id: id) { set in
                     set.cardio = actuals.isEmpty ? nil : actuals
                     set.rpe = effort
                 }

@@ -63,6 +63,18 @@ extension WorkoutContent {
         }
     }
 
+    /// The phases the finish screen recaps: the cardio part's (every phase in a workout without
+    /// parts), once one of them ran – done, or stopped after it ran. Empty when none ran: then there
+    /// is nothing to add details to.
+    public func finishRecapSteps() -> [PhaseStep] {
+        let steps = phaseSteps(in: hasParts ? .cardio : nil)
+        let ran = steps.contains { step in
+            guard let set = set(id: step.setID) else { return false }
+            return set.isDone || (set.outcome == .stopped && (set.seconds ?? 0) > 0)
+        }
+        return ran ? steps : []
+    }
+
     /// The open phase that runs after the phase at `ref`: the next open set in the planned order of
     /// the same segment, forward only – never back to an earlier one. Nil at the segment's end.
     public func chainedPhase(after ref: SetRef) -> SetRef? {
