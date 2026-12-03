@@ -465,6 +465,8 @@ struct LogPastWorkoutSheet: View {
     /// A workout with strength and cardio: its parts, and which of them were done.
     @State private var parts: [WorkoutPart] = []
     @State private var doneParts: PartChoice = .both
+    /// The plan week it is logged for ("W9", "W6 · calendar W8"); nil without a plan.
+    @State private var weekLabel: String?
 
     /// "I did UPPER but forgot to track it": started a workout's length ago, so it ends now.
     init(template: WorkoutTemplate, onDone: (() -> Void)? = nil) {
@@ -503,6 +505,9 @@ struct LogPastWorkoutSheet: View {
             Section {
                 DatePicker("Started", selection: $date, in: ...latestStart, displayedComponents: [.date, .hourAndMinute])
                 Stepper("Duration: \(Format.minutes(Double(minutes * 60)))", value: $minutes, in: 5...240, step: 5)
+                if let weekLabel {
+                    LabeledContent("Week", value: weekLabel)
+                }
             } footer: {
                 Text(setsFooter)
             }
@@ -530,6 +535,10 @@ struct LogPastWorkoutSheet: View {
         // A longer workout must still end by now: the start moves back.
         .onChange(of: minutes) { _, newMinutes in
             date = PastLog.clamped(date, minutes: newMinutes, now: Date())
+        }
+        // Another day may be another plan week.
+        .onChange(of: date) { _, _ in
+            if didLoad, let template { loadWeek(of: template) }
         }
         .navigationTitle(session == nil ? "Log Past Workout" : "Mark as Done")
         .inlineTitle()
@@ -562,8 +571,7 @@ struct LogPastWorkoutSheet: View {
         if let template {
             minutes = store.defaultMinutes(for: template)
             date = Date().addingTimeInterval(-Double(minutes * 60))
-            let stage = store.stageChoice(for: template).selection.stage
-            parts = WorkoutContent(blocks: template.content.prescription(forWeek: stage)).presentParts
+            loadWeek(of: template)
             doneParts = .both
         } else if let session {
             minutes = max(5, min(240, store.defaultMinutes(for: session)))
@@ -571,7 +579,16 @@ struct LogPastWorkoutSheet: View {
             let content = session.content
             parts = content.presentParts
             doneParts = PartChoice(parts: content.plannedParts)
+            weekLabel = content.origin?.stageLabel
         }
+    }
+
+    /// The week a workout of `template` started at `date` is logged for – the one Start would run
+    /// then (`logPastSession` resolves it the same way) – and that week's parts.
+    private func loadWeek(of template: WorkoutTemplate) {
+        let choice = store.stageChoice(for: template, on: date)
+        weekLabel = choice.label
+        parts = WorkoutContent(blocks: template.content.prescription(forWeek: choice.selection.stage)).presentParts
     }
 
     /// The parts done, for a workout with more than one (nil: it has none to choose).
