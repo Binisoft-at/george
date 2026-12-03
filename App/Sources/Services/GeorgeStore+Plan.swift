@@ -517,6 +517,11 @@ extension GeorgeStore {
     /// The latest performed plan session of `template`: its week and day (Start options: "last done:
     /// week 8 (Fri 22 Jan)"). Nil when none was performed from a plan.
     func lastPlanSession(of template: WorkoutTemplate) -> (stage: Int, date: Date)? {
+        guard SessionHistory.shared.isReady(self) else {
+            // At launch, before the shared history is in: this template's workouts only.
+            guard let latest = latestPlanSessionReadingOwn(template, before: nil) else { return nil }
+            return latest.origin.selection.stage.map { (stage: $0, date: latest.date) }
+        }
         let ids = Set(fetchPerformedSessions(scalarsOnly: true).filter { $0.templateID == template.id }.map(\.id))
         guard !ids.isEmpty else { return nil }
         for record in SessionHistory.shared.records(self).reversed() where ids.contains(record.id) {

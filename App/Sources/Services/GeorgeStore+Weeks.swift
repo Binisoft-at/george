@@ -21,14 +21,7 @@ extension GeorgeStore {
     func lastPerformedStage(of template: WorkoutTemplate, before date: Date?) -> Int? {
         let isBefore = { (day: Date) in date.map { day < $0 } ?? true }
         guard SessionHistory.shared.isReady(self) else {
-            // At launch the history is still read off the main thread (`SessionHistory.prewarm`): only
-            // this template's workouts are read here, newest first, until one was made from a plan.
-            let sessions = fetchPerformedSessions(of: template.id).filter { isBefore($0.date) }
-            for session in sessions.sorted(by: { $0.date != $1.date ? $0.date > $1.date : $0.id.uuidString > $1.id.uuidString })
-            where WorkoutContent.storedData(session.contentData, mayContain: .origin) {
-                if let origin = session.content.origin { return origin.selection.stage }
-            }
-            return nil
+            return latestPlanSessionReadingOwn(template, before: date)?.origin.selection.stage
         }
         let ids = Set(fetchPerformedSessions(scalarsOnly: true)
             .filter { $0.templateID == template.id && isBefore($0.date) }
@@ -38,6 +31,19 @@ extension GeorgeStore {
         for record in SessionHistory.shared.records(self).reversed() where ids.contains(record.id) {
             guard let origin = record.content.origin else { continue }
             return origin.selection.stage
+        }
+        return nil
+    }
+
+    /// This template's latest performed plan session before `date` (nil: any day), its origin and day,
+    /// without the shared history: at launch that is still read off the main thread
+    /// (`SessionHistory.prewarm`), so only this template's workouts are read, newest first (the
+    /// history's order), until one was made from a plan.
+    func latestPlanSessionReadingOwn(_ template: WorkoutTemplate, before date: Date?) -> (origin: SessionOrigin, date: Date)? {
+        let sessions = fetchPerformedSessions(of: template.id).filter { session in date.map { session.date < $0 } ?? true }
+        for session in sessions.sorted(by: { $0.date != $1.date ? $0.date > $1.date : $0.id.uuidString > $1.id.uuidString })
+        where WorkoutContent.storedData(session.contentData, mayContain: .origin) {
+            if let origin = session.content.origin { return (origin, session.date) }
         }
         return nil
     }
