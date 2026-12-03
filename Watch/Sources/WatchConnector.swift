@@ -136,7 +136,7 @@ final class WatchConnector: NSObject, WCSessionDelegate {
     private static let cacheKey = "george.watch.snapshot"
     private static let dismissedSummariesKey = "george.watch.dismissedSummaries"
     /// The phone drops starts older than this; the watch gives up waiting then too.
-    static let startLifetime: TimeInterval = 120
+    nonisolated static let startLifetime: TimeInterval = 120
     /// How long to wait for the live workout once the phone has the start.
     private static let startReplyWait: TimeInterval = 30
     /// A finish summary is offered this long after the workout was saved.

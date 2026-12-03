@@ -112,9 +112,9 @@ public enum LooseParse {
             case "", "s", "sec", "secs", "second", "seconds": total += value
             case "m", "min", "mins", "minute", "minutes", "'": total += value * 60
             case "h", "hr", "hrs", "hour", "hours": total += value * 3600
-            case "sek", "sekunde", "sekunden" where extended: total += value
+            case "sek" where extended, "sekunde" where extended, "sekunden" where extended: total += value
             case "minuten" where extended: total += value * 60
-            case "std", "stunde", "stunden" where extended: total += value * 3600
+            case "std" where extended, "stunde" where extended, "stunden" where extended: total += value * 3600
             default: return false
             }
             matchedAny = true
