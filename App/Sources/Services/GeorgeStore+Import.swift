@@ -3,6 +3,9 @@ import SwiftData
 import BinisoftKit
 import GeorgeCore
 
+/// GeorgeCore's import plan (BinisoftKitCore has a generic `ImportPlan` of its own).
+typealias ImportPlan = GeorgeCore.ImportPlan
+
 /// A program CSV into the store: what the import will do (GeorgeCore `ImportPlanner`, shown by the
 /// preview) and doing it in one save – an update keeps the template (same id, so history, "last time"
 /// and links stay), new programs and templates are inserted, untouched planned sessions are made
