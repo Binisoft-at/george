@@ -74,4 +74,33 @@ final class V8FollowUpTests: XCTestCase {
         strength.toggleSet(id: strength.blocks[0].items[0].sets[0].id, at: start)
         XCTAssertTrue(strength.finishRecapSteps().isEmpty)
     }
+
+    // MARK: - Watch: phases and bands
+
+    func testWatchExercisesSayWhichArePhasesAndWhichUseABand() throws {
+        let bandRow = WorkoutItem(name: "Row", sets: [WorkoutSet(targetReps: "12", targetWeight: 20)])
+        let content = WorkoutContent(blocks: [
+            strengthBlock(),
+            WorkoutBlock(items: [WorkoutItem(name: "Face Pull", sets: [WorkoutSet(targetReps: "15", targetLoad: "Medium band")])], part: .strength),
+            WorkoutBlock(items: [bandRow], part: .strength),
+        ] + cardioBlocks())
+        let exercises = WatchLiveState.exercises(from: content, unit: .kg, workoutKind: .gym)
+        XCTAssertEqual(exercises.map(\.name), ["Goblet Squat", "Face Pull", "Row", "Warm-up", "Hard", "Active recovery", "Cool-down"])
+        XCTAssertEqual(exercises.map(\.isPhase), [nil, nil, nil, true, true, true, true])
+        // The phone's rule: the load reads as a band; in a band workout every exercise without a kind.
+        XCTAssertEqual(exercises.map(\.usesBand), [nil, true, nil, nil, nil, nil, nil])
+        XCTAssertEqual(WatchLiveState.exercises(from: content, unit: .kg, workoutKind: .band).map(\.usesBand),
+                       [true, true, true, nil, nil, nil, nil], "phases never use a band")
+        // Plain exercises encode exactly as before (no new keys); older phones' exercises decode without.
+        let plain = try XCTUnwrap(JSONSerialization.jsonObject(with: WatchWire.encoder.encode(exercises[0])) as? [String: Any])
+        XCTAssertNil(plain["isPhase"])
+        XCTAssertNil(plain["usesBand"])
+        var band = try XCTUnwrap(JSONSerialization.jsonObject(with: WatchWire.encoder.encode(exercises[1])) as? [String: Any])
+        XCTAssertEqual(band["usesBand"] as? Bool, true)
+        XCTAssertEqual(try WatchWire.decoder.decode(WatchExercise.self, from: WatchWire.encoder.encode(exercises[4])), exercises[4])
+        band.removeValue(forKey: "usesBand")
+        let old = try WatchWire.decoder.decode(WatchExercise.self, from: JSONSerialization.data(withJSONObject: band))
+        XCTAssertNil(old.usesBand)
+        XCTAssertNil(old.isPhase)
+    }
 }

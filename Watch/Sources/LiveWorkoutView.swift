@@ -104,7 +104,8 @@ private struct WorkingLayout: View {
                     Button {
                         onLog(SetLogTarget(
                             exerciseName: due.exercise.name, workoutSet: due.set, number: due.number,
-                            setCount: due.of, isCurrent: due.set.id == live.currentSetID
+                            setCount: due.of, isCurrent: due.set.id == live.currentSetID,
+                            usesBand: due.exercise.usesBand == true
                         ))
                     } label: {
                         Text(due.set.label.isEmpty ? "Set \(due.number)" : due.set.label)
@@ -273,7 +274,7 @@ private struct HoldLayout: View {
                 CountdownRing(remaining: side.remaining(at: date), total: side.seconds, tint: .green, caption: "SIDE \(side.number)")
                     .frame(width: 80, height: 80)
             } else {
-                CountdownRing(remaining: remaining, total: Double(live.timedSetSeconds ?? 0), tint: .green, caption: "HOLD")
+                CountdownRing(remaining: remaining, total: Double(live.timedSetSeconds ?? 0), tint: .green, caption: caption)
                     .frame(width: 80, height: 80)
             }
             if let due = live.due {
@@ -293,6 +294,13 @@ private struct HoldLayout: View {
             LivePrompts(live: live)
         }
         .frame(maxWidth: .infinity)
+    }
+
+    /// "HOLD", or the phase's title ("HARD") for a cardio phase running without the phone's phase
+    /// schedule (one in a block of exercises, or started here before the phone answered).
+    private var caption: String {
+        guard let due = live.due, due.exercise.isPhase == true else { return "HOLD" }
+        return due.exercise.name.uppercased()
     }
 }
 

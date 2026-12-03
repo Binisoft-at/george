@@ -9,6 +9,8 @@ struct SetLogTarget: Identifiable {
     let setCount: Int
     /// The plan's current set (only then "Can't finish?" is offered).
     let isCurrent: Bool
+    /// A band exercise (the phone's `usesBand`): its load is a band level, never a lighter weight.
+    var usesBand = false
 
     var id: UUID { workoutSet.id }
 }
@@ -79,7 +81,7 @@ struct SetLogSheet: View {
     }
 
     private var canLowerWeight: Bool {
-        target.isCurrent && tracksReps && tracksWeight && !lighterWeights.isEmpty
+        target.isCurrent && !target.usesBand && tracksReps && tracksWeight && !lighterWeights.isEmpty
     }
 
     var body: some View {

@@ -2666,7 +2666,7 @@ final class LiveWorkoutController {
             resumedAt: session.resumedAt, isPaused: session.resumedAt == nil,
             restEndsAt: restEndsAt, restTotalSeconds: restEndsAt == nil ? nil : restTotal,
             currentSetID: currentSet?.id,
-            exercises: WatchLiveState.exercises(from: content, unit: unit),
+            exercises: WatchLiveState.exercises(from: content, unit: unit, workoutKind: session.kind),
             completedSets: content.completedSets, totalSets: content.totalSets,
             setStartedAt: pace.startedAt, lastSetEndedAt: pace.lastSetAt,
             plannedRestSeconds: Int(restBeforeNext), timedSetSeconds: timedTarget,

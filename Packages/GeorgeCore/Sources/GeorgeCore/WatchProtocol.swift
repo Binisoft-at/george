@@ -263,8 +263,14 @@ public struct WatchExercise: Codable, Hashable, Identifiable, Sendable {
     public var section: String?
     public var notes: String?
     public var sets: [WatchSet]
+    /// A cardio phase (`name` is its title, "Hard"). Nil from older phones.
+    public var isPhase: Bool?
+    /// Trained with a band (`WorkoutItem.usesBand(workoutKind:)`): its load is a band level, so the
+    /// watch offers no lighter weight. Nil from older phones.
+    public var usesBand: Bool?
 
-    public init(id: UUID, name: String, detail: String, groupLabel: String?, section: String?, notes: String?, sets: [WatchSet]) {
+    public init(id: UUID, name: String, detail: String, groupLabel: String?, section: String?, notes: String?, sets: [WatchSet],
+                isPhase: Bool? = nil, usesBand: Bool? = nil) {
         self.id = id
         self.name = name
         self.detail = detail
@@ -272,6 +278,8 @@ public struct WatchExercise: Codable, Hashable, Identifiable, Sendable {
         self.section = section
         self.notes = notes
         self.sets = sets
+        self.isPhase = isPhase
+        self.usesBand = usesBand
     }
 
     public var isComplete: Bool { !sets.isEmpty && sets.allSatisfy(\.isDone) }
@@ -416,8 +424,9 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
         return accumulatedSeconds + max(0, date.timeIntervalSince(resumedAt))
     }
 
-    /// Builds the watch representation from workout content.
-    public static func exercises(from content: WorkoutContent, unit: WeightUnit) -> [WatchExercise] {
+    /// Builds the watch representation from workout content. `workoutKind` (the session's) tells
+    /// band exercises whose items have no kind of their own.
+    public static func exercises(from content: WorkoutContent, unit: WeightUnit, workoutKind: WorkoutKind? = nil) -> [WatchExercise] {
         var result: [WatchExercise] = []
         var groupIndex = 0
         for block in content.blocks {
@@ -440,7 +449,8 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
                 // A cardio phase shows its title ("Hard"); the device is in the detail and notes.
                 result.append(WatchExercise(
                     id: item.id, name: item.displayName, detail: item.prescription(unit: unit), groupLabel: label,
-                    section: block.section, notes: item.notes, sets: sets
+                    section: block.section, notes: item.notes, sets: sets,
+                    isPhase: item.phase != nil ? true : nil, usesBand: item.usesBand(workoutKind: workoutKind) ? true : nil
                 ))
             }
         }
