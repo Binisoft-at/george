@@ -25,6 +25,7 @@ struct StartOptionsSheet: View {
     @State private var confirmReplace = false
     /// Start right after the planned session was made again ("Replace your changes?" answered).
     @State private var startAfterReplace = false
+    @State private var cache = ResolutionCache()
 
     init(template: WorkoutTemplate, session: WorkoutSession? = nil) {
         self.template = template
@@ -42,6 +43,33 @@ struct StartOptionsSheet: View {
         var day: Date
         var calendarWeek: Int?
         var last: (stage: Int, date: Date)?
+    }
+
+    /// What the week and the options resolve to: the alternatives the week offers, whether tempo and
+    /// parts can be chosen, the choice (without the reason) and its planned minutes.
+    private struct Resolution {
+        var offered: [PlanAlternative]
+        var hasTempo: Bool
+        var hasParts: Bool
+        var selection: PlanSelection
+        /// "Strength ~65 min · Cardio ~38 min".
+        var planned: String
+        var versionNote: String?
+    }
+
+    private struct ResolutionKey: Equatable {
+        var stage: Int?
+        var alternatives: [String]
+        var easyTempo: Bool
+        var only: PartChoice
+    }
+
+    /// The last resolution, kept between redraws: the reason field redraws the sheet on every
+    /// keystroke, but only the week, the alternatives, tempo and the parts change it. A class, so
+    /// filling it while the sheet draws doesn't redraw it.
+    private final class ResolutionCache {
+        var key: ResolutionKey?
+        var value: Resolution?
     }
 
     var body: some View {
@@ -83,8 +111,8 @@ struct StartOptionsSheet: View {
     // MARK: Form
 
     private func form(_ model: Model) -> some View {
-        let offered = model.content.alternatives(forWeek: stage)
-        let selection = currentSelection(offered: offered, model: model)
+        let resolved = resolution(model)
+        let offered = resolved.offered
         return Form {
             if let plan = model.plan, let header = calendarHeader(model, plan: plan) {
                 Section {
@@ -124,8 +152,8 @@ struct StartOptionsSheet: View {
                     Text("Alternatives this week")
                 }
             }
-            optionsSection(model, offered: offered)
-            plannedSection(model, selection: selection)
+            optionsSection(resolved)
+            plannedSection(resolved)
         }
         .formStyle(.grouped)
     }
@@ -179,16 +207,12 @@ struct StartOptionsSheet: View {
         .accessibilityAddTraits(stage == row.week ? .isSelected : [])
     }
 
-    @ViewBuilder
-    private func optionsSection(_ model: Model, offered: [PlanAlternative]) -> some View {
-        let chosen = alternatives.filter { id in offered.contains { $0.id == id } }
-        let hasTempo = model.content.hasTempoPhases(week: stage, alternatives: chosen)
-        let hasParts = WorkoutContent(blocks: model.content.prescription(forWeek: stage)).presentParts.count > 1
+    private func optionsSection(_ resolution: Resolution) -> some View {
         Section {
-            if hasTempo {
+            if resolution.hasTempo {
                 Toggle("Tempo as Zone 2", isOn: $easyTempo)
             }
-            if hasParts {
+            if resolution.hasParts {
                 Picker("Parts", selection: $only) {
                     ForEach(PartChoice.allCases) { Text($0.title).tag($0) }
                 }
@@ -203,21 +227,11 @@ struct StartOptionsSheet: View {
     }
 
     /// What the choice adds up to: planned minutes per part.
-    private func plannedSection(_ model: Model, selection: PlanSelection) -> some View {
-        let resolved = model.content.resolved(selection, programWeek: model.calendarWeek, plan: model.plan)
-        var parts: [String] = []
-        if resolved.hasParts {
-            for part in resolved.presentParts where !selection.skipParts.contains(part) {
-                let seconds = resolved.plannedSeconds(part: part)
-                if seconds > 0 { parts.append("\(part.displayName) ~\(Int((Double(seconds) / 60).rounded())) min") }
-            }
-        } else if resolved.estimatedSeconds() > 0 {
-            parts.append("~\(Int((Double(resolved.estimatedSeconds()) / 60).rounded())) min")
-        }
-        return Section("Planned") {
-            Text(parts.isEmpty ? "Nothing planned" : parts.joined(separator: " · "))
+    private func plannedSection(_ resolution: Resolution) -> some View {
+        Section("Planned") {
+            Text(resolution.planned)
                 .font(.subheadline)
-            if let note = resolved.origin?.versionNote {
+            if let note = resolution.versionNote {
                 Text(note)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -303,18 +317,41 @@ struct StartOptionsSheet: View {
         reason = selection.reason ?? ""
     }
 
-    private func currentSelection(offered: [PlanAlternative], model: Model) -> PlanSelection {
+    /// The choice resolved, once per week, alternatives, tempo and parts (see `ResolutionCache`).
+    private func resolution(_ model: Model) -> Resolution {
+        let key = ResolutionKey(stage: stage, alternatives: alternatives, easyTempo: easyTempo, only: only)
+        if cache.key == key, let kept = cache.value { return kept }
+        let offered = model.content.alternatives(forWeek: stage)
         let chosen = alternatives.filter { id in offered.contains { $0.id == id } }
-        let tempo = easyTempo && model.content.hasTempoPhases(week: stage, alternatives: chosen)
+        let hasTempo = model.content.hasTempoPhases(week: stage, alternatives: chosen)
         let hasParts = WorkoutContent(blocks: model.content.prescription(forWeek: stage)).presentParts.count > 1
-        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
-        return PlanSelection(stage: stage, alternatives: chosen, easyTempo: tempo, skipParts: hasParts ? only.skipParts : [],
-                             reason: trimmed.isEmpty ? nil : trimmed)
+        let selection = PlanSelection(stage: stage, alternatives: chosen, easyTempo: easyTempo && hasTempo,
+                                      skipParts: hasParts ? only.skipParts : [])
+        let resolved = model.content.resolved(selection, programWeek: model.calendarWeek, plan: model.plan)
+        var parts: [String] = []
+        if resolved.hasParts {
+            for part in resolved.presentParts where !selection.skipParts.contains(part) {
+                let seconds = resolved.plannedSeconds(part: part)
+                if seconds > 0 { parts.append("\(part.displayName) ~\(Int((Double(seconds) / 60).rounded())) min") }
+            }
+        } else if resolved.estimatedSeconds() > 0 {
+            parts.append("~\(Int((Double(resolved.estimatedSeconds()) / 60).rounded())) min")
+        }
+        let value = Resolution(offered: offered, hasTempo: hasTempo, hasParts: hasParts, selection: selection,
+                               planned: parts.isEmpty ? "Nothing planned" : parts.joined(separator: " · "),
+                               versionNote: resolved.origin?.versionNote)
+        cache.key = key
+        cache.value = value
+        return value
     }
 
+    /// The choice with the reason typed.
     private var selection: PlanSelection? {
         guard let model else { return nil }
-        return currentSelection(offered: model.content.alternatives(forWeek: stage), model: model)
+        var selection = resolution(model).selection
+        let trimmed = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        selection.reason = trimmed.isEmpty ? nil : trimmed
+        return selection
     }
 
     private func alternativeBinding(_ id: String) -> Binding<Bool> {
