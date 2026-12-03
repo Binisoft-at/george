@@ -198,6 +198,8 @@ public final class ExerciseCatalog: @unchecked Sendable {
     private let nameTokens: [(exercise: LibraryExercise, tokens: Set<String>)]
     /// `gymNames` by their words (`wordKey`), for the ids this library has.
     private let byGymName: [String: LibraryExercise]
+    /// `nameTokens` with the words read as before v8 (`previousMatch`), made on first use.
+    private var previousNameTokens: [(exercise: LibraryExercise, tokens: Set<String>)]?
     private let lock = NSLock()
     private var fuzzyCache: [String: String] = [:]
     /// Muscles any exercise trains first, sorted (the muscle filter).
@@ -276,6 +278,14 @@ public final class ExerciseCatalog: @unchecked Sendable {
             ?? fuzzyMatch(item.name, kind: item.kind)
     }
 
+    /// What `match` found before v8 – before common gym names, the gym-equipment preference and the
+    /// new readings of "Pull-up" and "Flyes": by id, the exact name or alias, then the closest name
+    /// by its words alone. A user's notes on a library exercise are kept under its id, so notes saved
+    /// for a name-only item under the exercise its name matched then are found with this.
+    public func previousMatch(for item: WorkoutItem) -> LibraryExercise? {
+        exercise(id: item.exerciseID) ?? exercise(named: item.name) ?? fuzzyMatch(item.name, previous: true)
+    }
+
     /// Names gyms use that the word match gets wrong: the stationary bike isn't the air bike, a lat
     /// pulldown is the cable one, a split squat isn't the stretch of that name. Matched by their words,
     /// so "Pull-ups" and "pullup" are "pull up"; they win over the library's own names ("Split Squats").
@@ -312,23 +322,24 @@ public final class ExerciseCatalog: @unchecked Sendable {
 
     /// The exercise whose name (or alias) shares the most words with `name`, when one contains all
     /// the words of the other and they overlap at least half. Exercises with pictures win ties, and
-    /// `preference` decides between names that fit about equally well.
-    public func fuzzyMatch(_ name: String, kind: WorkoutKind? = nil) -> LibraryExercise? {
-        let key = ExerciseCatalog.fold(name).lowercased() + "|" + (kind?.rawValue ?? "")
+    /// `preference` decides between names that fit about equally well. `previous`: as before v8 –
+    /// the words read the old way, the first of equally fitting names wins and `kind` plays no part.
+    public func fuzzyMatch(_ name: String, kind: WorkoutKind? = nil, previous: Bool = false) -> LibraryExercise? {
+        let key = ExerciseCatalog.fold(name).lowercased() + "|" + (previous ? "previous" : (kind?.rawValue ?? ""))
         lock.lock()
         let cached = fuzzyCache[key]
         lock.unlock()
         if let cached { return cached.isEmpty ? nil : byID[cached] }
-        let query = ExerciseCatalog.tokens(name)
+        let query = ExerciseCatalog.tokens(name, previous: previous)
         var best: (rank: Double, exercise: LibraryExercise)?
         if !query.isEmpty {
-            for entry in nameTokens {
+            for entry in previous ? previousTokens() : nameTokens {
                 let common = query.intersection(entry.tokens).count
                 guard common > 0, common == query.count || common == entry.tokens.count else { continue }
                 var score = Double(common) / Double(query.union(entry.tokens).count)
                 if !entry.exercise.images.isEmpty { score += 0.05 }
                 guard score >= 0.5 else { continue }
-                let rank = score + ExerciseCatalog.preference(for: entry.exercise, words: entry.tokens, query: query, kind: kind)
+                let rank = score + (previous ? 0 : ExerciseCatalog.preference(for: entry.exercise, words: entry.tokens, query: query, kind: kind))
                 if rank > (best?.rank ?? -1) { best = (rank, entry.exercise) }
             }
         }
@@ -337,6 +348,17 @@ public final class ExerciseCatalog: @unchecked Sendable {
         fuzzyCache[key] = result?.id ?? ""
         lock.unlock()
         return result
+    }
+
+    private func previousTokens() -> [(exercise: LibraryExercise, tokens: Set<String>)] {
+        lock.lock()
+        defer { lock.unlock() }
+        if let previousNameTokens { return previousNameTokens }
+        let built = exercises.flatMap { exercise in
+            ([exercise.name] + exercise.aliases).map { (exercise: exercise, tokens: ExerciseCatalog.tokens($0, previous: true)) }
+        }
+        previousNameTokens = built
+        return built
     }
 
     /// A nudge between names that fit about equally well: gym equipment before bands, stretches and
@@ -360,6 +382,12 @@ public final class ExerciseCatalog: @unchecked Sendable {
         "lat": "lat", "lats": "lat", "tricep": "triceps", "bicep": "biceps",
         "flye": "fly", "flyes": "fly", "flies": "fly",
     ]
+    /// The word table before v8 (`previousMatch`): "pull-up" was two words, "pullups" was "pull".
+    private static let previousSynonyms: [String: String] = [
+        "db": "dumbbell", "dbs": "dumbbell", "bb": "barbell", "kb": "kettlebell", "ez": "ez",
+        "pullup": "pull", "pullups": "pull", "pushup": "push", "pushups": "push", "chinup": "chin", "chinups": "chin",
+        "situp": "sit", "situps": "sit", "lat": "lat", "lats": "lat", "tricep": "triceps", "bicep": "biceps",
+    ]
     private static let stopwords: Set<String> = ["the", "a", "an", "with", "and", "on", "of", "to", "for", "in"]
     /// Words that make one word with a following "up(s)" or "down(s)": "Pull-up", "pull ups" and
     /// "Pullups" are all "pullup", "Lat Pull-down" is a pulldown.
@@ -367,14 +395,15 @@ public final class ExerciseCatalog: @unchecked Sendable {
     private static let joinDown: Set<String> = ["pull", "push"]
 
     /// Lowercased words without punctuation, plurals and filler ("Dumbbell Curls" → dumbbell, curl).
-    static func tokens(_ text: String) -> Set<String> {
+    /// `previous`: as read before v8, without joining "pull-up" and with the old word table.
+    static func tokens(_ text: String, previous: Bool = false) -> Set<String> {
         let words = fold(text).lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         var result = Set<String>()
         var index = words.startIndex
         while index < words.endIndex {
             var word = words[index]
             index += 1
-            if index < words.endIndex {
+            if !previous, index < words.endIndex {
                 let next = words[index]
                 if joinUp.contains(word) && (next == "up" || next == "ups") || joinDown.contains(word) && (next == "down" || next == "downs") {
                     word += next
@@ -382,7 +411,7 @@ public final class ExerciseCatalog: @unchecked Sendable {
                 }
             }
             guard !stopwords.contains(word) else { continue }
-            if let synonym = synonyms[word] { word = synonym }
+            if let synonym = (previous ? previousSynonyms : synonyms)[word] { word = synonym }
             if word.hasSuffix("sses") { word = String(word.dropLast(2)) }
             else if word.count > 3, word.hasSuffix("s"), !word.hasSuffix("ss"), !word.hasSuffix("us") { word = String(word.dropLast()) }
             result.insert(word)

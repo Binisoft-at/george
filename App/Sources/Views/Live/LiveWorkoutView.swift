@@ -682,12 +682,13 @@ struct LiveExerciseCard: View {
     @Environment(\.liveActions) private var actions
 
     /// The user's own notes and links for this exercise ("Seat 4, red band"), from one index for all
-    /// cards (kept per revision) – no query per card that refetches on every tick.
+    /// cards (kept per revision) – no query per card that refetches on every tick. Two devices' copies
+    /// (before they're merged): the one with notes or links, then the newest. A name-only item also
+    /// finds the notes saved under the exercise its name matched before v8 (`previousMatch`).
     private var userEntry: UserExercise? {
-        let key = item.exerciseID ?? library.exercise(for: item)?.id
-        guard let key else { return nil }
-        // Two devices' copies (before they're merged): the one with notes or links, then the newest.
-        return store.userExercise(forKey: key)
+        if let id = item.exerciseID { return store.userExercise(forKey: id) }
+        if let match = library.exercise(for: item), let entry = store.userExercise(forKey: match.id) { return entry }
+        return library.catalog.previousMatch(for: item).flatMap { store.userExercise(forKey: $0.id) }
     }
 
     var body: some View {

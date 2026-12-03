@@ -151,4 +151,47 @@ final class V8FollowUpTests: XCTestCase {
         let comparison = try XCTUnwrap(StatsEngine.compare(record, templateID: nil, previous: [earlier]))
         XCTAssertEqual(comparison.volumeDelta, 400 - 880)
     }
+
+    // MARK: - Notes under the earlier library match
+
+    private func bundledCatalog() throws -> ExerciseCatalog {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("App/Resources/exercises.json")
+        return try ExerciseCatalog(data: try Data(contentsOf: url))
+    }
+
+    /// Notes are kept under a library id; a name-only item finds the ones saved under the exercise
+    /// its name matched before v8 (checked against the v7 matcher, including its reading of
+    /// "Pull-up" and "Fly"), while the match itself stays the new one.
+    func testPreviousMatchIsWhatTheNameMatchedBeforeV8() throws {
+        let catalog = try bundledCatalog()
+        let expected: [(String, previous: String?, now: String?)] = [
+            ("Lat Pulldown", "george:band-kneeling-lat-pulldown", "fedb:Wide-Grip_Lat_Pulldown"),
+            ("Bike", "fedb:Air_Bike", "fedb:Bicycling_Stationary"),
+            ("Split Squat", "fedb:Split_Squats", "fedb:Split_Squat_with_Dumbbells"),
+            ("Pull-up", "fedb:Scapular_Pull-Up", "fedb:Pullups"),
+            ("Push-up", "fedb:Clock_Push-Up", "fedb:Pushups"),
+            ("Cable Fly", "fedb:Cable_Rear_Delt_Fly", "fedb:Cable_Crossover"),
+            ("Cable Curl", "fedb:Cable_Preacher_Curl", "fedb:Standing_Biceps_Cable_Curl"),
+            ("Lat Pull-down", nil, "fedb:Wide-Grip_Lat_Pulldown"),
+            ("Machine Chest Press", nil, "fedb:Leverage_Chest_Press"),
+            ("Goblet Squat", "fedb:Goblet_Squat", "fedb:Goblet_Squat"),
+            ("Seated Cable Row", "fedb:Seated_Cable_Rows", "fedb:Seated_Cable_Rows"),
+        ]
+        for (name, previous, now) in expected {
+            XCTAssertEqual(catalog.previousMatch(for: WorkoutItem(name: name))?.id, previous, name)
+            XCTAssertEqual(catalog.match(for: WorkoutItem(name: name))?.id, now, name)
+        }
+        // The item's kind played no part then; an id still decides.
+        XCTAssertEqual(catalog.previousMatch(for: WorkoutItem(name: "Lat Pulldown", kind: .gym))?.id, "george:band-kneeling-lat-pulldown")
+        XCTAssertEqual(catalog.previousMatch(for: WorkoutItem(exerciseID: "fedb:Goblet_Squat", name: "Lat Pulldown"))?.id, "fedb:Goblet_Squat")
+        // Every library name and alias matches the same exercise both ways (exact names didn't change).
+        for exercise in catalog.exercises {
+            for name in [exercise.name] + exercise.aliases {
+                XCTAssertEqual(catalog.previousMatch(for: WorkoutItem(name: name))?.id, catalog.exercise(named: name)?.id, name)
+            }
+        }
+    }
 }
