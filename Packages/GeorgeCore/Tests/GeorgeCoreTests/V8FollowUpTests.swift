@@ -103,4 +103,20 @@ final class V8FollowUpTests: XCTestCase {
         XCTAssertNil(old.usesBand)
         XCTAssertNil(old.isPhase)
     }
+
+    // MARK: - Template page: what Start runs
+
+    func testStartHintNamesThePlannedWeekWhenStartPicksUpAPlannedSession() {
+        let behind = StageChoice(selection: PlanSelection(stage: 6), calendarWeek: 8, lastStage: 5, isBehind: true, needsChoice: true,
+                                 label: "W6 · calendar W8")
+        let onTime = StageChoice(selection: PlanSelection(stage: 9), calendarWeek: 9, lastStage: 8, label: "W9")
+        // No planned session: the default week, only when behind (as before).
+        XCTAssertEqual(PlanText.startHint(behind), "Start runs W6 · calendar W8 – behind: last done week 5")
+        XCTAssertNil(PlanText.startHint(onTime))
+        // Start picks up a planned session: its week.
+        XCTAssertEqual(PlanText.startHint(behind, plannedLabel: "W8"), "Start runs your planned W8 – behind: last done week 5")
+        XCTAssertEqual(PlanText.startHint(onTime, plannedLabel: "W8 · calendar W9"), "Start runs your planned W8 · calendar W9")
+        XCTAssertNil(PlanText.startHint(onTime, plannedLabel: "W9"), "the planned week is the default one: nothing to say")
+        XCTAssertNil(PlanText.startHint(onTime, plannedLabel: " "))
+    }
 }

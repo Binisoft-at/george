@@ -65,6 +65,20 @@ public enum PlanText {
         return "behind: last done week \(last)"
     }
 
+    /// The template page's line on what Start runs, when that needs saying: the default week when the
+    /// template is behind ("Start runs W6 · calendar W8 – behind: last done week 5"), or – when Start
+    /// picks up a planned session (`plannedLabel`, its week) – that week, if the template is behind or
+    /// it isn't the default ("Start runs your planned W8 – behind: last done week 5"). Nil otherwise.
+    public static func startHint(_ choice: StageChoice, plannedLabel: String? = nil) -> String? {
+        let behind = behindHint(choice)
+        if let planned = nonEmpty(plannedLabel) {
+            guard behind != nil || planned != choice.label else { return nil }
+            return ["Start runs your planned \(planned)", behind].compactMap { $0 }.joined(separator: " – ")
+        }
+        guard let behind, let label = choice.label else { return nil }
+        return "Start runs \(label) – \(behind)"
+    }
+
     /// The program page's plan line for `date`: "Week 9 of 12 · 25–31 Jan", "Starts Mon 1 Mar · in
     /// 3 days", "Review days · until Tue 25 May", "Plan ended", or "12 weeks" without a start day.
     public static func programLine(plan: ProgramPlan, on date: Date, calendar: Calendar) -> String {

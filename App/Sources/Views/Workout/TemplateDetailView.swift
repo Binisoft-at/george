@@ -60,6 +60,8 @@ private struct TemplateDocument: View {
     @State private var versionContent = WorkoutContent()
     /// The week a Start runs and whether this template is behind (read when the page opens).
     @State private var stageChoice: StageChoice?
+    /// The week of the planned session a Start picks up instead ("W8"), if there is one.
+    @State private var plannedLabel: String?
     @State private var showStartOptions = false
     @Environment(\.scenePhase) private var scenePhase
 
@@ -94,7 +96,7 @@ private struct TemplateDocument: View {
             }
             if readState.isEditable, practice == nil, content.hasPlan || programPlan != nil {
                 TemplateWeekSection(content: content, plan: programPlan, calendar: store.calendar, choice: stageChoice,
-                                    week: $week, version: $version) {
+                                    plannedLabel: plannedLabel, week: $week, version: $version) {
                     commitEdits()
                     showStartOptions = true
                 }
@@ -196,6 +198,7 @@ private struct TemplateDocument: View {
             return
         }
         stageChoice = store.stageChoice(for: template)
+        plannedLabel = store.plannedSession(for: template).flatMap { store.planInfo(for: $0)?.stageLabel }
         guard content.hasPlan else {
             editor.planVersion = nil
             return
@@ -598,6 +601,8 @@ private struct TemplateWeekSection: View {
     let calendar: Calendar
     /// The week a Start runs (nil until read).
     let choice: StageChoice?
+    /// The week of the planned session a Start picks up instead.
+    let plannedLabel: String?
     @Binding var week: Int?
     @Binding var version: VersionKey
     var onOptions: () -> Void
@@ -652,10 +657,10 @@ private struct TemplateWeekSection: View {
                     Chip(text: badge, tint: Tone.infoText)
                 }
             }
-            if let choice, let hint = PlanText.behindHint(choice), let label = choice.label {
-                Text("Start runs \(label) – \(hint)")
+            if let choice, let hint = PlanText.startHint(choice, plannedLabel: plannedLabel) {
+                Text(hint)
                     .font(.caption)
-                    .foregroundStyle(Tone.cautionText)
+                    .foregroundStyle(choice.isBehind ? Tone.cautionText : .secondary)
             }
         }
     }
