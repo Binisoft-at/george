@@ -146,7 +146,7 @@ final class V7NumbersATests: XCTestCase {
         XCTAssertEqual(row.workingVolumeKg, 800)
         let first = session(monday, items: [row])
         XCTAssertEqual(first.content.workingSets, 2)
-        XCTAssertEqual(first.content.workingVolumeKg, 800)
+        XCTAssertEqual(first.workingVolumeKg, 800)
         // The old total still counts the warm-up.
         XCTAssertEqual(first.content.completedSets, 3)
         XCTAssertEqual(first.content.volumeKg, 1000)

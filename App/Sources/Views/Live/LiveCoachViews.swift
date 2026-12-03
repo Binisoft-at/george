@@ -675,7 +675,8 @@ struct LivePanelSheet: View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
             stat("Time", Format.clock(Int(live.elapsed(at: date))), "clock")
             stat("Sets", "\(live.content.completedSets) of \(live.content.totalSets)", "checklist")
-            if live.content.workingVolumeKg > 0 { stat("Volume", Format.volume(live.content.workingVolumeKg, unit: live.unit), "scalemass") }
+            let volume = live.content.workingVolumeKg(workoutKind: live.session?.kind)
+            if volume > 0 { stat("Volume", Format.volume(volume, unit: live.unit), "scalemass") }
             if let hr = live.heartRate { stat("Heart rate", "\(Int(hr)) bpm", "heart.fill") }
         }
     }

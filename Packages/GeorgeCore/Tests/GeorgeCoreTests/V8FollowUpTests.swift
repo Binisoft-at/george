@@ -119,4 +119,36 @@ final class V8FollowUpTests: XCTestCase {
         XCTAssertNil(PlanText.startHint(onTime, plannedLabel: "W9"), "the planned week is the default one: nothing to say")
         XCTAssertNil(PlanText.startHint(onTime, plannedLabel: " "))
     }
+
+    // MARK: - O3: working volume without band kilograms
+
+    func testWorkingVolumeLeavesOutKilogramsTypedOnBandExercises() throws {
+        func done(_ reps: Int, _ kg: Double, load: String? = nil) -> WorkoutSet {
+            WorkoutSet(targetReps: "\(reps)", targetWeight: kg, targetLoad: load, reps: reps, weight: kg, isDone: true)
+        }
+        let squat = WorkoutItem(name: "Goblet Squat", sets: [done(10, 20), done(10, 20)])
+        let bandRow = WorkoutItem(name: "Row", sets: [done(12, 15, load: "Medium band")])
+        let bandByEquipment = WorkoutItem(name: "Face Pull", sets: [done(15, 10)], equipment: "Long band")
+        let gym = WorkoutContent(blocks: [WorkoutBlock(items: [squat, bandRow, bandByEquipment])])
+        // Only the squat is volume; the item's own number is unchanged (the exercise chart guards bands itself).
+        XCTAssertEqual(gym.workingVolumeKg(workoutKind: .gym), 400)
+        XCTAssertEqual(bandRow.workingVolumeKg, 180)
+        XCTAssertEqual(gym.volumeKg, 400 + 180 + 150, "the v7 total is left as it was")
+        // In a band workout an exercise without a kind of its own is a band exercise.
+        XCTAssertEqual(gym.workingVolumeKg(workoutKind: .band), 0)
+        // Without band exercises the number is exactly the sum of the items' working volume, as before.
+        let plain = WorkoutContent(blocks: [WorkoutBlock(items: [squat]), WorkoutBlock(items: [WorkoutItem(name: "Bench Press", sets: [done(8, 60)], perSide: false)])])
+        XCTAssertEqual(plain.workingVolumeKg(workoutKind: .gym), plain.allItems.reduce(0) { $0 + $1.workingVolumeKg })
+        // Every reader of a record uses the same number: the week, the period totals and "vs. last time".
+        let day = Date(timeIntervalSince1970: 1_800_000_000)
+        let calendar = Calendar.training()
+        let record = SessionRecord(id: UUID(), date: day, title: "A", kind: .gym, durationSeconds: 3600, isCompleted: true, content: gym)
+        XCTAssertEqual(record.workingVolumeKg, 400)
+        XCTAssertEqual(StatsEngine.weekly([record], calendar: calendar, weeks: 1, now: day)[0].volumeKg, 400)
+        XCTAssertEqual(StatsEngine.totals(of: [record], in: DateInterval(start: day.addingTimeInterval(-60), duration: 120)).volumeKg, 400)
+        let earlier = SessionRecord(id: UUID(), date: day.addingTimeInterval(-86_400 * 7), title: "A", kind: .gym, durationSeconds: 3600,
+                                    isCompleted: true, content: plain)
+        let comparison = try XCTUnwrap(StatsEngine.compare(record, templateID: nil, previous: [earlier]))
+        XCTAssertEqual(comparison.volumeDelta, 400 - 880)
+    }
 }

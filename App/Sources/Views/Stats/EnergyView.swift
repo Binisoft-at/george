@@ -27,7 +27,7 @@ extension GeorgeStore {
     /// when v7 wrote it.
     func performanceSamples() -> [PerformanceSample] {
         var volumes: [UUID: Double] = [:]
-        for record in SessionHistory.shared.records(self) { volumes[record.id] = record.content.workingVolumeKg }
+        for record in SessionHistory.shared.records(self) { volumes[record.id] = record.workingVolumeKg }
         // The other numbers are fields: the workouts' content isn't loaded again.
         return fetchPerformedSessions(scalarsOnly: true).filter { $0.setCount > 0 }.compactMap { session in
             // One the index hasn't taken in yet comes with the next refresh.

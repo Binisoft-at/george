@@ -442,10 +442,10 @@ final class V8CountingTests: XCTestCase {
         var full = appointments()[0]
         full.markPerformed(parts: [.strength, .cardio], at: date(2026, 11, 22))
         // Three exercises: a warm-up 10 × 20 and two working sets 8 × 40 each.
-        XCTAssertEqual(full.workingVolumeKg, 3 * 2 * 8 * 40)
+        XCTAssertEqual(full.workingVolumeKg(workoutKind: .gym), 3 * 2 * 8 * 40)
         XCTAssertEqual(full.volumeKg, 3 * (10 * 20 + 2 * 8 * 40), "the total, as v7 stored it")
         let week = StatsEngine.weekly([record(full, on: date(2026, 11, 22))], calendar: calendar, weeks: 1, now: date(2026, 11, 22))[0]
-        XCTAssertEqual(week.volumeKg, full.workingVolumeKg)
+        XCTAssertEqual(week.volumeKg, full.workingVolumeKg(workoutKind: .gym))
     }
 
     /// "Working sets" counts exercises only: the done cardio phases of a session are no sets.

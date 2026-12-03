@@ -217,7 +217,7 @@ public enum StatsEngine {
             guard var stat = stats[start] else { continue }
             stat.sessions += 1
             stat.minutes += session.durationSeconds / 60
-            stat.volumeKg += session.content.workingVolumeKg
+            stat.volumeKg += session.workingVolumeKg
             stat.sets += session.content.workingSets
             stat.energyKcal += session.energyKcal
             stat.units += session.units
@@ -397,7 +397,7 @@ public enum StatsEngine {
         }
         guard !comparisons.isEmpty else { return nil }
         return SessionComparison(previousDate: previous.date, exercises: comparisons,
-                                 volumeDelta: session.content.workingVolumeKg - previous.content.workingVolumeKg)
+                                 volumeDelta: session.workingVolumeKg - previous.workingVolumeKg)
     }
 
     /// The trend of one exercise since a date (one point per session, oldest first). A band exercise
@@ -536,7 +536,7 @@ public extension StatsEngine {
             totals.seconds += session.durationSeconds
             // Working sets and volume (no warm-ups; each-side moves count both sides).
             totals.sets += session.content.workingSets
-            totals.volumeKg += session.content.workingVolumeKg
+            totals.volumeKg += session.workingVolumeKg
             totals.units += session.units
             if session.content.hasParts { totals.hasParts = true }
         }

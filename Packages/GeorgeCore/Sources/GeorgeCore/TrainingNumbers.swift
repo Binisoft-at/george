@@ -30,8 +30,16 @@ public extension WorkoutContent {
     var donePhases: Int { allItems.reduce(0) { $0 + ($1.isExerciseItem ? 0 : $1.completedSets) } }
 
     /// Volume of the done working sets (no warm-ups, × 2 for each-side moves) – what Progress, the
-    /// finish screen, the share card and the exercise chart call "Volume".
-    var workingVolumeKg: Double { allItems.reduce(0) { $0 + $1.workingVolumeKg } }
+    /// finish screen, the share card and the exercise chart call "Volume". Kilograms typed on a band
+    /// exercise (`usesBand(workoutKind:)`, with the workout's kind) aren't volume: a band has no weight.
+    func workingVolumeKg(workoutKind: WorkoutKind?) -> Double {
+        allItems.reduce(0) { $0 + ($1.usesBand(workoutKind: workoutKind) ? 0 : $1.workingVolumeKg) }
+    }
+}
+
+public extension SessionRecord {
+    /// The session's working volume (`WorkoutContent.workingVolumeKg(workoutKind:)` with its kind).
+    var workingVolumeKg: Double { content.workingVolumeKg(workoutKind: kind) }
 }
 
 // MARK: - Estimated maxes

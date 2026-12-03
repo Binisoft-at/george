@@ -101,7 +101,7 @@ struct WorkoutRecap: Identifiable, Equatable {
         return WorkoutRecap(
             id: session.id, title: session.title, date: session.startedAt ?? session.date, kind: session.kind,
             duration: session.durationSeconds, completedSets: content.completedSets, totalSets: content.totalSets,
-            volumeKg: content.workingVolumeKg, workingSets: content.workingSets, donePhases: content.donePhases,
+            volumeKg: content.workingVolumeKg(workoutKind: session.kind), workingSets: content.workingSets, donePhases: content.donePhases,
             energyKcal: energy,
             energyIsMeasured: energyIsMeasured,
             averageHeartRate: (heartRate ?? 0) > 0 ? heartRate : nil,

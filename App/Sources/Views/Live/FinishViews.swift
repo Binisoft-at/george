@@ -44,8 +44,9 @@ struct FinishWorkoutSheet: View {
                         stat("Time", Format.minutes(shownDuration))
                         stat("Sets", "\(live.content.completedSets)/\(live.content.totalSets)")
                         // Working volume – the number the finish screen and Progress show.
-                        if live.content.workingVolumeKg > 0 {
-                            stat("Volume", Format.volume(live.content.workingVolumeKg, unit: live.unit))
+                        let volume = live.content.workingVolumeKg(workoutKind: live.session?.kind)
+                        if volume > 0 {
+                            stat("Volume", Format.volume(volume, unit: live.unit))
                         }
                     }
                     if live.content.hasParts {

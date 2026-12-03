@@ -792,7 +792,7 @@ private struct StatsTilesSection: View {
         let energy = EnergyDisplay.choose(measured: shown?.activeEnergy, estimated: session.energyKcal)
         let heartRate = shown?.averageHeartRate ?? 0
         // Working volume (no warm-ups, both sides) – the same number as the share card and Progress.
-        let volume = session.content.workingVolumeKg
+        let volume = session.content.workingVolumeKg(workoutKind: session.kind)
         Section {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
                 tile("Duration", Format.minutes(session.durationSeconds), "clock")

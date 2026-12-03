@@ -2398,7 +2398,8 @@ final class LiveWorkoutController {
                     effort: effort,
                     exercises: done.map(\.name),
                     muscles: Array(Set(done.flatMap { library.muscles(for: $0) })).sorted(),
-                    completedSets: content.completedSets, volumeKg: content.volumeKg,
+                    // Working volume, as the workout stores and shows it (`GeorgeVolumeKg`).
+                    completedSets: content.completedSets, volumeKg: content.workingVolumeKg(workoutKind: session.kind),
                     pauses: span.pauses
                 )
                 if let workoutID = await health.saveWorkout(request) {
