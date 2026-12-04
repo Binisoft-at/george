@@ -90,14 +90,14 @@ private struct HeroSurfaceModifier: ViewModifier {
                 ZStack(alignment: .bottomTrailing) {
                     Color.cardBackground
                     LinearGradient(
-                        colors: [tint.opacity(dark ? 0.30 : 0.16), tint.opacity(dark ? 0.08 : 0.04), .clear],
+                        colors: [tint.opacity(dark ? 0.20 : 0.16), tint.opacity(dark ? 0.05 : 0.04), .clear],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                     if let symbol {
                         Image(systemName: symbol)
                             .font(.system(size: 150, weight: .bold))
-                            .foregroundStyle(tint.opacity(dark ? 0.12 : 0.08))
+                            .foregroundStyle(tint.opacity(dark ? 0.08 : 0.06))
                             .rotationEffect(.degrees(-12))
                             .offset(x: 34, y: 30)
                             .accessibilityHidden(true)
@@ -109,7 +109,7 @@ private struct HeroSurfaceModifier: ViewModifier {
             }
             .overlay {
                 shape.strokeBorder(
-                    LinearGradient(colors: [tint.opacity(dark ? 0.45 : 0.25), Color.primary.opacity(dark ? 0.08 : 0.03)],
+                    LinearGradient(colors: [tint.opacity(dark ? 0.32 : 0.25), Color.primary.opacity(dark ? 0.08 : 0.03)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing),
                     lineWidth: 1
                 )
@@ -330,7 +330,7 @@ struct LiveBackdrop: View {
         ZStack {
             Rectangle().fill(.background)
             LinearGradient(
-                colors: [tint.opacity(dark ? 0.34 : 0.22), tint.opacity(dark ? 0.10 : 0.06), .clear],
+                colors: [tint.opacity(dark ? 0.22 : 0.22), tint.opacity(dark ? 0.06 : 0.06), .clear],
                 startPoint: .top,
                 endPoint: UnitPoint(x: 0.5, y: 0.55)
             )

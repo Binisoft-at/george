@@ -413,9 +413,18 @@ struct LiveWorkoutView: View {
                         ScrollView {
                             LiveSegmentPage(segment: page.segment, letter: groupLetter(for:), onFinish: { showFinish = true })
                                 .padding(.horizontal)
+                                .padding(.top, 6)
                                 .padding(.bottom, 24)
                         }
                         .scrollIndicators(.hidden)
+                        // Text scrolled up under the exercise strip fades out instead of being cut in half.
+                        .mask {
+                            VStack(spacing: 0) {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 16)
+                                Color.black
+                            }
+                        }
                         .onAppear { scrollToCurrent(in: page.segment, proxy: proxy, animated: false) }
                         .onChange(of: live.currentSet?.id) { _, _ in scrollToCurrent(in: page.segment, proxy: proxy, animated: true) }
                     }

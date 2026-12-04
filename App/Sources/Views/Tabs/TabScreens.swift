@@ -337,10 +337,14 @@ struct TemplateCard: View {
         .padding(12)
         // The width comes from the row (two and a half cards per row).
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            LinearGradient(colors: [tint.opacity(0.16), tint.opacity(0.07)], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
-        )
+        // A card of its own on the program's tinted hero: the card colour with a breath of the tint.
+        .background {
+            ZStack {
+                Color.cardBackground
+                LinearGradient(colors: [tint.opacity(0.14), tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+        }
         .overlay {
             RoundedRectangle(cornerRadius: Radius.tile, style: .continuous).strokeBorder(tint.opacity(0.18), lineWidth: 0.75)
         }

@@ -873,6 +873,8 @@ private struct StatsTilesSection: View {
             Label(title, systemImage: symbol)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
             Text(value)
                 .font(.metric(.title3))
                 .monospacedDigit()
@@ -885,7 +887,7 @@ private struct StatsTilesSection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Space.s)
+        .padding(10)
         .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         .accessibilityElement(children: .combine)
     }
