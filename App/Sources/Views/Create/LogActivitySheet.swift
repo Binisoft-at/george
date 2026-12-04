@@ -170,6 +170,9 @@ struct LogActivitySheet: View {
     private func log() {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let title = trimmed.isEmpty ? preset.title : trimmed
+        // Ends by now, like Log Past Workout: a longer duration than the time since the start moves
+        // the start earlier, not the end into the future (Health, today's lists).
+        let start = PastLog.clamped(self.start, minutes: minutes, now: Date())
         let session = store.logActivity(
             kind: preset.kind, name: title, start: start, minutes: minutes, effort: effort,
             notes: notes, bodyMassKg: health.latestBodyMassKg
