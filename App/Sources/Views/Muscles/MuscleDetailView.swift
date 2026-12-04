@@ -290,14 +290,12 @@ struct MuscleFreshnessCard: View {
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Muscle Freshness", systemImage: "battery.75percent")
-                        .font(.caption.weight(.semibold))
-                        .textCase(.uppercase)
-                        .foregroundStyle(.secondary)
+                    Eyebrow(text: "Muscle Freshness", symbol: "battery.75percent")
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
                 if !ready {
                     Text("Loading history…")
@@ -329,11 +327,11 @@ struct MuscleFreshnessCard: View {
                     }
                 }
             }
-            .padding(16)
-            .contentShape(Rectangle())
+            .padding(Space.m + 2)
+            .surface(Radius.card)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .card(padding: 0, cornerRadius: 24)
+        .buttonStyle(.pressable)
     }
 }
 

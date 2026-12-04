@@ -22,7 +22,7 @@ struct MissedPlansCard: View {
                     row(session)
                 }
             }
-            .card(padding: 0, cornerRadius: 20)
+            .surface(Radius.tile)
         }
     }
 
@@ -163,7 +163,7 @@ struct WhatsNewCard: View {
                 .accessibilityLabel("Dismiss")
             }
             .padding(14)
-            .card(padding: 0, cornerRadius: 22)
+            .surface(Radius.card)
         }
     }
 }

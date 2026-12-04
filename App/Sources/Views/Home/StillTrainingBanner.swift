@@ -49,7 +49,7 @@ struct StillTrainingBanner: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: 0, cornerRadius: 22)
+        .surface(Radius.card)
     }
 
     private var message: String {

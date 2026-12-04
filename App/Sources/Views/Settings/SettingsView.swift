@@ -369,11 +369,7 @@ struct ProgramEditorSheet: View {
         Form {
             Section {
                 HStack(spacing: 14) {
-                    Image(systemName: symbol)
-                        .font(.title)
-                        .foregroundStyle(Color(hex: colorHex))
-                        .frame(width: 56, height: 56)
-                        .background(Color(hex: colorHex).opacity(0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    IconTile(symbol: symbol, tint: Color(hex: colorHex), size: 56)
                     VStack {
                         TextField("Name (e.g. Elastic Bands – Tennis)", text: $name)
                             .font(.headline)

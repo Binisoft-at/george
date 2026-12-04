@@ -18,17 +18,21 @@ struct StreakView: View {
 
         List {
             Section {
-                VStack(spacing: 14) {
+                VStack(spacing: Space.s) {
+                    let burning = summary.currentWeeks > 0
                     Image(systemName: "flame.fill")
                         .font(.system(size: 64))
-                        .foregroundStyle(summary.currentWeeks > 0 ? Color.orange.gradient : Color.secondary.gradient)
+                        .foregroundStyle(burning
+                            ? AnyShapeStyle(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .top, endPoint: .bottom))
+                            : AnyShapeStyle(Color.secondary.gradient))
+                        .shadow(color: burning ? Tone.flame.opacity(0.45) : .clear, radius: 18, y: 6)
                         .symbolEffect(.bounce, value: summary.currentWeeks)
+                        .padding(.top, Space.xs)
                     Text("\(summary.currentWeeks)")
-                        .font(.system(size: 56, weight: .heavy, design: .rounded))
+                        .font(.system(size: 64, weight: .heavy, design: .rounded))
+                        .monospacedDigit()
                         .contentTransition(.numericText())
-                    Text(summary.currentWeeks == 1 ? "week streak" : "week streak")
-                        .font(.headline)
-                        .foregroundStyle(.secondary)
+                    Eyebrow(text: "week streak")
                     if summary.thisWeek.status == .onBreak {
                         // A break week: calm, nothing to chase.
                         Label(summary.headline, systemImage: "bed.double.fill")
@@ -45,8 +49,8 @@ struct StreakView: View {
                     MacHealthNote(topic: .streak)
                 }
                 .frame(maxWidth: .infinity)
-                .padding()
-                .card(padding: 0, cornerRadius: 28)
+                .padding(Space.l)
+                .heroSurface(tint: Tone.flame)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             }

@@ -220,6 +220,31 @@ gets narrow, `setSplit` folds it back into the tab's path (GeorgeCore `ListDetai
 Today (two columns from 840 pt) and Muscles (map left, muscles right from 760 pt) read their width
 with `onGeometryChange` and use it on the Mac and iPad.
 
+## Design language
+
+One system for every screen, in `App/Sources/Views/Components/DesignSystem.swift` (colours with a
+meaning in `Tone.swift`). It follows the handbook's theme rules: one brand accent for actions, Liquid
+Glass only for floating controls and navigation, content on plain cards.
+
+- **Tokens**: `Space` (4-point grid, `Space.section` between groups) and `Radius` (small 14, tile 20,
+  card 24, hero 30 – always continuous corners).
+- **Surfaces**: `.surface(radius)` is the content card – BinisoftKit's card background plus a soft
+  lift in light mode and a hairline in dark mode. `.heroSurface(tint:symbol:)` is the one hero of a
+  screen: the workout's (or program's) colour washed in from the top and its symbol as a quiet
+  watermark (Today's Up next, the active program, the streak).
+- **Type**: numbers in SF Rounded bold, tabular (`Font.metric`, `Metric`); `Eyebrow` for the small
+  uppercase line above a title; `SectionHeader` (bold title, optional "See All"); `Font.display`
+  (bold, expanded) only for big moments like the welcome pages.
+- **Icons**: `IconTile` – a symbol on a soft squircle in its tint (filled for the leading action);
+  `KindIcon` is an `IconTile` in the kind's colour.
+- **Colour as identity**: a workout's colour carries from Today's hero into live mode
+  (`LiveBackdrop`); the accent stays the action and "done"; status colours keep their meaning.
+- **Motion**: springs only. `.reveal(order)` lets Today's cards rise in once, staggered;
+  `.pressable` makes card buttons give way under the finger. Reduce Motion turns both into a fade
+  or nothing; the finish screen keeps its own staged celebration.
+- **Inclusive by default**: Dynamic Type everywhere (quick actions go two by two at accessibility
+  sizes), decorative icons hidden from VoiceOver, status never by colour alone.
+
 ## Help
 
 - **Welcome & setup** (`WelcomeView`): first launch – what George does, small demos, weekly goal,

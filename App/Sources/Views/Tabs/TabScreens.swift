@@ -184,11 +184,7 @@ struct ProgramRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: program.symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Color(hex: program.colorHex))
-                .frame(width: 36, height: 36)
-                .background(Color(hex: program.colorHex).opacity(0.15), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            IconTile(symbol: program.symbol, tint: Color(hex: program.colorHex), size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(program.name).font(.headline).lineLimit(1)
@@ -229,32 +225,30 @@ struct ActiveProgramCard: View {
             Button {
                 router.show(.program(program.id))
             } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: program.symbol)
-                        .font(.title3.weight(.semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(tint.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("ACTIVE PROGRAM")
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(.secondary)
+                HStack(spacing: Space.s) {
+                    IconTile(symbol: program.symbol, tint: tint, size: 48, filled: true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Eyebrow(text: "Active program")
                         Text(program.name)
-                            .font(.title3.weight(.bold))
+                            .font(.title2.weight(.bold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                         Text(weekLine)
-                            .font(.caption)
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .font(.footnote.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                        .background(Color.primary.opacity(0.06), in: Circle())
+                        .accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
 
             let templates = program.orderedTemplates
             if templates.isEmpty {
@@ -290,8 +284,8 @@ struct ActiveProgramCard: View {
                 .buttonStyle(.glass)
             }
         }
-        .padding(16)
-        .card(padding: 0, cornerRadius: 26)
+        .padding(Space.l)
+        .heroSurface(tint: tint, symbol: program.symbol)
         .sheet(isPresented: $showPlanWeek) {
             PlanWeekSheet()
         }
@@ -319,9 +313,7 @@ struct TemplateCard: View {
         let tint = Color(hex: template.displayColorHex)
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Image(systemName: template.kind.symbol)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(tint)
+                IconTile(symbol: template.kind.symbol, tint: tint, size: 30)
                 Spacer()
                 Button {
                     store.requestStart(template, live: live, toasts: toasts)
@@ -345,8 +337,14 @@ struct TemplateCard: View {
         .padding(12)
         // The width comes from the row (two and a half cards per row).
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.opacity(0.1), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(
+            LinearGradient(colors: [tint.opacity(0.16), tint.opacity(0.07)], startPoint: .topLeading, endPoint: .bottomTrailing),
+            in: RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.tile, style: .continuous).strokeBorder(tint.opacity(0.18), lineWidth: 0.75)
+        }
+        .contentShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
         .onTapGesture { router.open(.template(template.id)) }
     }
 }

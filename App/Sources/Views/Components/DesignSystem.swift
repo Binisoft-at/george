@@ -1,0 +1,353 @@
+import SwiftUI
+import BinisoftKit
+import GeorgeCore
+
+// MARK: - George's design language
+//
+// One system for every screen, so George reads like one product:
+//
+// * **Space** – a 4-point grid. Screens breathe with `Space.section` between groups.
+// * **Radius** – four corner sizes, always continuous: small controls, tiles, cards, heroes.
+// * **Surface** – content sits on plain cards (BinisoftKit rule: no glass for content). A surface
+//   adds what a plain card lacks on a busy screen: a soft lift in light mode, a hairline in dark mode.
+// * **Type** – numbers are SF Rounded, bold and tabular (`Metric`); small uppercase eyebrows name
+//   what a card is about; sections open with a bold title (`SectionHeader`).
+// * **Motion** – springs, never linear; cards rise in once (`reveal`), buttons give way under the
+//   finger (`.pressable`). Reduce Motion turns movement into a plain fade or nothing.
+// * **Colour** – the brand accent is the action and "done"; a workout's own colour is its identity
+//   (hero wash, icon); status colours keep their meaning (see `Tone`).
+
+enum Space {
+    static let xxs: CGFloat = 4
+    static let xs: CGFloat = 8
+    static let s: CGFloat = 12
+    static let m: CGFloat = 16
+    static let l: CGFloat = 20
+    static let xl: CGFloat = 28
+    /// Between the groups of a screen (hero, status, sections).
+    static let section: CGFloat = 24
+}
+
+enum Radius {
+    /// Small controls, chips with corners, inner tiles.
+    static let small: CGFloat = 14
+    /// Tiles in a grid (stats, quick actions).
+    static let tile: CGFloat = 20
+    /// Content cards.
+    static let card: CGFloat = 24
+    /// The one hero of a screen.
+    static let hero: CGFloat = 30
+}
+
+// MARK: - Surface
+
+extension View {
+    /// A content card: the card background with continuous corners, a soft lift in light mode and a
+    /// hairline in dark mode, so cards stay distinct on the grouped background and the brand glow.
+    func surface(_ cornerRadius: CGFloat = Radius.card, padding: CGFloat = 0) -> some View {
+        modifier(SurfaceModifier(cornerRadius: cornerRadius, padding: padding))
+    }
+
+    /// The hero card of a screen: a surface with the workout's colour washed in from the top and its
+    /// symbol as a large, quiet watermark.
+    func heroSurface(tint: Color, symbol: String? = nil, cornerRadius: CGFloat = Radius.hero) -> some View {
+        modifier(HeroSurfaceModifier(tint: tint, symbol: symbol, cornerRadius: cornerRadius))
+    }
+}
+
+private struct SurfaceModifier: ViewModifier {
+    let cornerRadius: CGFloat
+    let padding: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        content
+            .padding(padding)
+            .background {
+                shape
+                    .fill(Color.cardBackground)
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.06), radius: 16, x: 0, y: 6)
+                    .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.03), radius: 2, x: 0, y: 1)
+            }
+            .overlay {
+                shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.04), lineWidth: 0.75)
+            }
+    }
+}
+
+private struct HeroSurfaceModifier: ViewModifier {
+    let tint: Color
+    let symbol: String?
+    let cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let dark = colorScheme == .dark
+        content
+            .background {
+                ZStack(alignment: .bottomTrailing) {
+                    Color.cardBackground
+                    LinearGradient(
+                        colors: [tint.opacity(dark ? 0.30 : 0.16), tint.opacity(dark ? 0.08 : 0.04), .clear],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    if let symbol {
+                        Image(systemName: symbol)
+                            .font(.system(size: 150, weight: .bold))
+                            .foregroundStyle(tint.opacity(dark ? 0.12 : 0.08))
+                            .rotationEffect(.degrees(-12))
+                            .offset(x: 34, y: 30)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .clipShape(shape)
+                .shadow(color: tint.opacity(dark ? 0 : 0.14), radius: 22, x: 0, y: 10)
+                .shadow(color: .black.opacity(dark ? 0 : 0.04), radius: 2, x: 0, y: 1)
+            }
+            .overlay {
+                shape.strokeBorder(
+                    LinearGradient(colors: [tint.opacity(dark ? 0.45 : 0.25), Color.primary.opacity(dark ? 0.08 : 0.03)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing),
+                    lineWidth: 1
+                )
+            }
+    }
+}
+
+// MARK: - Type
+
+extension Font {
+    /// Numbers that matter: SF Rounded, bold. Pair with `.monospacedDigit()` when they change.
+    static func metric(_ style: Font.TextStyle = .title2) -> Font {
+        .system(style, design: .rounded, weight: .bold)
+    }
+
+    /// George's voice for the few big moments (welcome pages, setup): bold and a little wide.
+    static var display: Font {
+        Font.largeTitle.weight(.bold).width(.expanded)
+    }
+}
+
+/// The small uppercase line above a title ("PLANNED TODAY", "THIS WEEK").
+struct Eyebrow: View {
+    let text: String
+    var symbol: String? = nil
+    var tint: Color = .secondary
+
+    var body: some View {
+        HStack(spacing: 5) {
+            if let symbol {
+                Image(systemName: symbol)
+                    .font(.caption2.weight(.bold))
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .textCase(.uppercase)
+                .tracking(0.7)
+        }
+        .font(.caption.weight(.bold))
+        .foregroundStyle(tint)
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
+    }
+}
+
+/// A section's title: bold, with an optional line under it and a trailing "See All".
+struct SectionHeader: View {
+    let title: String
+    var subtitle: String? = nil
+    var actionTitle: String? = nil
+    var action: (() -> Void)? = nil
+
+    var body: some View {
+        HStack(alignment: .lastTextBaseline, spacing: Space.xs) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .accessibilityAddTraits(.isHeader)
+                if let subtitle {
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: Space.xs)
+            if let actionTitle, let action {
+                Button(action: action) {
+                    HStack(spacing: 3) {
+                        Text(actionTitle)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.bold))
+                            .accessibilityHidden(true)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderless)
+                .tint(.accentColor)
+            }
+        }
+        .padding(.horizontal, Space.xxs)
+        .padding(.top, Space.xs)
+    }
+}
+
+/// A number with its unit and a label under it: "42 min / Active".
+struct Metric: View {
+    let value: String
+    var unit: String? = nil
+    var label: String? = nil
+    var style: Font.TextStyle = .title2
+    var tint: Color = .primary
+    var alignment: HorizontalAlignment = .leading
+
+    var body: some View {
+        VStack(alignment: alignment, spacing: 2) {
+            HStack(alignment: .firstTextBaseline, spacing: 3) {
+                Text(value)
+                    .font(.metric(style))
+                    .monospacedDigit()
+                    .foregroundStyle(tint)
+                    .contentTransition(.numericText())
+                if let unit {
+                    Text(unit)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            if let label {
+                Text(label)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Icons
+
+/// A symbol on a soft squircle in its tint: the one icon shape of George (kinds, actions, rows).
+struct IconTile: View {
+    let symbol: String
+    var tint: Color = .accentColor
+    var size: CGFloat = 36
+    /// Filled: the tint as a gradient with a white symbol – for the one action that leads.
+    var filled = false
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        Image(systemName: symbol)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(filled ? AnyShapeStyle(Color.white) : AnyShapeStyle(tint))
+            .frame(width: size, height: size)
+            .background {
+                if filled {
+                    shape.fill(tint.gradient)
+                } else {
+                    shape.fill(LinearGradient(colors: [tint.opacity(0.22), tint.opacity(0.12)], startPoint: .top, endPoint: .bottom))
+                }
+            }
+            .overlay {
+                shape.strokeBorder(filled ? Color.white.opacity(0.18) : tint.opacity(0.16), lineWidth: 0.75)
+            }
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Motion
+
+/// Card-like buttons give way under the finger and spring back.
+struct PressableButtonStyle: ButtonStyle {
+    var scale: CGFloat = 0.97
+
+    func makeBody(configuration: Configuration) -> some View {
+        PressableBody(configuration: configuration, scale: scale)
+    }
+
+    private struct PressableBody: View {
+        let configuration: ButtonStyleConfiguration
+        let scale: CGFloat
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed && !reduceMotion ? scale : 1)
+                .opacity(configuration.isPressed ? 0.88 : 1)
+                .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
+        }
+    }
+}
+
+extension ButtonStyle where Self == PressableButtonStyle {
+    static var pressable: PressableButtonStyle { PressableButtonStyle() }
+}
+
+extension View {
+    /// Rises in once when the screen first shows – `order` staggers cards from top to bottom. With
+    /// Reduce Motion it only fades.
+    func reveal(_ order: Int = 0) -> some View {
+        modifier(RevealModifier(order: order))
+    }
+}
+
+private struct RevealModifier: ViewModifier {
+    let order: Int
+    @State private var shown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(shown ? 1 : 0)
+            .offset(y: shown || reduceMotion ? 0 : 16)
+            .onAppear {
+                guard !shown else { return }
+                let delay = Double(min(order, 8)) * 0.05
+                withAnimation(reduceMotion ? Animation.easeOut(duration: 0.2) : Animation.spring(response: 0.55, dampingFraction: 0.86).delay(delay)) {
+                    shown = true
+                }
+            }
+    }
+}
+
+// MARK: - Backdrops
+
+/// Live mode's background: the workout's colour from the top, the brand accent low on the page and
+/// a breath of violet at the trailing edge, on the system background.
+struct LiveBackdrop: View {
+    let tint: Color
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        ZStack {
+            Rectangle().fill(.background)
+            LinearGradient(
+                colors: [tint.opacity(dark ? 0.34 : 0.22), tint.opacity(dark ? 0.10 : 0.06), .clear],
+                startPoint: .top,
+                endPoint: UnitPoint(x: 0.5, y: 0.55)
+            )
+            RadialGradient(
+                colors: [BrandPalette.violet.opacity(dark ? 0.20 : 0.09), BrandPalette.violet.opacity(0)],
+                center: UnitPoint(x: 1, y: 0.18),
+                startRadius: 10,
+                endRadius: 340
+            )
+            LinearGradient(
+                colors: [.clear, Color.accentColor.opacity(dark ? 0.10 : 0.06)],
+                startPoint: UnitPoint(x: 0.5, y: 0.6),
+                endPoint: .bottom
+            )
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+        .animation(.easeInOut(duration: 0.6), value: dark)
+    }
+}

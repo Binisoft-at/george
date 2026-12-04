@@ -48,7 +48,7 @@ struct PhaseRunView: View {
                 controls(isHere: isHere, shown: shown)
             } else {
                 CardioRecapCard(steps: steps, content: live.content) { live.edit($0) }
-                    .card()
+                    .surface(Radius.card, padding: Space.m)
             }
             stepList(steps, currentID: currentID)
         }

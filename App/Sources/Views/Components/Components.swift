@@ -87,12 +87,7 @@ struct KindIcon: View {
     var size: CGFloat = 30
 
     var body: some View {
-        let tint = Color(hex: colorHex ?? kind.colorHex)
-        Image(systemName: kind.symbol)
-            .font(.system(size: size * 0.48, weight: .semibold))
-            .foregroundStyle(tint)
-            .frame(width: size, height: size)
-            .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+        IconTile(symbol: kind.symbol, tint: Color(hex: colorHex ?? kind.colorHex), size: size)
     }
 }
 

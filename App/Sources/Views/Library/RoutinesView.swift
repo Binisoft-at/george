@@ -40,11 +40,7 @@ struct RoutineRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: routine.symbol)
-                .font(.title3)
-                .foregroundStyle(routine.kind.color)
-                .frame(width: 40, height: 40)
-                .background(routine.kind.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            IconTile(symbol: routine.symbol, tint: routine.kind.color, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(routine.name).font(.headline)
                 Text("\(routine.subtitle) · \(content.allItems.count) moves · \(Format.minutes(Double(content.estimatedSeconds())))")

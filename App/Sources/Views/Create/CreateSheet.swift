@@ -67,7 +67,7 @@ struct WorkoutCreateSheet: View {
                             router.afterDismiss { router.showImport = true }
                         }
                     }
-                    .card(padding: 0, cornerRadius: 22)
+                    .surface(Radius.card)
 
                     Label("Tip: templates live in programs. Start one and George names the workout for you, e.g. “W44: 3 UPPER - 31.10”.", systemImage: "lightbulb")
                         .font(.footnote)
@@ -146,11 +146,7 @@ private struct CreateTile: View {
     var body: some View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 44, height: 44)
-                    .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                IconTile(symbol: symbol, tint: tint, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(.headline)
@@ -162,11 +158,11 @@ private struct CreateTile: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .contentShape(Rectangle())
+            .padding(Space.m)
+            .surface(Radius.card)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .card(padding: 0, cornerRadius: 22)
+        .buttonStyle(.pressable)
     }
 }
 
@@ -180,11 +176,7 @@ private struct CreateRow: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 32, height: 32)
-                    .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                IconTile(symbol: symbol, tint: tint, size: 32)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title).font(.body.weight(.medium)).foregroundStyle(.primary)
                     Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)

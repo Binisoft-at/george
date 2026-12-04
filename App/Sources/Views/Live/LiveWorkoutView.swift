@@ -215,10 +215,10 @@ struct LiveWorkoutView: View {
         }
     }
 
+    /// The workout's own colour carries over from Today's hero: its light from the top, the brand
+    /// accent below it, a breath of violet at the trailing edge.
     private var background: some View {
-        LinearGradient(colors: [Color.accentColor.opacity(0.24), Color.clear, Color.accentColor.opacity(0.06)], startPoint: .top, endPoint: .bottom)
-            .background(.background)
-            .ignoresSafeArea()
+        LiveBackdrop(tint: live.session.map { Color(hex: $0.displayColorHex) } ?? .accentColor)
     }
 
     // MARK: Top bar
@@ -245,7 +245,7 @@ struct LiveWorkoutView: View {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         HStack(spacing: 8) {
                             Text(Format.clock(Int(live.elapsed(at: context.date))))
-                                .font(.title2.weight(.bold))
+                                .font(.metric(.title2))
                                 .monospacedDigit()
                                 .foregroundStyle(live.isPaused ? Color.secondary : Color.primary)
                             if let hr = live.heartRate {
@@ -976,10 +976,11 @@ struct LiveSetRow: View {
                     if isCurrent && !set.isDone {
                         Text("NOW")
                             .font(.caption2.weight(.heavy))
+                            .tracking(1)
                             .foregroundStyle(Color.accentColor)
                     }
                     Text(set.label(mode: item.mode, unit: live.unit))
-                        .font(isCurrent ? .title3.weight(.bold) : .body.weight(.semibold))
+                        .font(isCurrent ? .metric(.title3) : .body.weight(.semibold))
                         .monospacedDigit()
                         .foregroundStyle(set.isDone || isCurrent ? Color.primary : Color.secondary)
                     if let closed = closedText {
@@ -1044,13 +1045,16 @@ struct LiveSetRow: View {
             }
         }
         .padding(12)
-        .background(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .fill(rowFill)
-        )
+        .background {
+            // The set that's due is lifted off the page: the card colour, an accent ring and a soft
+            // accent glow; done sets keep a light accent wash, open ones stay quiet.
+            RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
+                .fill(isCurrent && !set.isDone ? AnyShapeStyle(Color.cardBackground) : AnyShapeStyle(rowFill))
+                .shadow(color: isCurrent && !set.isDone ? Color.accentColor.opacity(0.22) : .clear, radius: 14, x: 0, y: 6)
+        }
         .overlay(
-            RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .strokeBorder(isCurrent && !set.isDone ? Color.accentColor.opacity(0.8) : Color.clear, lineWidth: 2)
+            RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
+                .strokeBorder(isCurrent && !set.isDone ? Color.accentColor.opacity(0.85) : Color.clear, lineWidth: 2)
         )
         .contentShape(Rectangle())
         .contextMenu {

@@ -688,7 +688,7 @@ struct LivePanelSheet: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .card(padding: 0, cornerRadius: 16)
+        .surface(Radius.small + 2)
     }
 }
 
@@ -795,7 +795,7 @@ struct PaceSection: View {
             }
         }
         .padding()
-        .card(padding: 0, cornerRadius: 20)
+        .surface(Radius.tile)
     }
 
     private var breakText: String {

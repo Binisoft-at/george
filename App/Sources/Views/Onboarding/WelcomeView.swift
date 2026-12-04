@@ -227,7 +227,7 @@ struct WelcomeView: View {
         VStack(alignment: .leading, spacing: 22) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Let's set you up")
-                    .font(.largeTitle.weight(.bold))
+                    .font(.display)
                 Text("You can change all of this later in Settings.")
                     .foregroundStyle(.secondary)
             }
@@ -260,7 +260,7 @@ struct WelcomeView: View {
                     .foregroundStyle(.secondary)
             }
             .padding(16)
-            .card(padding: 0, cornerRadius: 22)
+            .surface(Radius.card)
 
             VStack(alignment: .leading, spacing: 10) {
                 Label("Weights in", systemImage: "scalemass.fill")
@@ -273,7 +273,7 @@ struct WelcomeView: View {
                 .labelsHidden()
             }
             .padding(16)
-            .card(padding: 0, cornerRadius: 22)
+            .surface(Radius.card)
 
             if lookingForICloudData {
                 VStack(alignment: .leading, spacing: 10) {
@@ -293,7 +293,7 @@ struct WelcomeView: View {
                     }
                 }
                 .padding(16)
-                .card(padding: 0, cornerRadius: 22)
+                .surface(Radius.card)
             } else if programs.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     Label("How do you want to start?", systemImage: "sparkles")
@@ -403,20 +403,25 @@ private struct TutorialPageLayout<Demo: View>: View {
             demo()
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: 280)
-            VStack(spacing: 10) {
+            VStack(spacing: Space.s) {
                 Text(title)
-                    .font(.largeTitle.weight(.bold))
+                    .font(.display)
                     .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
                 Text(message)
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 if let hint {
+                    // "Try it": a pill, so it reads as an invitation, not as more text.
                     Label(hint, systemImage: "hand.tap.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
-                        .padding(.top, 4)
+                        .padding(.horizontal, Space.s)
+                        .padding(.vertical, 7)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                        .padding(.top, Space.xxs)
                 }
             }
         }
@@ -434,11 +439,7 @@ private struct StartOption: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .font(.headline)
-                    .foregroundStyle(isPrimary ? Color.white : Color.accentColor)
-                    .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 11, style: .continuous).fill(isPrimary ? Color.accentColor : Color.accentColor.opacity(0.14)))
+                IconTile(symbol: symbol, tint: .accentColor, size: 40, filled: isPrimary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(.headline).foregroundStyle(.primary)
                     Text(subtitle).font(.caption).foregroundStyle(.secondary)
@@ -447,10 +448,10 @@ private struct StartOption: View {
                 Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
             }
             .padding(12)
-            .contentShape(Rectangle())
+            .surface(Radius.tile)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .card(padding: 0, cornerRadius: 20)
+        .buttonStyle(.pressable)
     }
 }
 
@@ -542,7 +543,7 @@ private struct PlanDemo: View {
             }
         }
         .padding(16)
-        .card(padding: 0, cornerRadius: 26)
+        .surface(Radius.hero)
     }
 }
 
@@ -631,7 +632,7 @@ private struct TrainDemo: View {
             }
         }
         .padding(16)
-        .card(padding: 0, cornerRadius: 26)
+        .surface(Radius.hero)
     }
 }
 
@@ -690,7 +691,7 @@ private struct AdaptDemo: View {
             .font(.subheadline.weight(.semibold))
         }
         .padding(16)
-        .card(padding: 0, cornerRadius: 26)
+        .surface(Radius.hero)
     }
 
     private func exerciseRow(name: String, detail: String, sets: Int) -> some View {
@@ -760,7 +761,7 @@ private struct StreakDemo: View {
             }
         }
         .padding(16)
-        .card(padding: 0, cornerRadius: 26)
+        .surface(Radius.hero)
         .animation(.spring(response: 0.4, dampingFraction: 0.7), value: thisWeek)
     }
 
@@ -838,7 +839,7 @@ private struct MusclesDemo: View {
             .font(.caption)
         }
         .padding(16)
-        .card(padding: 0, cornerRadius: 26)
+        .surface(Radius.hero)
     }
 
     private func status(_ value: Double) -> FreshnessStatus {
@@ -886,7 +887,7 @@ private struct EverywhereDemo: View {
             }
         }
         .padding(20)
-        .card(padding: 0, cornerRadius: 26)
+        .surface(Radius.hero)
     }
 
     private func device(_ symbol: String, _ title: String) -> some View {

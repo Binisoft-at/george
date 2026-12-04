@@ -16,16 +16,30 @@ struct StreakCard: View {
         let summary = store.streakSummary(healthEntries: health.externalWorkouts)
         // Saved changes move the revision (a running workout's sets don't: no refetch on every tick).
         let _ = store.revision
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(alignment: .center, spacing: Space.s) {
+                let burning = summary.currentWeeks > 0
                 Image(systemName: "flame.fill")
-                    .font(.title2)
-                    .foregroundStyle(summary.currentWeeks > 0 ? Color.orange.gradient : Color.secondary.gradient)
+                    .font(.title2.weight(.semibold))
+                    .foregroundStyle(burning
+                        ? AnyShapeStyle(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .top, endPoint: .bottom))
+                        : AnyShapeStyle(Color.secondary))
                     .symbolEffect(.bounce, value: summary.currentWeeks)
+                    .frame(width: 48, height: 48)
+                    .background((burning ? Tone.flame : Color.secondary).opacity(0.13), in: Circle())
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("\(summary.currentWeeks) week\(summary.currentWeeks == 1 ? "" : "s")")
-                        .font(.title3.weight(.bold))
-                        .contentTransition(.numericText())
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        Text("\(summary.currentWeeks)")
+                            .font(.metric(.largeTitle))
+                            .monospacedDigit()
+                            .contentTransition(.numericText())
+                        Text(summary.currentWeeks == 1 ? "week" : "weeks")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                     if summary.thisWeek.status == .onBreak {
                         // A break week: calm, nothing to chase.
                         Label(summary.headline, systemImage: "bed.double.fill")
@@ -40,7 +54,7 @@ struct StreakCard: View {
                             .lineLimit(2)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 0)
                 SavesBadge(credits: summary.credits, max: summary.maxCredits)
             }
             WeekDotsView(week: summary.thisWeek, marks: store.dayMarks(for: summary.thisWeek)) { date, templateID in
@@ -67,8 +81,8 @@ struct StreakCard: View {
                 .tint(.orange)
             }
         }
-        .padding(16)
-        .card(padding: 0, cornerRadius: 26)
+        .padding(Space.l)
+        .surface(Radius.card)
         .contentShape(Rectangle())
         .onTapGesture { router.show(.streak) }
         .accessibilityElement(children: .combine)
@@ -113,31 +127,36 @@ struct WeekDotsView: View {
     var onPlan: ((Date, UUID) -> Void)? = nil
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: 0) {
                 ForEach(week.dots) { dot in
                     let mark = dot.didWorkout ? nil : marks[dot.date]
-                    VStack(spacing: 4) {
+                    VStack(spacing: 6) {
                         Text(dot.letter)
-                            .font(.caption2.weight(.semibold))
+                            .font(.caption2.weight(dot.isToday ? .heavy : .semibold))
                             .foregroundStyle(dot.isToday ? Color.primary : Color.secondary)
                         ZStack {
-                            Circle()
-                                .fill(fill(for: dot, mark: mark))
                             if dot.didWorkout {
+                                Circle()
+                                    .fill(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .top, endPoint: .bottom))
+                                    .shadow(color: Tone.flame.opacity(0.35), radius: 4, y: 2)
                                 Image(systemName: "checkmark")
-                                    .font(.system(size: 10, weight: .heavy))
+                                    .font(.system(size: 12, weight: .heavy))
                                     .foregroundStyle(.white)
-                            } else if let mark {
-                                Text(mark.initial)
-                                    .font(.system(size: 10, weight: .heavy, design: .rounded))
-                                    .foregroundStyle(Color.accentColor.opacity(mark.isPlanned ? 1 : 0.55))
+                            } else {
+                                Circle()
+                                    .fill(fill(for: dot, mark: mark))
+                                if let mark {
+                                    Text(mark.initial)
+                                        .font(.system(size: 12, weight: .heavy, design: .rounded))
+                                        .foregroundStyle(Color.accentColor.opacity(mark.isPlanned ? 1 : 0.55))
+                                }
                             }
                         }
-                        .frame(width: 22, height: 22)
+                        .frame(width: 28, height: 28)
                         .overlay {
                             if dot.isToday {
-                                Circle().strokeBorder(Color.orange, lineWidth: 2).padding(-3)
+                                Circle().strokeBorder(Tone.flame, lineWidth: 2).padding(-3.5)
                             }
                         }
                     }
@@ -154,15 +173,23 @@ struct WeekDotsView: View {
                     .accessibilityLabel(accessibilityText(for: dot, mark: mark))
                 }
             }
-            HStack {
+            HStack(spacing: Space.s) {
                 Text("\(week.effectiveDays)/\(week.goal) days this week")
-                    .font(.caption.weight(.medium))
-                Spacer()
-                ProgressView(value: week.progress)
-                    .tint(.orange)
-                    .frame(width: 90)
+                    .font(.caption.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                // The week's goal as a slim flame bar.
+                Capsule()
+                    .fill(Color.secondary.opacity(0.16))
+                    .frame(width: 96, height: 6)
+                    .overlay(alignment: .leading) {
+                        Capsule()
+                            .fill(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .leading, endPoint: .trailing))
+                            .frame(width: 96 * min(1, max(0, week.progress)), height: 6)
+                    }
+                    .accessibilityHidden(true)
             }
-            .foregroundStyle(.secondary)
         }
     }
 
@@ -198,83 +225,131 @@ struct UpNextCard: View {
         // Saved changes (workouts, templates) move the revision; a running workout's sets don't. Sets
         // of a workout on another device move `liveRevision` (the "On your Mac" hero).
         let _ = (store.revision, store.liveRevision)
-        VStack(alignment: .leading, spacing: 12) {
-            mainContent
+        // Worked out once per redraw: the content and the card's colour both follow it.
+        let state = heroState()
+        let heroLook = look(for: state)
+        VStack(alignment: .leading, spacing: Space.m) {
+            content(for: state)
             energyForecast
         }
-        .padding(18)
-        .card(padding: 0, cornerRadius: 28)
+        .padding(Space.l)
+        .heroSurface(tint: heroLook.tint, symbol: heroLook.symbol)
+        .animation(.snappy, value: heroLook.symbol)
         .sheet(isPresented: $showPlanWeek) {
             // Only the energy hint opens it here: the low day starts out lighter.
             PlanWeekSheet(preferLighter: true)
         }
     }
 
+    /// What Today's hero shows, in order of importance.
+    private enum HeroState {
+        case running(WorkoutSession)
+        /// Running on another iPhone, iPad or Mac (synced).
+        case otherDevice(WorkoutSession)
+        case planned(WorkoutSession)
+        case done(WorkoutSession)
+        case rest(reason: String, suggestion: WorkoutTemplate)
+        case suggestion(WorkoutTemplate)
+        case start
+    }
+
+    private func heroState() -> HeroState {
+        if let session = live.session { return .running(session) }
+        if let other = live.workoutOnOtherDevice { return .otherDevice(other) }
+        if let planned = store.plannedToday().first { return .planned(planned) }
+        if let done = store.performedToday().first { return .done(done) }
+        if let suggestion = store.suggestedTemplate(in: store.activeProgram) {
+            if let reason = restReason(for: suggestion) { return .rest(reason: reason, suggestion: suggestion) }
+            return .suggestion(suggestion)
+        }
+        return .start
+    }
+
+    /// The hero's wash and watermark: the workout's own colour and symbol, calm colours otherwise.
+    private func look(for state: HeroState) -> (tint: Color, symbol: String) {
+        switch state {
+        case .running(let session), .otherDevice(let session), .planned(let session):
+            return (Color(hex: session.displayColorHex), session.kind.symbol)
+        case .done:
+            return (.green, "checkmark.seal.fill")
+        case .rest:
+            return (.indigo, "moon.zzz.fill")
+        case .suggestion(let template):
+            return (Color(hex: template.displayColorHex), template.kind.symbol)
+        case .start:
+            return (.accentColor, "sparkles")
+        }
+    }
+
     @ViewBuilder
-    private var mainContent: some View {
-        if let session = live.session {
-            header("In progress", symbol: "waveform.path.ecg", tint: .green)
+    private func content(for state: HeroState) -> some View {
+        switch state {
+        case .running(let session):
             hero(
+                eyebrow: "In progress", eyebrowSymbol: "waveform.path.ecg", eyebrowTint: Tone.goodText,
                 title: session.title,
                 subtitle: "\(live.content.completedSets) of \(live.content.totalSets) sets done" + (live.currentItem.map { " · next: \($0.name)" } ?? ""),
-                kind: session.kind, colorHex: session.colorHex,
                 buttonTitle: "Continue Workout", symbol: "play.fill",
                 onOpen: { live.isPresented = true }
             ) {
                 live.isPresented = true
             }
-        } else if let other = live.workoutOnOtherDevice {
-            // Running on another iPhone, iPad or Mac (synced): no second Start here – continue it here.
-            header("On \(ThisDevice.ownerName(of: other))", symbol: "iphone.and.arrow.forward", tint: .green)
+        case .otherDevice(let other):
+            // No second Start here – continue it here.
             hero(
+                eyebrow: "On \(ThisDevice.ownerName(of: other))", eyebrowSymbol: "iphone.and.arrow.forward", eyebrowTint: Tone.goodText,
                 title: other.title,
                 subtitle: "\(other.content.completedSets) of \(other.content.totalSets) sets done · running there now",
-                kind: other.kind, colorHex: other.colorHex,
                 buttonTitle: "Continue Here", symbol: "play.fill",
                 onOpen: { router.open(.session(other.id)) }
             ) {
                 live.continueHere(other)
             }
-        } else if let planned = store.plannedToday().first {
-            header("Planned today", symbol: "calendar", tint: .accentColor)
+        case .planned(let planned):
             hero(
+                eyebrow: "Planned today", eyebrowSymbol: "calendar", eyebrowTint: .accentColor,
                 title: planned.title,
                 // From a plan: its week and minutes ("W9 · FULL BODY C · ~110 min").
                 subtitle: store.plannedLine(for: planned) ?? (planned.subtitle.isEmpty ? planned.summaryLine : planned.subtitle),
-                kind: planned.kind, colorHex: planned.colorHex,
                 buttonTitle: "Start Workout", symbol: "play.fill",
                 onOpen: { router.open(.session(planned.id)) }
             ) {
                 live.requestStart(.session(planned))
             }
-        } else if let done = store.performedToday().first {
+        case .done(let done):
             doneToday(done)
-        } else if let suggestion = store.suggestedTemplate(in: store.activeProgram) {
-            if let reason = restReason(for: suggestion) {
-                restDay(reason: reason, suggestion: suggestion)
-            } else {
-                header("Up next" + (suggestion.program.map { " · \($0.name)" } ?? ""), symbol: "sparkles", tint: .accentColor)
-                hero(
-                    title: suggestion.name,
-                    // A plan template: the week a Start runs ("W9 · FULL BODY C · ~110 min").
-                    subtitle: store.startLine(for: suggestion)?.text
-                        ?? (suggestion.subtitle.isEmpty ? suggestion.summaryLine : suggestion.subtitle),
-                    kind: suggestion.kind, colorHex: suggestion.colorHex,
-                    buttonTitle: "Start \(suggestion.name)", symbol: "play.fill",
-                    onOpen: { router.open(.template(suggestion.id)) }
-                ) {
-                    store.requestStart(suggestion, live: live, toasts: toasts)
-                }
-                readiness(for: suggestion)
-                otherTemplates(excluding: suggestion)
+        case .rest(let reason, let suggestion):
+            restDay(reason: reason, suggestion: suggestion)
+        case .suggestion(let suggestion):
+            hero(
+                eyebrow: "Up next" + (suggestion.program.map { " · \($0.name)" } ?? ""), eyebrowSymbol: "sparkles", eyebrowTint: .accentColor,
+                title: suggestion.name,
+                // A plan template: the week a Start runs ("W9 · FULL BODY C · ~110 min").
+                subtitle: store.startLine(for: suggestion)?.text
+                    ?? (suggestion.subtitle.isEmpty ? suggestion.summaryLine : suggestion.subtitle),
+                buttonTitle: "Start \(suggestion.name)", symbol: "play.fill",
+                onOpen: { router.open(.template(suggestion.id)) }
+            ) {
+                store.requestStart(suggestion, live: live, toasts: toasts)
             }
-        } else {
+            readiness(for: suggestion)
+            otherTemplates(excluding: suggestion)
+        case .start:
+            getStarted
+        }
+    }
+
+    @ViewBuilder
+    private var getStarted: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
             header("Get started", symbol: "sparkles", tint: .accentColor)
             Text("Set up your first program")
-                .font(.title2.weight(.bold))
+                .font(.title.weight(.bold))
+                .padding(.top, Space.xxs)
             Text("Programs hold templates — reusable workouts like UPPER or LOWER. Create one, import a plan (e.g. written by an AI), or try a sample.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+        }
             Button {
                 router.showCreate = true
             } label: {
@@ -311,7 +386,6 @@ struct UpNextCard: View {
                 .menuStyle(.button)
             }
             .buttonStyle(.glass)
-        }
     }
 
     // MARK: Done today / rest day
@@ -320,37 +394,37 @@ struct UpNextCard: View {
     @ViewBuilder
     private func doneToday(_ done: WorkoutSession) -> some View {
         let next = store.nextUp()
-        header("Done today", symbol: "checkmark.seal.fill", tint: .green)
         Button {
             router.open(.session(done.id))
         } label: {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.green.opacity(0.15))
-                    Image(systemName: "checkmark")
-                        .font(.title3.weight(.bold))
-                        .foregroundStyle(.green)
-                }
-                .frame(width: 46, height: 46)
-                VStack(alignment: .leading, spacing: 3) {
+            HStack(alignment: .center, spacing: Space.s) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    header("Done today", symbol: "checkmark.seal.fill", tint: Tone.goodText)
                     Text(store.displayName(of: done))
-                        .font(.title2.weight(.bold))
+                        .font(.title.weight(.bold))
                         .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                        .padding(.top, Space.xxs)
                     Text(doneLine(done))
-                        .font(.subheadline)
+                        .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                // The seal of a done day: a filled check that pops in once.
+                Image(systemName: "checkmark")
+                    .font(.title2.weight(.heavy))
+                    .foregroundStyle(.white)
+                    .frame(width: 56, height: 56)
+                    .background(Color.green.gradient, in: Circle())
+                    .shadow(color: .green.opacity(0.35), radius: 10, y: 4)
+                    .symbolEffect(.bounce, value: done.id)
+                    .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.pressable)
         // Same rule as the streak and the week dots: a short routine is done, but no training day yet.
         if !TrainingDays.isTrainingDay(Date(), in: store.trainingEntries(healthEntries: health.externalWorkouts), calendar: store.calendar) {
             Label("Doesn't count toward your streak yet (min \(store.settings.minimumMinutes) min)", systemImage: "info.circle")
@@ -375,26 +449,21 @@ struct UpNextCard: View {
     @ViewBuilder
     private func restDay(reason: String, suggestion: WorkoutTemplate) -> some View {
         let next = store.nextUp()
-        header("Rest day", symbol: "moon.zzz.fill", tint: .indigo)
-        HStack(spacing: 12) {
-            Image(systemName: "bed.double.fill")
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(.indigo)
-                .frame(width: 46, height: 46)
-                .background(Color.indigo.opacity(0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Rest day")
-                    .font(.title2.weight(.bold))
-                Text(next.map(nextText) ?? "Next: \(suggestion.name)")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            header("Recovery", symbol: "moon.zzz.fill", tint: Tone.calmText)
+            Text("Rest day")
+                .font(.title.weight(.bold))
+                .padding(.top, Space.xxs)
+            Text(next.map(nextText) ?? "Next: \(suggestion.name)")
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Text(reason)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, Space.xxs)
         }
-        Text(reason)
-            .font(.caption)
-            .foregroundStyle(.secondary)
         HStack(spacing: 8) {
             Button {
                 stretchInstead()
@@ -510,46 +579,51 @@ struct UpNextCard: View {
     }
 
     private func header(_ text: String, symbol: String, tint: Color) -> some View {
-        Label(text, systemImage: symbol)
-            .font(.caption.weight(.bold))
-            .foregroundStyle(tint)
-            .textCase(.uppercase)
-            .lineLimit(1)
+        Eyebrow(text: text, symbol: symbol, tint: tint)
     }
 
+    /// The hero: what it is about (eyebrow), the workout's name large, a line on what it holds – and
+    /// one big button. The card's colour and watermark come from the workout (`look(for:)`).
     private func hero(
-        title: String, subtitle: String, kind: WorkoutKind, colorHex: String?,
+        eyebrow: String, eyebrowSymbol: String, eyebrowTint: Color,
+        title: String, subtitle: String,
         buttonTitle: String, symbol: String, onOpen: @escaping () -> Void, action: @escaping () -> Void
     ) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.l) {
             Button(action: onOpen) {
-                HStack(spacing: 12) {
-                    KindIcon(kind: kind, colorHex: colorHex, size: 46)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(title)
-                            .font(.title2.weight(.bold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.8)
-                        Text(subtitle)
-                            .font(.subheadline)
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    HStack(alignment: .center) {
+                        header(eyebrow, symbol: eyebrowSymbol, tint: eyebrowTint)
+                        Spacer(minLength: Space.xs)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.bold))
                             .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                            .frame(width: 28, height: 28)
+                            .background(Color.primary.opacity(0.06), in: Circle())
+                            .accessibilityHidden(true)
                     }
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                    Text(title)
+                        .font(.title.weight(.bold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                        .padding(.top, Space.xxs)
+                    Text(subtitle)
+                        .font(.subheadline.weight(.medium))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.pressable)
+            .accessibilityHint("Shows the details")
             Button(action: action) {
                 Label(buttonTitle, systemImage: symbol)
                     .font(.headline)
                     .lineLimit(1)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, 8)
             }
             .buttonStyle(.glassProminent)
             .tint(.accentColor)

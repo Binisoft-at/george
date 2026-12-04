@@ -298,11 +298,7 @@ struct ProgramHeader: View {
         let thisWeek = program.performedSessions.filter { calendar.weekStart(for: $0.date) == calendar.weekStart(for: Date()) }.count
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
-                Image(systemName: program.symbol)
-                    .font(.title2)
-                    .foregroundStyle(Color(hex: program.colorHex))
-                    .frame(width: 44, height: 44)
-                    .background(Color(hex: program.colorHex).opacity(0.15), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                IconTile(symbol: program.symbol, tint: Color(hex: program.colorHex), size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     if !program.subtitle.isEmpty {
                         Text(program.subtitle).font(.subheadline).foregroundStyle(.secondary)

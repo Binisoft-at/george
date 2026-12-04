@@ -362,10 +362,10 @@ struct StatTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: symbol)
-                .font(.caption)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.title2.weight(.bold))
+                .font(.metric(.title2))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -387,8 +387,8 @@ struct StatTile: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .card(padding: 0, cornerRadius: 20)
+        .padding(Space.m)
+        .surface(Radius.tile)
         .accessibilityElement(children: .combine)
     }
 }

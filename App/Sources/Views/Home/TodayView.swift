@@ -14,13 +14,14 @@ struct TodayView: View {
     @State private var showPlanWeek = false
     /// 840 pt or wider (Mac, iPad): two columns. Read from the screen's width.
     @State private var isWide = PlatformInfo.isMac
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         // Saved changes (workouts, templates) move the revision; a running workout's sets don't, so
         // Today isn't fetched and laid out again on every tick.
         let _ = store.revision
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: Space.m) {
                 VStack(alignment: .leading, spacing: 0) {
                     #if os(iOS)
                     // Not saving or not syncing: says so at the top (the Mac shows it in the sidebar).
@@ -28,39 +29,39 @@ struct TodayView: View {
                     #endif
                     // A workout left running for hours: finish it at the last set, or carry on.
                     StillTrainingBanner()
-                    Text(Date().formatted(.dateTime.weekday(.wide).day().month(.wide)).uppercased())
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .padding(.horizontal, 4)
+                    Eyebrow(text: Date().formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                        .padding(.horizontal, Space.xxs)
                 }
+                .reveal(0)
 
                 if isWide {
                     // Mac and iPad: what to do on the left, how you're doing on the right.
-                    HStack(alignment: .top, spacing: 20) {
-                        VStack(alignment: .leading, spacing: 16) {
-                            nowCards
-                            quickActions
-                            plannedSection
+                    HStack(alignment: .top, spacing: Space.l) {
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            nowCards.reveal(1)
+                            quickActions.reveal(2)
+                            plannedSection.reveal(3)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        VStack(alignment: .leading, spacing: 16) {
-                            statusCards
-                            bodySection
-                            recentSection
+                        VStack(alignment: .leading, spacing: Space.m) {
+                            statusCards.reveal(2)
+                            bodySection.reveal(3)
+                            recentSection.reveal(4)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 } else {
-                    nowCards
-                    statusCards
-                    quickActions
-                    plannedSection
-                    bodySection
-                    recentSection
+                    nowCards.reveal(1)
+                    statusCards.reveal(2)
+                    quickActions.reveal(3)
+                    plannedSection.reveal(4)
+                    bodySection.reveal(5)
+                    recentSection.reveal(6)
                 }
             }
             .padding(.horizontal)
-            .padding(.bottom, 28)
+            .padding(.top, Space.xxs)
+            .padding(.bottom, Space.xl + Space.s)
             .frame(maxWidth: isWide ? 1100 : 720)
             .frame(maxWidth: .infinity)
         }
@@ -125,13 +126,13 @@ struct TodayView: View {
 
     @ViewBuilder
     private var bodySection: some View {
-        sectionTitle("Body", symbol: "figure.arms.open")
+        SectionHeader(title: "Body", subtitle: "Recovery and this week's load")
         MuscleFreshnessCard()
         MuscularLoadCard(openIn: .muscles)
     }
 
     private var quickActions: some View {
-        LazyVGrid(columns: quickActionColumns, spacing: 10) {
+        LazyVGrid(columns: quickActionColumns, spacing: Space.s) {
             QuickAction(title: "Empty Workout", symbol: "bolt.fill", tint: .accentColor) {
                 live.requestStart(.empty(program: store.activeProgram, kind: nil, rescue: false))
             }
@@ -149,11 +150,9 @@ struct TodayView: View {
         }
     }
 
-    /// Two by two in a column of the wide layout (not three and one); as many as fit otherwise.
+    /// Four in a row; two by two with the largest text sizes, so the words stay whole.
     private var quickActionColumns: [GridItem] {
-        isWide
-            ? [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)]
-            : [GridItem(.adaptive(minimum: 150), spacing: 10)]
+        Array(repeating: GridItem(.flexible(), spacing: Space.s), count: dynamicTypeSize.isAccessibilitySize ? 2 : 4)
     }
 
     /// Coming planned workouts – without the one Today's hero already shows.
@@ -162,10 +161,10 @@ struct TodayView: View {
         let heroID = live.session == nil ? store.plannedToday().first?.id : nil
         let planned = Array(store.upcomingSessions(limit: 5).filter { $0.id != heroID }.prefix(4))
         if !planned.isEmpty {
-            sectionTitle("Planned", symbol: "calendar")
+            SectionHeader(title: "Coming Up")
             VStack(spacing: 0) {
                 ForEach(Array(planned.enumerated()), id: \.element.id) { index, session in
-                    if index > 0 { Divider().padding(.leading, 58) }
+                    if index > 0 { Divider().padding(.leading, 62) }
                     HStack(spacing: 12) {
                         Button {
                             router.open(.session(session.id))
@@ -195,11 +194,11 @@ struct TodayView: View {
                         .buttonBorderShape(.circle)
                         .accessibilityLabel("Start \(session.title)")
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, Space.m)
+                    .padding(.vertical, Space.s)
                 }
             }
-            .card(padding: 0, cornerRadius: 22)
+            .surface(Radius.card)
         }
     }
 
@@ -207,33 +206,24 @@ struct TodayView: View {
     private var recentSection: some View {
         let recent = store.recentPerformed(limit: 3)
         if !recent.isEmpty {
-            HStack {
-                sectionTitle("Recent", symbol: "clock")
-                Spacer()
-                Button("See All") { router.show(.allSessions) }
-                    .font(.subheadline)
-            }
+            SectionHeader(title: "Recent", actionTitle: "See All") { router.show(.allSessions) }
             VStack(spacing: 0) {
                 ForEach(Array(recent.enumerated()), id: \.element.id) { index, session in
-                    if index > 0 { Divider().padding(.leading, 56) }
+                    if index > 0 { Divider().padding(.leading, 58) }
                     Button {
                         router.open(.session(session.id))
                     } label: {
                         SessionRow(session: session)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, Space.m)
+                            .padding(.vertical, Space.xs + 2)
                     }
                     .buttonStyle(.plain)
                 }
                 // Tennis, runs, classes from Apple Health (read-only; they count toward recovery).
                 ForEach(recentHealthWorkouts) { workout in
-                    Divider().padding(.leading, 56)
+                    Divider().padding(.leading, 58)
                     HStack(spacing: 12) {
-                        Image(systemName: "heart.fill")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(.pink)
-                            .frame(width: 30, height: 30)
-                            .background(Color.pink.opacity(0.14), in: Circle())
+                        IconTile(symbol: "heart.fill", tint: .pink, size: 30)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(workout.name).font(.subheadline.weight(.semibold))
                             Text("\(workout.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) · \(Format.minutes(workout.durationSeconds)) · Apple Health")
@@ -242,12 +232,12 @@ struct TodayView: View {
                         }
                         Spacer(minLength: 0)
                     }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, Space.m)
+                    .padding(.vertical, Space.xs + 2)
                     .accessibilityElement(children: .combine)
                 }
             }
-            .card(padding: 0, cornerRadius: 22)
+            .surface(Radius.card)
         }
     }
 
@@ -256,15 +246,10 @@ struct TodayView: View {
         let since = Date().addingTimeInterval(-3 * 86_400)
         return Array(health.healthWorkouts.filter { $0.start >= since }.sorted { $0.start > $1.start }.prefix(2))
     }
-
-    private func sectionTitle(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.headline)
-            .padding(.top, 8)
-            .padding(.horizontal, 4)
-    }
 }
 
+/// A quick action: its icon on a soft squircle above a short name, on a tile that gives way under
+/// the finger.
 private struct QuickAction: View {
     let title: String
     let symbol: String
@@ -273,24 +258,25 @@ private struct QuickAction: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: symbol)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(tint)
-                    .frame(width: 30, height: 30)
-                    .background(tint.opacity(0.15), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            VStack(spacing: Space.xs) {
+                IconTile(symbol: symbol, tint: tint, size: 40)
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+                    .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
             }
-            .padding(10)
-            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity)
+            .padding(.top, Space.s + 2)
+            .padding(.bottom, Space.s)
+            .padding(.horizontal, Space.xxs)
+            .surface(Radius.tile)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .card(padding: 0, cornerRadius: 18)
+        .buttonStyle(.pressable)
     }
 }
 
@@ -308,37 +294,39 @@ struct DayBadge: View {
                 .font(.system(size: 17, weight: .bold, design: .rounded))
                 .foregroundStyle(isToday ? Color.white : Color.primary)
         }
-        .frame(width: 34, height: 38)
+        .frame(width: 38, height: 42)
         .background(
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(isToday ? Color.accentColor : Color.accentColor.opacity(0.12))
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(isToday ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(Color.accentColor.opacity(0.12)))
         )
     }
 }
 
-/// Grouped background with a soft brand glow at the top (like the app icon).
+/// Grouped background with the brand's light at the top: the accent from the leading corner, a
+/// cooler violet from the trailing one – like the app icon, quiet enough for content on top.
 struct BrandBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
+        let dark = colorScheme == .dark
         ZStack(alignment: .top) {
-            groupedBackground
+            Color.groupedBackground
             RadialGradient(
-                colors: [Color.accentColor.opacity(colorScheme == .dark ? 0.32 : 0.16), Color.accentColor.opacity(0)],
-                center: .top,
+                colors: [Color.accentColor.opacity(dark ? 0.34 : 0.17), Color.accentColor.opacity(0)],
+                center: UnitPoint(x: 0.1, y: 0),
                 startRadius: 10,
-                endRadius: 460
+                endRadius: 420
             )
             .frame(height: 560)
+            RadialGradient(
+                colors: [BrandPalette.violet.opacity(dark ? 0.22 : 0.10), BrandPalette.violet.opacity(0)],
+                center: UnitPoint(x: 0.95, y: 0.02),
+                startRadius: 10,
+                endRadius: 360
+            )
+            .frame(height: 480)
         }
         .ignoresSafeArea()
-    }
-
-    private var groupedBackground: Color {
-        #if os(iOS)
-        return Color(uiColor: .systemGroupedBackground)
-        #else
-        return Color(nsColor: .windowBackgroundColor)
-        #endif
+        .accessibilityHidden(true)
     }
 }

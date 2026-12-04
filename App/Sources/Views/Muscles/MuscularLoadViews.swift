@@ -69,14 +69,12 @@ struct MuscularLoadCard: View {
         } label: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
-                    Label("Muscular Load", systemImage: "gauge.with.dots.needle.67percent")
-                        .font(.caption.weight(.semibold))
-                        .textCase(.uppercase)
-                        .foregroundStyle(.secondary)
+                    Eyebrow(text: "Muscular Load", symbol: "gauge.with.dots.needle.67percent")
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
                 }
                 LoadHeadline(point: point)
                 LoadGauge(point: point, maxValue: gaugeMax)
@@ -94,11 +92,11 @@ struct MuscularLoadCard: View {
                 // Mac: other sports from Apple Health aren't here (load and freshness can be lower).
                 MacHealthNote(topic: .load)
             }
-            .padding(16)
-            .contentShape(Rectangle())
+            .padding(Space.m + 2)
+            .surface(Radius.card)
+            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .card(padding: 0, cornerRadius: 24)
+        .buttonStyle(.pressable)
     }
 }
 

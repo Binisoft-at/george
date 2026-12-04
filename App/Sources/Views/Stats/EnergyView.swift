@@ -341,7 +341,7 @@ struct EnergyTodayCard: View {
                 Haptics.success()
             }
         }
-        .padding(compact ? 14 : 4)
+        .padding(compact ? Space.m + 2 : 4)
         .modifier(CardIf(enabled: compact))
     }
 }
@@ -349,7 +349,7 @@ struct EnergyTodayCard: View {
 private struct CardIf: ViewModifier {
     let enabled: Bool
     func body(content: Content) -> some View {
-        if enabled { content.card(padding: 0, cornerRadius: 20) } else { content }
+        if enabled { content.surface(Radius.card) } else { content }
     }
 }
 

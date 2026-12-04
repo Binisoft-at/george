@@ -65,7 +65,7 @@ struct PartTransitionCard: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity)
-        .card(padding: 0, cornerRadius: 24)
+        .surface(Radius.card)
     }
 
     /// "20 sets · 68 min" (the time so far).
