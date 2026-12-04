@@ -61,7 +61,7 @@ final class V7ReviewCoreTests: XCTestCase {
         let b = session.blocks[0].items[1]
         for set in a.sets.prefix(2) + b.sets.prefix(3) { session.toggleSet(id: set.id) }
         // Last round of A: "Can't finish? Lower the weight", then "Add Set".
-        try XCTUnwrap(session.dropWeight(setID: a.sets[2].id, repsDone: 5, newWeightKg: 30, applyToRemaining: false))
+        _ = try XCTUnwrap(session.dropWeight(setID: a.sets[2].id, repsDone: 5, newWeightKg: 30, applyToRemaining: false))
         session.addSet(to: a.id)
         let added = try XCTUnwrap(session.item(id: a.id)?.sets.last)
         XCTAssertEqual(added.kind, .working, "a set for another round, not a copy of today's drop set")
@@ -80,7 +80,7 @@ final class V7ReviewCoreTests: XCTestCase {
         var content = WorkoutContent(blocks: [WorkoutBlock(items: [straight("Bench", sets: 2, reps: "8", kg: 60)])])
         let item = content.allItems[0]
         content.toggleSet(id: item.sets[0].id)
-        try XCTUnwrap(content.dropWeight(setID: item.sets[1].id, repsDone: 4, newWeightKg: 50, applyToRemaining: false))
+        _ = try XCTUnwrap(content.dropWeight(setID: item.sets[1].id, repsDone: 4, newWeightKg: 50, applyToRemaining: false))
         content.setSetCount(of: item.id, to: 4)
         let sets = try XCTUnwrap(content.item(id: item.id)?.sets)
         XCTAssertEqual(sets.map(\.kind), [.working, .working, .drop, .working])

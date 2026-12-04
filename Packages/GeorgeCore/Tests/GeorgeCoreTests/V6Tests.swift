@@ -110,7 +110,7 @@ final class V6Tests: XCTestCase {
         let sets = (0..<3).map { _ in WorkoutSet(targetReps: "8", targetWeight: 80) }
         content.append(items: [WorkoutItem(name: "Leg Press", sets: sets)], asGroup: false)
         _ = content.toggleSet(id: content.allItems[0].sets[0].id)
-        try XCTUnwrap(content.swapRemaining(itemID: content.allItems[0].id, with: WorkoutItem(name: "Squat")))
+        _ = try XCTUnwrap(content.swapRemaining(itemID: content.allItems[0].id, with: WorkoutItem(name: "Squat")))
         XCTAssertEqual(content.blocks.count, 2)
         XCTAssertTrue(content.blocks.allSatisfy { $0.style == .single && $0.items.count == 1 })
     }

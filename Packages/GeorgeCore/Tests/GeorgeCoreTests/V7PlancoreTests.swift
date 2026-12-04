@@ -66,7 +66,7 @@ final class V7PlancoreTests: XCTestCase {
         let itemID = session.allItems[0].id
         XCTAssertEqual(session.addWarmups(to: itemID), 4)
         let working = session.allItems[0].sets.filter { $0.kind == .working }
-        try XCTUnwrap(session.dropWeight(setID: working[0].id, repsDone: 5, newWeightKg: 70, applyToRemaining: false))
+        _ = try XCTUnwrap(session.dropWeight(setID: working[0].id, repsDone: 5, newWeightKg: 70, applyToRemaining: false))
         XCTAssertTrue(session.allItems[0].sets.filter { $0.kind != .working }.allSatisfy { $0.addedLive == true })
         XCTAssertTrue(session.structureDiffers(from: template), "the workout itself has more sets")
         XCTAssertFalse(session.changesTemplateStructure(template), "…but none of them belong in the template")
@@ -169,7 +169,7 @@ final class V7PlancoreTests: XCTestCase {
         let a = content.blocks[0].items[0]
         content.toggleSet(id: a.sets[0].id)
         content.toggleSet(id: content.blocks[0].items[1].sets[0].id)
-        try XCTUnwrap(content.swapRemaining(itemID: a.id, with: WorkoutItem(name: "A2")))
+        _ = try XCTUnwrap(content.swapRemaining(itemID: a.id, with: WorkoutItem(name: "A2")))
         XCTAssertEqual(content.blocks[0].lanes, [[0, 1], [2]])
         XCTAssertFalse(content.blocks[0].setCountsDiffer)
         XCTAssertEqual(content.blocks[0].maxSetCount, 3)
