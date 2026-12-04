@@ -72,7 +72,7 @@ public enum ExerciseProgress {
         if points.contains(where: { $0.usesBand && BandMeasure(sets: $0.sets)?.band != nil }) {
             result.append(.band)
         }
-        if points.contains(where: { !$0.usesBand && $0.sets.contains(where: isWeighted) }) {
+        if points.contains(where: { !$0.usesBand && $0.sets.contains { $0.kind != .warmup && isWeighted($0) } }) {
             result += [.oneRepMax, .topSet, .volume]
         }
         if points.contains(where: { bodyweightReps($0) != nil }) {
@@ -113,7 +113,7 @@ public enum ExerciseProgress {
     }
 
     static func value(of point: ExercisePoint, metric: ProgressMetric) -> (value: Double, reps: Int?)? {
-        let weighted = point.usesBand ? [] : point.sets.filter(isWeighted)
+        let weighted = point.usesBand ? [] : point.sets.filter { $0.kind != .warmup && isWeighted($0) }
         switch metric {
         case .oneRepMax:
             let best = weighted.map { StatsEngine.oneRepMax(weight: $0.effectiveWeight ?? 0, reps: $0.effectiveReps ?? 0) }.max()
