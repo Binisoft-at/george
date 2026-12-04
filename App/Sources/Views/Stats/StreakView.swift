@@ -158,6 +158,8 @@ struct StreakHeatmap: View {
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.white.opacity(week.workoutDays > 0 ? 0.9 : 0))
                     }
+                    // One element per week, also for a week without workouts (its number is hidden).
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(week.weekStart.formatted(date: .abbreviated, time: .omitted)): \(week.workoutDays) of \(week.goal) days, \(week.outcome.rawValue)")
             }
             RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -168,6 +170,8 @@ struct StreakHeatmap: View {
                     Text("\(current.workoutDays)")
                         .font(.system(size: 9, weight: .bold))
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(current.status == .onBreak ? "This week: break" : "This week so far: \(current.workoutDays) of \(current.goal) days")
         }
     }
 

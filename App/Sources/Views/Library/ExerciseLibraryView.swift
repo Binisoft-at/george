@@ -75,6 +75,7 @@ struct ExerciseLibraryView: View {
                 } label: {
                     Image(systemName: muscle == nil ? "figure.arms.open" : "figure.arms.open.circle.fill")
                 }
+                .accessibilityLabel(muscle.map { "Muscle filter: \($0.capitalized)" } ?? "Filter by muscle")
                 .help("Filter by muscle")
             }
         }
@@ -295,6 +296,7 @@ struct ExerciseDetailView: View {
                     Image(systemName: userEntry?.isFavorite == true ? "star.fill" : "star")
                 }
                 .tint(.yellow)
+                .accessibilityLabel(userEntry?.isFavorite == true ? "Remove from favorites" : "Add to favorites")
                 .help(userEntry?.isFavorite == true ? "Remove from favorites" : "Add to favorites")
             }
         }
