@@ -92,9 +92,8 @@ struct PlansView: View {
                 ScreenLink(.library) {
                     Label("Exercise Library", systemImage: "books.vertical")
                 }
-                NavigationLink {
-                    RoutinesView()
-                } label: {
+                // A route like the other lists: on iPad the chosen routine shows next to the list.
+                ScreenLink(.routines) {
                     Label("Stretch & Yoga Routines", systemImage: "figure.yoga")
                 }
                 Button {

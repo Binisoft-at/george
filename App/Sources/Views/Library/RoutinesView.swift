@@ -13,14 +13,9 @@ struct RoutinesView: View {
             .navigationTitle("Stretch & Yoga")
     }
 
-    @ViewBuilder
+    /// A list like the others: the chosen routine shows next to it (Mac, iPad), pushed on iPhone.
     private var list: some View {
-        #if os(macOS)
-        // Mac: a list like the others – the chosen routine shows next to it.
         NavList { section }
-        #else
-        List { section }
-        #endif
     }
 
     private var section: some View {
@@ -33,18 +28,9 @@ struct RoutinesView: View {
         }
     }
 
-    @ViewBuilder
     private func link(to routine: Routine) -> some View {
         let row = RoutineRow(routine: routine, content: routine.content(using: library.catalog))
-        #if os(macOS)
-        DetailLink(.routine(routine.id)) { row }
-        #else
-        NavigationLink {
-            RoutineDetailView(routine: routine)
-        } label: {
-            row
-        }
-        #endif
+        return DetailLink(.routine(routine.id)) { row }
     }
 }
 
