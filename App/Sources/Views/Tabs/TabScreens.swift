@@ -38,6 +38,20 @@ struct PlansView: View {
     var body: some View {
         let _ = store.revision
         List {
+            // In the list, not over it: the Library rows below stay visible and tappable.
+            if programs.isEmpty {
+                Section {
+                    EmptyStateView(
+                        title: "No Programs Yet",
+                        message: "Programs hold your templates, like “Gym – Hypertrophy” or “Bands – Tennis”.",
+                        symbol: "square.stack.3d.up",
+                        createTitle: "New Program",
+                        onCreate: { router.showNewProgram = true },
+                        onImport: { router.showImport = true }
+                    )
+                    .listRowBackground(Color.clear)
+                }
+            }
             if let active = store.activeProgram {
                 Section {
                     ActiveProgramCard(program: active)
@@ -115,18 +129,6 @@ struct PlansView: View {
                 } label: {
                     Image(systemName: "plus")
                 }
-            }
-        }
-        .overlay {
-            if programs.isEmpty {
-                EmptyStateView(
-                    title: "No Programs Yet",
-                    message: "Programs hold your templates, like “Gym – Hypertrophy” or “Bands – Tennis”.",
-                    symbol: "square.stack.3d.up",
-                    createTitle: "New Program",
-                    onCreate: { router.showNewProgram = true },
-                    onImport: { router.showImport = true }
-                )
             }
         }
         .sheet(item: $editingProgram) { program in
