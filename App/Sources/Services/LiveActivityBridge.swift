@@ -205,9 +205,9 @@ final class LiveActivityBridge {
         // A cardio phase: its title and round instead of "Hold", and what follows it.
         let schedule = state.phaseSchedule
         let phase = schedule?.current(at: Date())
-        func line(_ phase: WatchPhase?) -> String? { phase.map { "Next: \($0.title) \(Format.clock(Int($0.seconds.rounded())))" } }
+        func nextText(_ phase: WatchPhase?) -> String? { phase.map { "Next: \($0.title) \(Format.clock(Int($0.seconds.rounded())))" } }
         let next = holdEnd == nil ? nil : phase.flatMap { schedule?.next(after: $0) }
-        let nextLine = line(phase.flatMap { schedule?.next(after: $0) })
+        let nextLine = nextText(phase.flatMap { schedule?.next(after: $0) })
         let afterNext = next.flatMap { schedule?.next(after: $0) }
 
         let line = current?.set.label ?? ""
@@ -230,7 +230,7 @@ final class LiveActivityBridge {
             nextCaption: next?.caption,
             nextStartsAt: next?.startsAt,
             nextEndsAt: next?.endsAt,
-            lineAfterNext: line(afterNext)
+            lineAfterNext: nextText(afterNext)
         )
     }
     #endif
