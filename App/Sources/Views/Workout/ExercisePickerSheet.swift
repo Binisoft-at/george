@@ -172,6 +172,8 @@ struct ExercisePickerSheet: View {
                 .background(Capsule().fill(isOn ? tint : Color.secondary.opacity(0.12)))
         }
         .buttonStyle(.plain)
+        // On or off is shown by colour only: said for VoiceOver.
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     private func row(_ exercise: LibraryExercise) -> some View {
@@ -195,11 +197,13 @@ struct ExercisePickerSheet: View {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                         .font(.title3)
                         .foregroundStyle(isSelected ? Color.accentColor : Color.secondary.opacity(0.5))
+                        .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected && !singleSelection ? .isSelected : [])
     }
 
     private func subtitle(for exercise: LibraryExercise) -> String {

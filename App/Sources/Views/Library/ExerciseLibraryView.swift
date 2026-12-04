@@ -108,6 +108,8 @@ struct ExerciseLibraryView: View {
                 .background(Capsule().fill(isOn ? tint : Color.secondary.opacity(0.12)))
         }
         .buttonStyle(.plain)
+        // On or off is shown by colour only: said for VoiceOver.
+        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 
