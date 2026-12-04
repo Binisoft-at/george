@@ -215,12 +215,12 @@ final class HealthKitManager {
         UserDefaults.standard.set(stored, forKey: Self.effortCacheKey)
     }
 
-    /// Keeps the Health workouts and derives the streak entries from them.
+    /// Keeps the Health workouts and derives the streak entries from them. Unchanged workouts are
+    /// left alone: every refresh would otherwise redraw Today and the stats that read them.
     private func setHealthWorkouts(_ workouts: [ExternalWorkout]) {
-        if workouts != healthWorkouts {
-            healthWorkouts = workouts
-            workoutsVersion &+= 1
-        }
+        guard workouts != healthWorkouts else { return }
+        healthWorkouts = workouts
+        workoutsVersion &+= 1
         externalWorkouts = workouts.map {
             ActivityEntry(date: $0.start, minutes: $0.durationSeconds / 60, isRescue: false, source: .health)
         }
@@ -273,12 +273,18 @@ final class HealthKitManager {
                 }
             }
             var metadata: [String: Any] = [
-                HKMetadataKeyIndoorWorkout: configuration.locationType != .outdoor,
                 HKMetadataKeyWorkoutBrandName: "George",
                 HealthMetadataKey.sessionID: request.sessionID.uuidString,
                 HealthMetadataKey.workoutTitle: request.title,
                 HealthMetadataKey.completedSets: Double(request.completedSets),
             ]
+            // Only a known location, as on the watch: a run, walk or tennis match (location unknown)
+            // isn't labelled "Indoor" in Fitness.
+            switch configuration.locationType {
+            case .indoor: metadata[HKMetadataKeyIndoorWorkout] = true
+            case .outdoor: metadata[HKMetadataKeyIndoorWorkout] = false
+            default: break
+            }
             if !request.exercises.isEmpty {
                 metadata[HealthMetadataKey.exercises] = String(request.exercises.joined(separator: ", ").prefix(900))
             }
