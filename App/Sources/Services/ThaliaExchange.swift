@@ -235,6 +235,9 @@ final class ThaliaSync {
 
     private func run() async {
         let snapshot = makeSnapshot()
+        // Nothing here and no iCloud import yet (a new install, another iCloud account): the store may
+        // still be filling, so the days Thalia has aren't emptied until the first import came in.
+        if snapshot.workouts.isEmpty, UserDefaults.standard.double(forKey: Prefs.lastCloudImport) == 0 { return }
         let result = await writer.write(snapshot)
         isAvailable = result.available
         catalog = result.catalog
@@ -281,7 +284,7 @@ final class ThaliaSync {
     }
 
     /// The Thalia measures (from Thalia's catalog on this device) that count this template's workouts
-    /// – and its cardio parts, once Thalia offers such a link (proposed, docs/THALIA.md).
+    /// – and its cardio parts (`app:george:cardio=…`, Thalia after 1.11.0, docs/THALIA.md).
     func measures(countingTemplate id: UUID) -> [ExchangeCatalog.Measure] {
         guard let catalog else { return [] }
         return catalog.measures(linkedTo: ThaliaExport.workoutLink(templateID: id))

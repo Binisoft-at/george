@@ -540,6 +540,9 @@ final class LiveWorkoutController {
     func syncedStatusChanged(fromImport: Bool = false) {
         // A workout handed over to a Mac from here: the watch's recording of it ends with it.
         checkWatchOnlyLink()
+        // Nothing running here: widgets show what the import brought (a workout planned on the Mac),
+        // not what they showed when the app last went to the background (unchanged ones aren't rewritten).
+        if session == nil, fromImport { WidgetBridge.write(snapshot: makeSnapshot()) }
         guard let session, !isFinishing else { return }
         // A deleted model is not read any further (its context is gone).
         let deleted = session.modelContext == nil || store.session(id: session.id) == nil

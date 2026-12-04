@@ -42,9 +42,11 @@ handbook workflows are synced from it – change them there, never here.
   iCloud): their copies often match in every value, so no rule lets two devices agree which one to
   delete. Only the holder of a lease in the synced settings (`SettingsExtras.idMergeLease`, an install
   id, never a device name) merges them, an hour after its claim and once an iCloud import came in
-  after it (`DuplicateMerge.leaseStep`; a lease unused for 7 days is free again). The copy changed
-  last stays, a running workout always; a program copy's templates and workouts move to the copy
-  that stays before the other goes. Exercise notes and break weeks restored twice (copies made at
+  after it (`DuplicateMerge.leaseStep`; a lease unused for 7 days is free again; it is written
+  without stamping the settings as changed, renewed at most once a day). The copy changed last
+  stays; a program copy's templates and workouts move to the copy that stays before the other goes.
+  Copies changed within the last hour and a workout running anywhere wait, and two performed copies
+  of a workout with different sets both stay (the other gets an id of its own). Exercise notes and break weeks restored twice (copies made at
   the same moment, `DuplicateMerge.keepIsDecided`) and "Stretch & Yoga" copies sharing an id wait for
   the lease holder too: with the oldest copy kept, each device would keep its own and delete the other.
 - Failed saves go to the App Log and show once as a toast; `SyncHealthBanner` (Today on iPhone/iPad,
