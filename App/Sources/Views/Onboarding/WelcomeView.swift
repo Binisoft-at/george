@@ -250,6 +250,9 @@ struct WelcomeView: View {
                                 .background(Circle().fill(goal == day ? Color.accentColor : Color.secondary.opacity(0.12)))
                         }
                         .buttonStyle(.plain)
+                        // The chosen goal is shown by colour only: said for VoiceOver.
+                        .accessibilityLabel("\(day) day\(day == 1 ? "" : "s") per week")
+                        .accessibilityAddTraits(goal == day ? .isSelected : [])
                     }
                 }
                 Text(goalHint)
