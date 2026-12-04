@@ -37,7 +37,9 @@ struct TemplateListView: View {
             } else {
                 Section {
                     ForEach(sorted) { template in row(template) }
-                        .onMove(perform: sort == .manual && query.isEmpty ? move : nil)
+                        // Only the whole list: a filtered one would number its rows from 0 and pull
+                        // them ahead of the hidden ones (the program's rotation order).
+                        .onMove(perform: sort == .manual && query.isEmpty && tokens.isEmpty ? move : nil)
                 } header: {
                     if !sorted.isEmpty { Text("Templates") }
                 } footer: {
