@@ -48,9 +48,10 @@ extension GeorgeStore {
     /// on the main actor, and written in the background (await the returned task to know it's done).
     /// Nothing is written while there is no data (a new device before its first sync), so empty
     /// copies never push out good ones.
+    /// `current`: the data as it is now, when the caller already took it (a restore compares the backup with it).
     @discardableResult
-    func writeAutomaticBackup(reason: BackupReason) -> Task<Void, Never>? {
-        let archive = makeBackupArchive(reason: reason)
+    func writeAutomaticBackup(reason: BackupReason, current: BackupArchive? = nil) -> Task<Void, Never>? {
+        let archive = current ?? makeBackupArchive(reason: reason)
         guard !archive.isEmpty else { return nil }
         let date = archive.createdAt
         return Task.detached(priority: .utility) {
@@ -108,8 +109,10 @@ extension GeorgeStore {
     /// first. Returns how many records were written.
     @discardableResult
     func restoreBackup(_ archive: BackupArchive, includingChanged: Bool) -> Int {
-        writeAutomaticBackup(reason: .beforeRestore)
-        let plan = restorePlan(for: archive)
+        // Taken once on the main actor: the backup written first and the plan both need it.
+        let current = makeBackupArchive(reason: .beforeRestore)
+        writeAutomaticBackup(reason: .beforeRestore, current: current)
+        let plan = archive.restorePlan(against: current)
         var count = 0
         saveWithoutUndo(bumping: true) {
             count = applyRestore(archive, plan: plan, includingChanged: includingChanged)
