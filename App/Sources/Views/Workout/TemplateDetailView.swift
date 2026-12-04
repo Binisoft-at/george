@@ -725,8 +725,12 @@ struct WeekdayPicker: View {
                         .background(Circle().fill(isOn ? Color.accentColor : Color.secondary.opacity(0.12)))
                 }
                 .buttonStyle(.plain)
+                // Read out as "Monday, selected" – not seven times the group's label.
+                .accessibilityLabel(Calendar.current.weekdaySymbols[day - 1])
+                .accessibilityAddTraits(isOn ? .isSelected : [])
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Usual training days")
     }
 }
