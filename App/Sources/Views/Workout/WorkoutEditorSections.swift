@@ -72,7 +72,8 @@ struct WorkoutEditorSections: View {
             }
         }
 
-        if content.isEmpty {
+        // A finished workout before Edit: no "+" here either (a logged run doesn't ask for exercises).
+        if content.isEmpty && isEditing {
             Section {
                 VStack(spacing: 12) {
                     Image(systemName: "list.bullet.rectangle.portrait")
@@ -102,19 +103,21 @@ struct WorkoutEditorSections: View {
         }
 
         Section {
-            Button {
-                state.insertAfterItemID = nil
-                state.swapItemID = nil
-                state.showPicker = true
-            } label: {
-                Label("Add Exercises", systemImage: "plus.circle.fill")
-                    .font(.body.weight(.semibold))
-            }
-            Button {
-                state.newSectionName = ""
-                state.renamingSection = RenameRequest(old: nil)
-            } label: {
-                Label("Add Section", systemImage: "text.badge.plus")
+            if isEditing {
+                Button {
+                    state.insertAfterItemID = nil
+                    state.swapItemID = nil
+                    state.showPicker = true
+                } label: {
+                    Label("Add Exercises", systemImage: "plus.circle.fill")
+                        .font(.body.weight(.semibold))
+                }
+                Button {
+                    state.newSectionName = ""
+                    state.renamingSection = RenameRequest(old: nil)
+                } label: {
+                    Label("Add Section", systemImage: "text.badge.plus")
+                }
             }
         } footer: {
             if !content.isEmpty {
