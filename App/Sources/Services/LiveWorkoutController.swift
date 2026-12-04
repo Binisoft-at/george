@@ -358,10 +358,17 @@ final class LiveWorkoutController {
             // Ended on a Mac (continued there, or "Start … Anyway" there): it saved nothing to Apple
             // Health, so the watch's recording ends at the workout's end – or is thrown away – not now.
             let resume = LiveResume.load(for: id)
+            let since = LiveResume.loadPreStart(for: id)?.segmentStartedAt ?? active.startedAt
             if keepWatchRecording(sessionID: id, for: LiveOwner(raw: active.liveDeviceID), heard: resume?.watchRecording ?? false,
                                   expected: resume?.watchExpected ?? false, stopped: resume?.watchStoppedAt != nil,
-                                  since: LiveResume.loadPreStart(for: id)?.segmentStartedAt ?? active.startedAt) {
+                                  since: since) {
                 checkWatchOnlyLink()
+            } else if resume?.watchRecording == true || resume?.watchExpected == true {
+                // Ended on an iPad or iPhone, or from outside: the watch ends its recording as it would
+                // had George been open (`endedAway`) – at the workout's end, not at this launch, or
+                // thrown away when the device that finished it saved it to Apple Health.
+                endWatchRecording(of: active, recordingSince: since)
+                syncWatch()
             }
             LiveResume.clear(for: id)
             UserDefaults.standard.removeObject(forKey: Prefs.liveSessionID)
@@ -3281,16 +3288,23 @@ extension LiveWorkoutController {
             handOverNotice = LiveOwnership.endedMessage(title: session.title, owner: owner, localID: ThisDevice.installID, localKind: ThisDevice.kind)
         }
         guard watchIsRecording || watchExpected else { return }
-        let ended: WatchOnlyLink.SyncedWorkout = session.status.isPerformed ? .performed(endedAt: session.endedAt) : .notDone
-        switch WatchOnlyLink.step(for: ended, recordingSince: preStart?.segmentStartedAt ?? session.startedAt,
-                                  localID: ThisDevice.installID, now: Date()) {
+        endWatchRecording(of: session, recordingSince: preStart?.segmentStartedAt ?? session.startedAt)
+    }
+
+    /// The watch's recording of a workout this device ran that ended on another device: saved at the
+    /// workout's end, or thrown away – also when "Continue Here" and Finish there came in one import:
+    /// an iPad or iPhone that took it over saved it to Apple Health itself (`stepAfterEnding`).
+    private func endWatchRecording(of ended: WorkoutSession, recordingSince: Date?) {
+        let synced: WatchOnlyLink.SyncedWorkout = ended.status.isPerformed ? .performed(endedAt: ended.endedAt) : .notDone
+        switch WatchOnlyLink.stepAfterEnding(synced, owner: LiveOwner(raw: ended.liveDeviceID), claimedAt: ended.liveClaimedAt,
+                                             recordingSince: recordingSince, localID: ThisDevice.installID, now: Date()) {
         case .end(let at):
             // The watch ends its recording there (`WatchRecordingEnd.verdict`), not now.
-            lastFinished = WatchFinishSummary(sessionID: session.id, title: session.title, finishedAt: at,
-                                              durationSeconds: session.accumulatedSeconds, completedSets: session.doneSetCount,
-                                              totalSets: session.setCount, energyKcal: session.energyKcal > 0 ? session.energyKcal : nil)
+            lastFinished = WatchFinishSummary(sessionID: ended.id, title: ended.title, finishedAt: at,
+                                              durationSeconds: ended.accumulatedSeconds, completedSets: ended.doneSetCount,
+                                              totalSets: ended.setCount, energyKcal: ended.energyKcal > 0 ? ended.energyKcal : nil)
         case .discard:
-            lastDiscardedSessionID = session.id
+            lastDiscardedSessionID = ended.id
         case .keep:
             break
         }
