@@ -740,13 +740,20 @@ public enum ProgramCSV {
                     }
                     for item in block.items {
                         // Split runs of identical set kinds into separate rows – and, for an exercise,
-                        // runs of one band, RPE and RIR: those cells hold one value, and the rows
-                        // merge back into one exercise on import.
+                        // runs of one band, RPE and RIR (those cells hold one value) and runs where the
+                        // same targets are set (a list can't hold a gap: "20//25" reads back as 20/25,
+                        // shifting 25 to the second set). The rows merge back into one exercise on import.
+                        func sameFields(_ lhs: WorkoutSet, _ rhs: WorkoutSet) -> Bool {
+                            (lhs.targetWeight == nil) == (rhs.targetWeight == nil)
+                                && (lhs.targetReps ?? "").isEmpty == (rhs.targetReps ?? "").isEmpty
+                                && (lhs.targetSeconds == nil) == (rhs.targetSeconds == nil)
+                                && (lhs.targetMeters == nil) == (rhs.targetMeters == nil)
+                        }
                         var runs: [[WorkoutSet]] = []
                         for set in item.sets {
                             if let last = runs.last?.last, last.kind == set.kind,
                                item.phase != nil || (last.targetLoad == set.targetLoad && last.targetRPE == set.targetRPE
-                                                     && last.targetRIR == set.targetRIR) {
+                                                     && last.targetRIR == set.targetRIR && sameFields(last, set)) {
                                 runs[runs.count - 1].append(set)
                             } else {
                                 runs.append([set])

@@ -154,6 +154,15 @@ final class ReviewCoreTests: XCTestCase {
         XCTAssertEqual(back[1].sets.map(\.targetRPE), [7, 8.5])
     }
 
+    func testCSVKeepsAMissingWeightOnItsOwnSet() throws {
+        let item = WorkoutItem(name: "Lunge", sets: [WorkoutSet(targetReps: "10", targetWeight: 20), WorkoutSet(targetReps: "10"),
+                                                     WorkoutSet(targetReps: "10", targetWeight: 25)])
+        let back = try roundTrip([item])
+        XCTAssertEqual(back.allItems.count, 1)
+        XCTAssertEqual(back.allItems.first?.sets.map(\.targetWeight), [20, nil, 25])
+        XCTAssertEqual(back.allItems.first?.sets.map { $0.targetReps ?? "-" }, ["10", "10", "10"])
+    }
+
     func testCSVKeepsPerSetRIRInsideASuperset() throws {
         let a = WorkoutItem(name: "Push-up", sets: [WorkoutSet(targetReps: "10", targetRIR: "2"), WorkoutSet(targetReps: "10", targetRIR: "1")])
         let b = WorkoutItem(name: "Row", sets: [WorkoutSet(targetReps: "10"), WorkoutSet(targetReps: "10")])
@@ -162,5 +171,13 @@ final class ReviewCoreTests: XCTestCase {
         XCTAssertEqual(back.blocks.first?.items.map(\.name), ["Push-up", "Row"])
         XCTAssertEqual(back.blocks.first?.items.first?.sets.map { $0.targetRIR ?? "-" }, ["2", "1"])
         XCTAssertEqual(back.blocks.first?.rounds, 2)
+    }
+
+    func testNumbersNeverReadMinusZeroOrNaN() {
+        XCTAssertEqual(Format.number(-0.001), "0")
+        XCTAssertEqual(Format.number(-0.0), "0")
+        XCTAssertEqual(Format.number(.nan), "0")
+        XCTAssertEqual(Format.number(-2.5), "-2.5")
+        XCTAssertEqual(Format.number(12.25), "12.25")
     }
 }

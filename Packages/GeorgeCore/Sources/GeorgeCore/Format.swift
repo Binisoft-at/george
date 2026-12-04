@@ -7,8 +7,10 @@ public enum Format {
         return "\(number(value)) \(unit.rawValue)"
     }
 
-    /// 12 -> "12", 12.5 -> "12.5", 12.25 -> "12.25"
+    /// 12 -> "12", 12.5 -> "12.5", 12.25 -> "12.25". Not a number reads "0", and a value that rounds
+    /// to zero never reads "-0".
     public static func number(_ value: Double) -> String {
+        guard !value.isNaN else { return "0" }
         if value.rounded() == value {
             // Int(_:) traps on infinity and beyond its range: such a number (bad stored data) prints as is.
             return abs(value) < 1e15 ? String(Int(value)) : String(format: "%.0f", value)
@@ -17,7 +19,7 @@ public enum Format {
         var text = String(format: "%.2f", rounded)
         while text.hasSuffix("0") { text.removeLast() }
         if text.hasSuffix(".") { text.removeLast() }
-        return text
+        return text == "-0" ? "0" : text
     }
 
     /// 45 -> "45s", 90 -> "1:30", 600 -> "10 min", 3700 -> "1h 1m"
