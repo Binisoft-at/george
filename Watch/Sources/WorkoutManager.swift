@@ -360,6 +360,9 @@ final class WorkoutManager: NSObject {
             // The running totals cover the time up to now: for an end moved earlier, the saved
             // workout's own numbers (Apple Health works them out for its time), or none.
             let moved = WatchRecordingEnd.endMovedEarlier(collectionEnd: collectionEnd, sessionEnd: endDate)
+            if moved, saved != nil {
+                await deleteEnergySamples(from: collectionEnd, to: endDate)
+            }
             // With the George session it belongs to: the phone links it by that, also when this
             // arrives late (after a relaunch, a watchOS-ended recording, or a queued Finish).
             WatchConnector.shared.send(WatchMetrics(
@@ -373,6 +376,20 @@ final class WorkoutManager: NSObject {
         }
         reset()
         WatchConnector.shared.workoutRecordingDidEnd()
+    }
+
+    /// Removes the active-energy samples this recording wrote after the workout's moved end (a night
+    /// left running): the saved workout no longer covers them, yet they would still fill the Move
+    /// ring. Only this app's samples that start in that time go; one that straddles the end stays, and
+    /// what can't be removed stays too.
+    private func deleteEnergySamples(from start: Date, to end: Date) async {
+        let predicate = NSCompoundPredicate(andPredicateWithSubpredicates: [
+            HKQuery.predicateForObjects(from: HKSource.default()),
+            HKQuery.predicateForSamples(withStart: start, end: end, options: .strictStartDate),
+        ])
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            healthStore.deleteObjects(of: HKQuantityType(.activeEnergyBurned), predicate: predicate) { _, _, _ in continuation.resume() }
+        }
     }
 
     /// Saves the workout and returns only its (Sendable) id and numbers, so the non-Sendable

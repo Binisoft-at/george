@@ -124,9 +124,10 @@ To get the best numbers in Bevel:
   strength workout past 4 h waits up to 8 s for the phone's end (it moves to the last set there; an
   end from before this recording began, an earlier part's, isn't taken). Apple
   Health works out the workout's totals for its own start…end, so for a moved end the watch sends
-  the saved workout's own heart rate and calories, not its running totals. Calorie samples the
-  watch already wrote during the night stay in Health (they count toward the Move ring); only the
-  workout itself is shortened.
+  the saved workout's own heart rate and calories, not its running totals. Once that workout is
+  saved, the watch also removes the active-energy samples it wrote after the moved end (only its
+  own, only those that start after the end), so the night doesn't fill the Move ring. If saving
+  fails, nothing is removed.
 - **Continue Here on a Mac** (no Apple Health there): the iPhone doesn't ask its watch to throw the
   recording away. It keeps a watch-only link on the device (`WatchOnlyLink`, UserDefaults
   `live.watchOnlyLink`, survives a relaunch) and its snapshots tell the watch to keep recording
