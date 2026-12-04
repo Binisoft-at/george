@@ -126,8 +126,9 @@ final class ReviewCoreTests: XCTestCase {
 
     // MARK: CSV round trip of per-set targets
 
-    private func roundTrip(_ items: [WorkoutItem], style: BlockStyle = .single, kind: WorkoutKind = .gym) throws -> WorkoutContent {
-        let content = WorkoutContent(blocks: [WorkoutBlock(style: style, items: items)])
+    private func roundTrip(_ items: [WorkoutItem], style: BlockStyle = .single, rounds: Int? = nil,
+                           kind: WorkoutKind = .gym) throws -> WorkoutContent {
+        let content = WorkoutContent(blocks: [WorkoutBlock(style: style, rounds: rounds, items: items)])
         let csv = ProgramCSV.export(ProgramCSV.ExportProgram(name: "P", workouts: [
             .init(name: "A", subtitle: "", kind: kind, order: 1, scheduleDays: [], notes: "", content: content)]))
         return try XCTUnwrap(ProgramCSV.parse(csv).programs.first?.workouts.first?.content)
@@ -156,9 +157,10 @@ final class ReviewCoreTests: XCTestCase {
     func testCSVKeepsPerSetRIRInsideASuperset() throws {
         let a = WorkoutItem(name: "Push-up", sets: [WorkoutSet(targetReps: "10", targetRIR: "2"), WorkoutSet(targetReps: "10", targetRIR: "1")])
         let b = WorkoutItem(name: "Row", sets: [WorkoutSet(targetReps: "10"), WorkoutSet(targetReps: "10")])
-        let back = try roundTrip([a, b], style: .superset)
+        let back = try roundTrip([a, b], style: .superset, rounds: 2)
         XCTAssertEqual(back.blocks.count, 1)
         XCTAssertEqual(back.blocks.first?.items.map(\.name), ["Push-up", "Row"])
         XCTAssertEqual(back.blocks.first?.items.first?.sets.map { $0.targetRIR ?? "-" }, ["2", "1"])
+        XCTAssertEqual(back.blocks.first?.rounds, 2)
     }
 }
