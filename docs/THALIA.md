@@ -48,18 +48,17 @@ parts as before, and the strength part of its workouts with parts. `cardio.done`
 cardio parts – a standalone cardio template still writes `workout.done`, so its existing links keep
 counting it.
 
-### Required change in Thalia (proposed, not implemented on the Thalia side)
+### In Thalia (the version after 1.11.0)
 
-Until Thalia makes this change it stores the `cardio.done` facts but shows them as "not used" and
-counts nothing from them (George's `ExchangeKind.cardioDone` is not in `ExchangeKind.known`). The
-syntax below is a proposal and not confirmed by Thalia:
+Thalia counts `cardio.done` from its version after 1.11.0; Thalia 1.11.0 and older store the facts
+but show them as "not used" and count nothing from them. In Thalia:
 
-1. Add `cardio.done` to the known kinds, counted 1 per fact like the other `*.done` kinds (`value`
-   is not read).
-2. Accept the measure links `app:george:cardio` (every cardio part) and
-   `app:george:cardio=<template UUID>` (one template's cardio parts), analogous to
-   `app:george:workout` and `app:george:workout=<ref>`. The refs are the existing `source.json`
-   refs; no new ref kind.
+1. `cardio.done` is a known kind, counted 1 per fact like the other `*.done` kinds (`value` is not
+   read), once per `id`.
+2. The measure links `app:george:cardio` (every cardio part) and `app:george:cardio=<template UUID>`
+   (one template's cardio parts) work like `app:george:workout` and `app:george:workout=<ref>`; the
+   measure editor offers them as "Cardio-Einheiten" right after "Workouts". The refs are the
+   existing `source.json` refs; no new ref kind.
 
 George shows a measure with such a link on the template's page only when Thalia's catalog on the
 device contains one (`ThaliaExport.cardioLink`); nothing in George depends on it otherwise.
@@ -67,16 +66,16 @@ device contains one (`ThaliaExport.cardioLink`); nothing in George depends on it
 ### Risks
 
 - **A cardio-only appointment no longer writes `workout.done`.** A measure linked to
-  `app:george:workout=<template UUID>` doesn't count it any more; a cardio link will, once Thalia
-  counts `cardio.done`.
+  `app:george:workout=<template UUID>` doesn't count it any more; link the measure to
+  `app:george:cardio=<template UUID>` instead (Thalia after 1.11.0).
 - **Older George versions.** George 1.2 and earlier don't know parts and still write one
   `wo-<UUID>` `workout.done` for every finished workout, also for a cardio-only appointment. Two
   devices with different versions write different facts for the same workout – update George on
   every device, or switch "Send to Thalia" off on the old ones.
 - **The last 62 days are rewritten.** Each sync rebuilds them from the synced store; workouts
   without parts give the same bytes as before, so their days don't change.
-- **George's "Cardio" count vs a future Thalia cardio count.** George's Stats count a workout
-  without parts by its type (a cardio or HIIT workout is a cardio unit); Thalia would count only
+- **George's "Cardio" count vs Thalia's cardio count.** George's Stats count a workout without
+  parts by its type (a cardio or HIIT workout is a cardio unit); Thalia counts only
   `cardio.done` facts from cardio parts. The two numbers can differ.
 
 ## Files

@@ -135,8 +135,9 @@ public struct ExchangeKind: RawRepresentable, Codable, Hashable, Sendable, Expre
     public static let taskDone: ExchangeKind = "task.done"
     /// A finished workout; `ref` = its template.
     public static let workoutDone: ExchangeKind = "workout.done"
-    /// A performed cardio part of a George workout; `ref` = its template. Not in `known`: Thalia
-    /// doesn't count it yet (docs/THALIA.md, proposed change).
+    /// A performed cardio part of a George workout; `ref` = its template. Thalia counts it from
+    /// the version after 1.11.0 (`app:george:cardio[=<template>]`, docs/THALIA.md); older Thalia
+    /// versions keep it as "not used".
     public static let cardioDone: ExchangeKind = "cardio.done"
     /// A habit done; `ref` = the habit.
     public static let habitDone: ExchangeKind = "habit.done"
@@ -147,7 +148,7 @@ public struct ExchangeKind: RawRepresentable, Codable, Hashable, Sendable, Expre
     /// A group's spending on the day (`value` positive, `currency`).
     public static let spending: ExchangeKind = "spending"
 
-    public static let known: [ExchangeKind] = [.taskDone, .workoutDone, .habitDone, .ph, .value, .spending]
+    public static let known: [ExchangeKind] = [.taskDone, .workoutDone, .cardioDone, .habitDone, .ph, .value, .spending]
 
     public var isKnown: Bool { Self.known.contains(self) }
     /// Counted kinds (`*.done`): each fact counts as 1, `value` is not read.

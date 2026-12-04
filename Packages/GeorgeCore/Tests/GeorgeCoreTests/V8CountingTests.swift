@@ -360,8 +360,8 @@ final class V8CountingTests: XCTestCase {
 
         XCTAssertEqual(ExchangeKind.cardioDone.rawValue, "cardio.done")
         XCTAssertTrue(ExchangeKind.cardioDone.isCounted)
-        XCTAssertFalse(ExchangeKind.cardioDone.isKnown, "Thalia doesn't count it yet")
-        XCTAssertEqual(ExchangeKind.known.count, 6)
+        XCTAssertTrue(ExchangeKind.cardioDone.isKnown, "Thalia counts it")
+        XCTAssertEqual(ExchangeKind.known.count, 7)
 
         XCTAssertEqual(ThaliaExport.workoutLink(templateID: templateID), "app:george:workout=0A1B2C3D-0000-4000-8000-00000000000A")
         XCTAssertEqual(ThaliaExport.cardioLink(templateID: templateID), "app:george:cardio=0A1B2C3D-0000-4000-8000-00000000000A")
