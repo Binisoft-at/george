@@ -404,8 +404,49 @@ struct SearchView: View {
         let words = query.lowercased().split(separator: " ").map(String.init)
         // The program label only helps with more than one program.
         let showProgram = programs.filter { !$0.isArchived }.count > 1
+        // Worked out once per keystroke, for the list and its "No Results".
+        let found = words.isEmpty ? nil : results(for: words, sessions: sessions)
         NavList {
-            if words.isEmpty {
+            if let found {
+                if !found.templates.isEmpty {
+                    Section("Templates") {
+                        ForEach(found.templates) { template in
+                            DetailLink(.template(template.id)) { TemplateRow(template: template, showProgram: showProgram) }
+                        }
+                    }
+                }
+                if !found.sessions.isEmpty {
+                    Section("Workouts") {
+                        ForEach(found.sessions) { session in
+                            DetailLink(.session(session.id)) { SessionRow(session: session, showProgram: showProgram) }
+                        }
+                    }
+                }
+                if !found.programs.isEmpty {
+                    Section("Programs") {
+                        ForEach(found.programs) { program in
+                            ScreenLink(.program(program.id)) { ProgramRow(program: program) }
+                        }
+                    }
+                }
+                if !found.exercises.isEmpty {
+                    Section("Exercises") {
+                        ForEach(found.exercises) { exercise in
+                            DetailLink(.exercise(exercise.id)) {
+                                HStack(spacing: 12) {
+                                    ExerciseThumb(urls: library.imageURLs(for: exercise), symbol: exercise.displaySymbol, tint: exercise.kind.color, size: 40)
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(exercise.name).font(.body.weight(.medium)).lineLimit(1)
+                                        Text([exercise.kind.shortName, exercise.primary.first?.capitalized].compactMap { $0 }.joined(separator: " · "))
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
                 Section("Browse") {
                     ScreenLink(.library) { Label("Exercise Library", systemImage: "books.vertical.fill") }
                     ScreenLink(.templates) { Label("All Templates", systemImage: "square.on.square.fill") }
@@ -426,74 +467,40 @@ struct SearchView: View {
                         }
                     }
                 }
-            } else {
-                let matchingSessions = sessions
-                    .filter { matches([$0.title, $0.subtitle, $0.notes, $0.exerciseNames, $0.tagsRaw], words) }
-                    .sorted { $0.date > $1.date }
-                    .prefix(8)
-                let matchingTemplates = templates.filter { matches([$0.name, $0.subtitle, $0.notes, $0.exerciseNames, $0.tagsRaw], words) }.prefix(8)
-                let matchingPrograms = programs.filter { matches([$0.name, $0.subtitle, $0.notes], words) }.prefix(5)
-                let exercises = library.search(query, kind: nil, muscle: nil, equipment: nil, custom: customExercises).prefix(15)
-
-                if !matchingTemplates.isEmpty {
-                    Section("Templates") {
-                        ForEach(Array(matchingTemplates)) { template in
-                            DetailLink(.template(template.id)) { TemplateRow(template: template, showProgram: showProgram) }
-                        }
-                    }
-                }
-                if !matchingSessions.isEmpty {
-                    Section("Workouts") {
-                        ForEach(Array(matchingSessions)) { session in
-                            DetailLink(.session(session.id)) { SessionRow(session: session, showProgram: showProgram) }
-                        }
-                    }
-                }
-                if !matchingPrograms.isEmpty {
-                    Section("Programs") {
-                        ForEach(Array(matchingPrograms)) { program in
-                            ScreenLink(.program(program.id)) { ProgramRow(program: program) }
-                        }
-                    }
-                }
-                if !exercises.isEmpty {
-                    Section("Exercises") {
-                        ForEach(Array(exercises)) { exercise in
-                            DetailLink(.exercise(exercise.id)) {
-                                HStack(spacing: 12) {
-                                    ExerciseThumb(urls: library.imageURLs(for: exercise), symbol: exercise.displaySymbol, tint: exercise.kind.color, size: 40)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(exercise.name).font(.body.weight(.medium)).lineLimit(1)
-                                        Text([exercise.kind.shortName, exercise.primary.first?.capitalized].compactMap { $0 }.joined(separator: " · "))
-                                            .font(.caption)
-                                            .foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
             }
         }
         .groupedList()
         .navigationTitle("Search")
         .searchable(text: $query, prompt: "Workouts, templates, exercises")
         .overlay {
-            if !words.isEmpty && noResults(words, sessions: sessions) {
+            if found?.isEmpty == true {
                 ContentUnavailableView.search(text: query)
             }
         }
     }
 
+    private struct Results {
+        var sessions: [WorkoutSession]
+        var templates: [WorkoutTemplate]
+        var programs: [Program]
+        var exercises: [LibraryExercise]
+        var isEmpty: Bool { sessions.isEmpty && templates.isEmpty && programs.isEmpty && exercises.isEmpty }
+    }
+
+    private func results(for words: [String], sessions: [WorkoutSession]) -> Results {
+        Results(
+            sessions: Array(sessions
+                .filter { matches([$0.title, $0.subtitle, $0.notes, $0.exerciseNames, $0.tagsRaw], words) }
+                .sorted { $0.date > $1.date }
+                .prefix(8)),
+            templates: Array(templates.filter { matches([$0.name, $0.subtitle, $0.notes, $0.exerciseNames, $0.tagsRaw], words) }.prefix(8)),
+            programs: Array(programs.filter { matches([$0.name, $0.subtitle, $0.notes], words) }.prefix(5)),
+            exercises: Array(library.search(query, kind: nil, muscle: nil, equipment: nil, custom: customExercises).prefix(15))
+        )
+    }
+
     private func matches(_ fields: [String], _ words: [String]) -> Bool {
         let haystack = fields.joined(separator: " ").lowercased()
         return words.allSatisfy { haystack.contains($0) }
-    }
-
-    private func noResults(_ words: [String], sessions: [WorkoutSession]) -> Bool {
-        !sessions.contains { matches([$0.title, $0.subtitle, $0.notes, $0.exerciseNames, $0.tagsRaw], words) }
-            && !templates.contains { matches([$0.name, $0.subtitle, $0.notes, $0.exerciseNames, $0.tagsRaw], words) }
-            && !programs.contains { matches([$0.name, $0.subtitle, $0.notes], words) }
-            && library.search(query, kind: nil, muscle: nil, equipment: nil, custom: customExercises).isEmpty
     }
 }
