@@ -31,6 +31,29 @@ final class MergeDecisionTests: XCTestCase {
         XCTAssertEqual(DuplicateMerge.outcome(other: fresh, kept: stamp(updated: 0), sameContent: false), .keepKept)
     }
 
+    // MARK: Copies made at the same moment
+
+    func testCopiesMadeOnTwoDevicesHaveOneOldest() {
+        XCTAssertTrue(DuplicateMerge.keepIsDecided([made, made.addingTimeInterval(5)]))
+        XCTAssertTrue(DuplicateMerge.keepIsDecided([made.addingTimeInterval(5), made]))
+        XCTAssertTrue(DuplicateMerge.keepIsDecided([made]))
+        XCTAssertTrue(DuplicateMerge.keepIsDecided([]))
+    }
+
+    func testCopiesRestoredTwiceLeaveTheKeeperOpen() {
+        // One backup restored on two devices: the same `createdAt` on both – each device would keep
+        // the copy it lists first (its own) and delete the other's.
+        XCTAssertFalse(DuplicateMerge.keepIsDecided([made, made]))
+        // iCloud rounds the other device's copy to the millisecond.
+        XCTAssertFalse(DuplicateMerge.keepIsDecided([made.addingTimeInterval(0.000_4), made]))
+        XCTAssertFalse(DuplicateMerge.keepIsDecided([made.addingTimeInterval(9), made, made]))
+    }
+
+    func testTwinsNewerThanTheOldestDontMatter() {
+        // Every device keeps the oldest and deletes both newer copies.
+        XCTAssertTrue(DuplicateMerge.keepIsDecided([made.addingTimeInterval(9), made, made.addingTimeInterval(9)]))
+    }
+
     // MARK: Records sharing an id
 
     func testKeeperIsTheCopyChangedLast() {

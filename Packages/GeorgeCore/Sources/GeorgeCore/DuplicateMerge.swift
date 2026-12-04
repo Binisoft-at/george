@@ -101,6 +101,20 @@ public enum DuplicateMerge {
         return result
     }
 
+    /// Copies made closer together than this can't be told apart by when they were made: a record
+    /// restored from one backup on two devices has the backup's `createdAt` on both (iCloud may round
+    /// it to the millisecond).
+    public static let sameMoment: TimeInterval = 1
+
+    /// Whether every device keeps the same copy when the oldest stays (`plan`, break weeks): no other
+    /// copy was made at the same moment. Copies restored twice share it, and each device would keep
+    /// the copy it restored itself and delete the other's – both would be gone. Those are merged by the
+    /// lease holder only (`leaseStep`).
+    public static func keepIsDecided(_ created: [Date]) -> Bool {
+        guard let oldest = created.min() else { return true }
+        return created.filter { $0.timeIntervalSince(oldest) < sameMoment }.count <= 1
+    }
+
     /// Indices of the records that share a key, for every key that appears more than once (first
     /// appearance order).
     public static func groups<Key: Hashable>(_ keys: [Key]) -> [[Int]] {

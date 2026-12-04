@@ -44,7 +44,9 @@ handbook workflows are synced from it – change them there, never here.
   id, never a device name) merges them, an hour after its claim and once an iCloud import came in
   after it (`DuplicateMerge.leaseStep`; a lease unused for 7 days is free again). The copy changed
   last stays, a running workout always; a program copy's templates and workouts move to the copy
-  that stays before the other goes.
+  that stays before the other goes. Exercise notes and break weeks restored twice (copies made at
+  the same moment, `DuplicateMerge.keepIsDecided`) and "Stretch & Yoga" copies sharing an id wait for
+  the lease holder too: with the oldest copy kept, each device would keep its own and delete the other.
 - Failed saves go to the App Log and show once as a toast; `SyncHealthBanner` (Today on iPhone/iPad,
   the Mac sidebar footer) says when nothing is saved or iCloud doesn't sync.
 - `contentData` is never emptied or stripped (GeorgeCore `StoredContent`): the model setters keep data

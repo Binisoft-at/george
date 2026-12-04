@@ -24,6 +24,8 @@ final class MuscleAnalytics {
         var revision: Int
         var libraryCount: Int
         var firstWeekday: Int
+        /// The engine's days and weeks are in it: after travelling, load falls on the local days.
+        var timeZone: TimeZone
         var setCeiling: Double
         var recoveryScale: Double
         var bandLow: Double
@@ -91,6 +93,7 @@ final class MuscleAnalytics {
             revision: SessionHistory.shared.version(store),
             libraryCount: library.catalog.exercises.count,
             firstWeekday: store.settings.weekStartsOn,
+            timeZone: store.calendar.timeZone,
             setCeiling: Double(profile.weeklySets.upperBound),
             // Recovery takes a little longer with age (Settings → Your Profile).
             recoveryScale: profile.recoveryScale,
