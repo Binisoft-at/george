@@ -60,7 +60,7 @@ extension WorkoutContent {
                 detail = phaseDetail(of: row)
             } else if row.count == 1, let block = row.first, block.style.isGrouped, block.items.count > 1 {
                 roundCount = block.roundCount
-                detail = "\(block.style.displayName.lowercased()) \(block.items.count) × \(block.roundCount) rounds"
+                detail = "\(block.style.displayName.lowercased()) \(block.items.count) × \(block.roundCount) round\(block.roundCount == 1 ? "" : "s")"
                     + Self.approximateMinutes(block.estimatedSeconds)
             } else {
                 let exercises = row.reduce(0) { $0 + $1.items.count }

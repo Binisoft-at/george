@@ -360,21 +360,22 @@ public struct WorkoutItem: Codable, Hashable, Identifiable, Sendable {
         var parts: [String] = []
         let working = sets.filter { $0.kind != .warmup }
         let warmups = sets.count - working.count
-        let reference = working.first ?? sets.first
-        let count = working.isEmpty ? sets.count : working.count
-        if let reference {
-            let labels = Set(working.map { $0.label(mode: mode, unit: unit, preferActual: false) })
+        // An exercise of warm-up sets only (e.g. an imported general warm-up) shows those sets.
+        let shown = working.isEmpty ? sets : working
+        let count = shown.count
+        if let reference = shown.first {
+            let labels = Set(shown.map { $0.label(mode: mode, unit: unit, preferActual: false) })
             if labels.count == 1 {
                 let label = reference.label(mode: mode, unit: unit, preferActual: false)
-                parts.append(label == "—" ? "\(count) sets" : "\(count) × \(label)")
+                parts.append(label == "—" ? "\(count) set\(count == 1 ? "" : "s")" : "\(count) × \(label)")
             } else {
-                let joined = working.map { $0.label(mode: mode, unit: unit, preferActual: false) }.joined(separator: ", ")
+                let joined = shown.map { $0.label(mode: mode, unit: unit, preferActual: false) }.joined(separator: ", ")
                 parts.append(joined)
             }
         } else {
             parts.append("No sets")
         }
-        if warmups > 0 { parts.append("+\(warmups) warm-up") }
+        if warmups > 0 { parts.append(working.isEmpty ? "warm-up" : "+\(warmups) warm-up") }
         if let rir = sharedTargetRIR(of: working) { parts.append(rir.text) }
         if perSide { parts.append("each side") }
         if let tempo, !tempo.isEmpty { parts.append("tempo \(tempo)") }
@@ -783,7 +784,7 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
 
     public func summary(unit: WeightUnit = .kg) -> String {
         let minutes = Int((Double(estimatedSeconds()) / 60).rounded())
-        var parts = ["\(exerciseCount) exercise\(exerciseCount == 1 ? "" : "s")", "\(totalSets) sets"]
+        var parts = ["\(exerciseCount) exercise\(exerciseCount == 1 ? "" : "s")", "\(totalSets) set\(totalSets == 1 ? "" : "s")"]
         if minutes > 0 { parts.append("~\(minutes) min") }
         return parts.joined(separator: " · ")
     }

@@ -371,7 +371,7 @@ public enum ProgressionAdvisor {
         let planned = plan?.targetReps?.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "-", with: "–")
         let reps = plan?.targetRepsValue ?? range?.lowerBound ?? topReps
         let aim = (planned?.isEmpty == false ? planned : nil) ?? String(reps)
-        return ProgressionSuggestion(kind: .keep, weightKg: lastWeight, reps: reps, reason: "Same load – aim for \(aim) reps")
+        return ProgressionSuggestion(kind: .keep, weightKg: lastWeight, reps: reps, reason: "Same load – aim for \(aim) \(aim == "1" ? "rep" : "reps")")
     }
 
     /// Tones a suggestion down for the day.
@@ -436,7 +436,7 @@ public enum ProgressionAdvisor {
                                              reason: "Last time was all-out – match it")
             }
             return ProgressionSuggestion(kind: .addReps, weightKg: weight, reps: topReps + 1,
-                                         reason: rir.map { "Last time \($0) reps were left" } ?? "Beat last time by one rep")
+                                         reason: rir.map { $0 == 1 ? "Last time 1 rep was left" : "Last time \($0) reps were left" } ?? "Beat last time by one rep")
         }
         // Bodyweight: add reps.
         if let rir, rir == 0 {
