@@ -10,13 +10,21 @@ import GeorgeCore
 extension GeorgeStore {
     func resolveDuplicates() {
         var merged: [String] = []
+        // Copies no rule tells apart – a backup restored on two devices – are merged by one device only
+        // (`DuplicateMerge.leaseStep`), asked at most once per pass and only when there are some.
+        var leaseStep: DuplicateMerge.LeaseStep?
+        let mayMergeTwins = { () -> Bool in
+            if leaseStep == nil { leaseStep = self.idMergeLeaseStep() }
+            return leaseStep == .merge
+        }
         // Merging isn't something ⌘Z should take back.
         saveWithoutUndo(bumping: false) {
             if mergeSettingsCopies() { merged.append("settings") }
-            if mergeUserExerciseCopies() { merged.append("exercise notes") }
-            if mergeExcusedWeekCopies() { merged.append("break weeks") }
+            if mergeUserExerciseCopies(mayMergeTwins: mayMergeTwins) { merged.append("exercise notes") }
+            if mergeExcusedWeekCopies(mayMergeTwins: mayMergeTwins) { merged.append("break weeks") }
             if mergeRoutinePrograms() { merged.append("Stretch & Yoga") }
-            if mergeSameIDCopies() { merged.append("records restored twice") }
+            if mergeSameIDCopies(mayMergeTwins: mayMergeTwins) { merged.append("records restored twice") }
+            if leaseStep == .merge { renewIDMergeLease() }
         }
         guard !merged.isEmpty else { return }
         bump()
@@ -83,14 +91,17 @@ extension GeorgeStore {
     // MARK: Exercise notes and links
 
     /// One record per exercise: notes joined when they differ, links combined, a favourite on either
-    /// device stays a favourite, everything else from the copy changed last.
-    private func mergeUserExerciseCopies() -> Bool {
+    /// device stays a favourite, everything else from the copy changed last. Copies restored twice
+    /// (made at the same moment) wait for the lease holder: each device would keep its own.
+    private func mergeUserExerciseCopies(mayMergeTwins: () -> Bool) -> Bool {
         let all = (try? context.fetch(FetchDescriptor<UserExercise>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         let groups = DuplicateMerge.groups(all.map(\.key))
         guard !groups.isEmpty else { return false }
+        var merged = false
         for group in groups {
             let copies = group.map { all[$0] }
-            guard let plan = DuplicateMerge.plan(copies.map { DuplicateMerge.Stamp(createdAt: $0.createdAt, updatedAt: $0.updatedAt) }) else { continue }
+            guard DuplicateMerge.keepIsDecided(copies.map(\.createdAt)) || mayMergeTwins(),
+                  let plan = DuplicateMerge.plan(copies.map { DuplicateMerge.Stamp(createdAt: $0.createdAt, updatedAt: $0.updatedAt) }) else { continue }
             let keep = copies[plan.keep]
             let newest = copies.max { $0.updatedAt < $1.updatedAt } ?? keep
             let notes = DuplicateMerge.joinedNotes(copies.map(\.notes))
@@ -115,39 +126,45 @@ extension GeorgeStore {
             for copy in copies where copy !== keep {
                 context.delete(copy)
             }
+            merged = true
         }
-        return true
+        return merged
     }
 
     // MARK: Break weeks
 
-    /// One break per week (two devices may each have marked it).
-    private func mergeExcusedWeekCopies() -> Bool {
+    /// One break per week (two devices may each have marked it); the oldest stays. Copies restored
+    /// twice (made at the same moment) wait for the lease holder: each device would keep its own.
+    private func mergeExcusedWeekCopies(mayMergeTwins: () -> Bool) -> Bool {
         let all = (try? context.fetch(FetchDescriptor<ExcusedWeek>(sortBy: [SortDescriptor(\.createdAt)]))) ?? []
         let cal = calendar
         let groups = DuplicateMerge.groups(all.map { cal.weekStart(for: $0.weekStart) })
         guard !groups.isEmpty else { return false }
+        var merged = false
         for group in groups {
             let copies = group.map { all[$0] }
-            guard let keep = copies.first else { continue }
+            guard DuplicateMerge.keepIsDecided(copies.map(\.createdAt)) || mayMergeTwins(),
+                  let keep = copies.first else { continue }
             if keep.reason.isEmpty, let reason = copies.first(where: { !$0.reason.isEmpty })?.reason {
                 keep.reason = reason
             }
             for copy in copies.dropFirst() {
                 context.delete(copy)
             }
+            merged = true
         }
-        return true
+        return merged
     }
 
     // MARK: "Stretch & Yoga"
 
     /// The routines folder made on two devices: its templates move into the oldest copy (a routine
     /// both added stays once, as edited last, and its workouts point at that one), and the other
-    /// copies go.
+    /// copies go. Copies sharing an id were restored twice: no device could tell which is the oldest,
+    /// so the lease holder merges those first (`mergeSameIDCopies`).
     private func mergeRoutinePrograms() -> Bool {
         let copies = fetchPrograms().filter { isRoutineProgram($0) }.sorted { $0.createdAt < $1.createdAt }
-        guard copies.count > 1, let keep = copies.first else { return false }
+        guard copies.count > 1, Set(copies.map(\.id)).count == copies.count, let keep = copies.first else { return false }
         var kept = keep.orderedTemplates
         let sessions = fetchSessions()
         for other in copies.dropFirst() {
@@ -214,7 +231,7 @@ extension GeorgeStore {
     /// merges them – the lease holder (`DuplicateMerge.leaseStep`); a device that may not would only
     /// risk deleting the copy the holder keeps. The copy changed last stays (a running workout always),
     /// and a program copy's templates and workouts move to the program copy that stays.
-    private func mergeSameIDCopies() -> Bool {
+    private func mergeSameIDCopies(mayMergeTwins: () -> Bool) -> Bool {
         // Only ids first: this runs after every iCloud import.
         var programIDs = FetchDescriptor<Program>()
         programIDs.propertiesToFetch = [\.id]
@@ -232,23 +249,8 @@ extension GeorgeStore {
         let templateGroups = DuplicateMerge.groups(templates.map(\.id))
         let sessionGroups = DuplicateMerge.groups(sessions.map(\.id))
         let checkInGroups = DuplicateMerge.groups(checkIns.map(\.id))
-        guard !programGroups.isEmpty || !templateGroups.isEmpty || !sessionGroups.isEmpty || !checkInGroups.isEmpty else { return false }
-
-        let now = Date()
-        let lastImportSeconds = UserDefaults.standard.double(forKey: Prefs.lastCloudImport)
-        let lastImport = lastImportSeconds > 0 ? Date(timeIntervalSinceReferenceDate: lastImportSeconds) : nil
-        var extras = settings.extras
-        switch DuplicateMerge.leaseStep(extras.idMergeLease, me: ThisDevice.installID, now: now, lastImport: lastImport) {
-        case .claim:
-            extras.idMergeLease = DuplicateMerge.MergeLease(holder: ThisDevice.installID, since: now, renewed: now)
-            settings.extras = extras
-            AppLog.info("Records restored twice found: this device merges them in an hour", category: "sync")
-            return false
-        case .wait:
-            return false
-        case .merge:
-            break
-        }
+        guard !programGroups.isEmpty || !templateGroups.isEmpty || !sessionGroups.isEmpty || !checkInGroups.isEmpty,
+              mayMergeTwins() else { return false }
 
         func stamp(_ created: Date, _ updated: Date) -> DuplicateMerge.Stamp {
             DuplicateMerge.Stamp(createdAt: created, updatedAt: updated)
@@ -286,14 +288,34 @@ extension GeorgeStore {
             for (offset, copy) in copies.enumerated() where offset != index { context.delete(copy) }
         }
 
-        if var lease = extras.idMergeLease {
-            lease.renewed = now
-            extras.idMergeLease = lease
-            settings.extras = extras
-        }
         let count = programGroups.count + templateGroups.count + sessionGroups.count + checkInGroups.count
         AppLog.info("Merged \(count) record(s) restored twice", category: "sync")
         return true
+    }
+
+    /// This device's step for copies restored twice (`DuplicateMerge.leaseStep`); claims the lease in
+    /// the synced settings when nobody holds it (the claim settles for an hour before it merges).
+    private func idMergeLeaseStep() -> DuplicateMerge.LeaseStep {
+        let now = Date()
+        let lastImportSeconds = UserDefaults.standard.double(forKey: Prefs.lastCloudImport)
+        let lastImport = lastImportSeconds > 0 ? Date(timeIntervalSinceReferenceDate: lastImportSeconds) : nil
+        var extras = settings.extras
+        let step = DuplicateMerge.leaseStep(extras.idMergeLease, me: ThisDevice.installID, now: now, lastImport: lastImport)
+        if step == .claim {
+            extras.idMergeLease = DuplicateMerge.MergeLease(holder: ThisDevice.installID, since: now, renewed: now)
+            settings.extras = extras
+            AppLog.info("Records restored twice found: this device merges them in an hour", category: "sync")
+        }
+        return step
+    }
+
+    /// The holder merged: the lease stays its own (`DuplicateMerge.leaseLifetime` from now).
+    private func renewIDMergeLease() {
+        var extras = settings.extras
+        guard var lease = extras.idMergeLease else { return }
+        lease.renewed = Date()
+        extras.idMergeLease = lease
+        settings.extras = extras
     }
 }
 
