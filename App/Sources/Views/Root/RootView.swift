@@ -258,11 +258,14 @@ final class Router {
 
     /// Opens Welcome & Setup (Help menu). Other sheets close first – one sheet at a time.
     func openWelcome() {
-        let hadSheet = showSettings || showCreate || showImport || showNewProgram
+        // The tour too (on the same view: two covers at once fail), as `startTour` closes Welcome.
+        let hadSheet = showSettings || showCreate || showImport || showNewProgram || tour != nil || demoSheet != nil
         showSettings = false
         showCreate = false
         showImport = false
         showNewProgram = false
+        tour = nil
+        demoSheet = nil
         if hadSheet {
             afterDismiss { [weak self] in self?.showWelcome = true }
         } else {

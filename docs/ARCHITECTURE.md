@@ -45,8 +45,10 @@ handbook workflows are synced from it – change them there, never here.
   after it (`DuplicateMerge.leaseStep`; a lease unused for 7 days is free again; it is written
   without stamping the settings as changed, renewed at most once a day). The copy changed last
   stays; a program copy's templates and workouts move to the copy that stays before the other goes.
-  Copies changed within the last hour and a workout running anywhere wait, and two performed copies
-  of a workout with different sets both stay (the other gets an id of its own). Exercise notes and break weeks restored twice (copies made at
+  Copies changed within the last hour and a workout running anywhere wait, and of a workout a
+  performed copy stays before a planned one. Two performed copies both stay (the other gets an id of
+  its own) only when they are two workouts – done at other times for another length; an edit on one
+  device (a weight fixed, the date moved) leaves the copy changed last (`DuplicateMerge.sessionFates`). Exercise notes and break weeks restored twice (copies made at
   the same moment, `DuplicateMerge.keepIsDecided`) and "Stretch & Yoga" copies sharing an id wait for
   the lease holder too: with the oldest copy kept, each device would keep its own and delete the other.
 - Failed saves go to the App Log and show once as a toast; `SyncHealthBanner` (Today on iPhone/iPad,

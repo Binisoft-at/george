@@ -741,13 +741,19 @@ public enum ProgramCSV {
                     for item in block.items {
                         // Split runs of identical set kinds into separate rows – and, for an exercise,
                         // runs of one band, RPE and RIR (those cells hold one value) and runs where the
-                        // same targets are set (a list can't hold a gap: "20//25" reads back as 20/25,
-                        // shifting 25 to the second set). The rows merge back into one exercise on import.
+                        // same optional targets are set (a list can't hold a gap: "20//25" reads back as
+                        // 20/25, shifting 25 to the second set). Only the targets an import reads as
+                        // optional count: an empty reps, time or distance cell of its mode reads back as
+                        // the default (10, 30 s, 400 m), so a set without it stays with its neighbours and
+                        // takes theirs. The rows merge back into one exercise on import.
                         func sameFields(_ lhs: WorkoutSet, _ rhs: WorkoutSet) -> Bool {
-                            (lhs.targetWeight == nil) == (rhs.targetWeight == nil)
-                                && (lhs.targetReps ?? "").isEmpty == (rhs.targetReps ?? "").isEmpty
-                                && (lhs.targetSeconds == nil) == (rhs.targetSeconds == nil)
-                                && (lhs.targetMeters == nil) == (rhs.targetMeters == nil)
+                            let weight = (lhs.targetWeight == nil) == (rhs.targetWeight == nil)
+                            let seconds = (lhs.targetSeconds == nil) == (rhs.targetSeconds == nil)
+                            switch item.mode {
+                            case .reps: return weight && seconds
+                            case .time: return weight && (lhs.targetReps ?? "").isEmpty == (rhs.targetReps ?? "").isEmpty
+                            case .distance: return seconds
+                            }
                         }
                         var runs: [[WorkoutSet]] = []
                         for set in item.sets {

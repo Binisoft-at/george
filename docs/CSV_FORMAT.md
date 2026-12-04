@@ -175,6 +175,11 @@ ignoring it silently).
   3 working rows). The same exercise under a new `section` (WARM-UP, then MAIN) stays separate. In v2
   rows merge only when `week`, `variant`, `training_part` and `role` are the same too; phase rows
   never merge.
+- **Export of mixed sets:** George writes an exercise on several consecutive rows when its sets
+  differ in what a list can't say – a set kind, band, RPE or RIR, or a weight (time in reps mode,
+  reps in time mode) only some sets have (a list can't hold a gap). A set without its mode's own
+  target (reps, time, distance) stays on its neighbours' row and takes their value on import; on a
+  row of its own the empty cell would read as the default (10 reps, 30 s, 400 m).
 - **Pyramids:** use lists in `reps`/`weight` (`15,12,10,8`). The set count grows to match the list
   (with a warning when that's more than `sets` says – often a decimal comma read as a list).
 - **Numbers that can't be stored** (`nan`, `inf`, `1e999`) are skipped with a warning; the rest of

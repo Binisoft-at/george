@@ -163,6 +163,15 @@ final class ReviewCoreTests: XCTestCase {
         XCTAssertEqual(back.allItems.first?.sets.map { $0.targetReps ?? "-" }, ["10", "10", "10"])
     }
 
+    func testCSVSetWithoutItsTargetTakesItsNeighboursNotTheDefault() throws {
+        let plank = WorkoutItem(name: "Plank", mode: .time, sets: [WorkoutSet(targetSeconds: 45), WorkoutSet(), WorkoutSet(targetSeconds: 45)])
+        let back = try roundTrip([plank])
+        XCTAssertEqual(back.allItems.count, 1)
+        XCTAssertEqual(back.allItems.first?.sets.map(\.targetSeconds), [45, 45, 45], "not 30 s for the set in between")
+        let lunge = WorkoutItem(name: "Lunge", sets: [WorkoutSet(targetReps: "12"), WorkoutSet(), WorkoutSet(targetReps: "12")])
+        XCTAssertEqual(try roundTrip([lunge]).allItems.first?.sets.map { $0.targetReps ?? "-" }, ["12", "12", "12"])
+    }
+
     func testCSVKeepsPerSetRIRInsideASuperset() throws {
         let a = WorkoutItem(name: "Push-up", sets: [WorkoutSet(targetReps: "10", targetRIR: "2"), WorkoutSet(targetReps: "10", targetRIR: "1")])
         let b = WorkoutItem(name: "Row", sets: [WorkoutSet(targetReps: "10"), WorkoutSet(targetReps: "10")])

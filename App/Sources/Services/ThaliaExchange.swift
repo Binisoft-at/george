@@ -84,13 +84,23 @@ actor ThaliaWriter {
     private var folderChecked = false
     private var folder: URL?
 
-    func write(_ snapshot: ThaliaSnapshot) -> ThaliaWriteResult {
+    private func appFolder() -> URL? {
         if !folderChecked {
             folder = ThaliaExchange.appFolder()
             folderChecked = true
             if folder == nil { AppLog.info("Thalia: no App Group on this device – nothing is written", category: "thalia") }
         }
-        guard let folder else { return ThaliaWriteResult(available: false, wrote: false, catalog: nil) }
+        return folder
+    }
+
+    /// Whether the exchange is there and Thalia's catalog, without writing.
+    func status() -> ThaliaWriteResult {
+        guard let folder = appFolder() else { return ThaliaWriteResult(available: false, wrote: false, catalog: nil) }
+        return ThaliaWriteResult(available: true, wrote: false, catalog: ThaliaExchange.catalog(appFolder: folder))
+    }
+
+    func write(_ snapshot: ThaliaSnapshot) -> ThaliaWriteResult {
+        guard let folder = appFolder() else { return ThaliaWriteResult(available: false, wrote: false, catalog: nil) }
         let zone = snapshot.timeZone
         let today = ExchangeDate.day(snapshot.now, timeZone: zone)
         var wrote = false
@@ -235,10 +245,16 @@ final class ThaliaSync {
 
     private func run() async {
         let snapshot = makeSnapshot()
-        // Nothing here and no iCloud import yet (a new install, another iCloud account): the store may
-        // still be filling, so the days Thalia has aren't emptied until the first import came in.
-        if snapshot.workouts.isEmpty, UserDefaults.standard.double(forKey: Prefs.lastCloudImport) == 0 { return }
-        let result = await writer.write(snapshot)
+        // Nothing here and no iCloud import on this install yet (a new install): the store may still be
+        // filling, so the days Thalia has aren't emptied until the first import came in. Settings still
+        // learns whether Thalia is there and what it offers.
+        let holds = snapshot.workouts.isEmpty && UserDefaults.standard.double(forKey: Prefs.lastCloudImport) == 0
+        let result: ThaliaWriteResult
+        if holds {
+            result = await writer.status()
+        } else {
+            result = await writer.write(snapshot)
+        }
         isAvailable = result.available
         catalog = result.catalog
         if result.wrote {

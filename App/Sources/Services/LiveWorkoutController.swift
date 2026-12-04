@@ -51,6 +51,15 @@ final class LiveWorkoutController {
         /// A template started for a chosen week and alternatives (Start options).
         case selected(WorkoutTemplate, PlanSelection)
 
+        /// Its template, workout or program wasn't deleted in the meantime.
+        var stillExists: Bool {
+            switch self {
+            case .template(let template), .selected(let template, _): return template.modelContext != nil
+            case .session(let session): return session.modelContext != nil
+            case .empty(let program, _, _): return program.map { $0.modelContext != nil } ?? true
+            }
+        }
+
         var id: String {
             switch self {
             case .template(let template): return "t" + template.id.uuidString
@@ -940,7 +949,18 @@ final class LiveWorkoutController {
         // A Finish already under way (the watch's, waiting for Apple Health) ends it: the start waits
         // for it. Started now, it would save that workout again as stopped early, and that Finish's
         // end would close the new one.
-        while isFinishing { try? await Task.sleep(nanoseconds: 200_000_000) }
+        var waited = false
+        while isFinishing {
+            waited = true
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        if waited, summary != nil {
+            // That Finish shows its summary: the new workout opens instead, never both at once.
+            summary = nil
+            try? await Task.sleep(nanoseconds: 650_000_000)
+        }
+        // Deleted (synced away) while it waited: nothing starts.
+        guard target.stillExists else { return }
         perform(target)
     }
 
@@ -3307,7 +3327,11 @@ extension LiveWorkoutController {
         }
         let synced = store.session(id: link.sessionID).flatMap { $0.modelContext != nil ? $0 : nil }
         if link.ending == nil {
-            switch WatchOnlyLink.step(for: syncedWorkout(synced), recordingSince: link.recordingSince, localID: ThisDevice.installID, now: now) {
+            // Taken over from the Mac by an iPhone or iPad and finished there, seen in one import: that
+            // device saved it to Apple Health itself (`stepAfterEnding`).
+            switch WatchOnlyLink.stepAfterEnding(syncedWorkout(synced), owner: synced.flatMap { LiveOwner(raw: $0.liveDeviceID) },
+                                                 claimedAt: synced?.liveClaimedAt, recordingSince: link.recordingSince,
+                                                 localID: ThisDevice.installID, now: now) {
             case .keep:
                 return
             case .end(let at):

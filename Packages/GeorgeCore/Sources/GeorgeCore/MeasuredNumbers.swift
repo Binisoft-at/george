@@ -50,6 +50,16 @@ public struct MeasuredNumbers: Codable, Equatable, Sendable {
         return keptAt.addingTimeInterval(keptSlack) >= workoutEnd
     }
 
+    /// Numbers kept once George's Health workouts for a workout had ended – those covering its active
+    /// time (`heartRateWindows`) – are the whole workout's, also when it was moved to another date on
+    /// another device since (its end moved, the time it was recorded didn't). Kept before the last of
+    /// them ended, they are one part's.
+    public static func keptNumbersCover(healthWorkouts: [DateInterval], activeSeconds: Double, keptAt: Date) -> Bool {
+        let parts = heartRateWindows(healthWorkouts: healthWorkouts, start: nil, end: nil, activeSeconds: activeSeconds)
+        guard let last = parts.map(\.end).max() else { return false }
+        return keptAt.addingTimeInterval(keptSlack) >= last
+    }
+
     /// What a workout shows of the numbers kept for it (`keptAt`): them, or none when they are one
     /// part's only (`keptNumbersCover`) – George's estimate then, and no heart rate.
     public func shown(workoutEnd: Date?, keptAt: Date) -> MeasuredNumbers {

@@ -833,17 +833,38 @@ private struct StatsTilesSection: View {
 
     /// Heart rate is kept on-device; on another iPhone/iPad it's read back from Apple Health – over
     /// the times of George's Health workouts for it, never the time between two parts of a workout
-    /// continued later (`MeasuredNumbers.heartRateWindows`).
+    /// continued later (`MeasuredNumbers.heartRateWindows`). Numbers kept here that don't reach the
+    /// workout's end are its own still when they were kept once it was recorded (it was moved to
+    /// another date on another device); else they are one part's, and Health's heart rate of the
+    /// whole workout replaces them.
     private func loadMetrics() async {
-        metrics = store.healthMetrics(for: session.id)
-        guard metrics == nil, health.isAvailable, session.status.isPerformed, session.endedAt != nil else { return }
         let id = session.id
-        let windows = MeasuredNumbers.heartRateWindows(healthWorkouts: await health.workoutWindows(forSessionID: id),
-                                                       start: session.startedAt, end: session.endedAt,
-                                                       activeSeconds: session.accumulatedSeconds)
-        guard !windows.isEmpty, let hr = await health.heartRate(in: windows), !Task.isCancelled,
-              store.healthMetrics(for: id) == nil else { return }
-        store.recordHealthMetrics(sessionID: id, averageHeartRate: hr.average, maxHeartRate: hr.max, activeEnergy: nil)
+        let kept = store.healthMetrics(for: id)
+        metrics = kept
+        guard health.isAvailable, session.status.isPerformed, let end = session.endedAt else { return }
+        if let kept, MeasuredNumbers.keptNumbersCover(workoutEnd: end, keptAt: kept.updatedAt) { return }
+        let recorded = await health.workoutWindows(forSessionID: id)
+        guard !Task.isCancelled, session.endedAt == end else { return }
+        let active = session.accumulatedSeconds
+        if let kept, kept.modelContext != nil,
+           MeasuredNumbers.keptNumbersCover(healthWorkouts: recorded, activeSeconds: active, keptAt: kept.updatedAt) {
+            kept.updatedAt = max(kept.updatedAt, end)
+            store.save()
+            return
+        }
+        let windows = MeasuredNumbers.heartRateWindows(healthWorkouts: recorded, start: session.startedAt, end: end, activeSeconds: active)
+        guard !windows.isEmpty, let hr = await health.heartRate(in: windows), !Task.isCancelled, session.endedAt == end else { return }
+        // Kept meanwhile (Finish, the watch's numbers): those stay.
+        if let now = store.healthMetrics(for: id), now !== kept || MeasuredNumbers.keptNumbersCover(workoutEnd: end, keptAt: now.updatedAt) {
+            metrics = now
+            return
+        }
+        if kept == nil {
+            store.recordHealthMetrics(sessionID: id, averageHeartRate: hr.average, maxHeartRate: hr.max, activeEnergy: nil)
+        } else {
+            // One part's calories never stand for the whole workout: George's estimate then.
+            store.replaceHealthMetrics(sessionID: id, with: MeasuredNumbers(averageHeartRate: hr.average, maxHeartRate: hr.max))
+        }
         metrics = store.healthMetrics(for: id)
     }
 

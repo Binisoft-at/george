@@ -42,4 +42,24 @@ final class HeartRateWindowTests: XCTestCase {
         XCTAssertEqual(MeasuredNumbers.heartRateWindows(healthWorkouts: [], start: start, end: start, activeSeconds: 0), [])
         XCTAssertEqual(MeasuredNumbers.heartRateWindows(healthWorkouts: [], start: nil, end: at(30), activeSeconds: 600), [])
     }
+
+    // MARK: Numbers kept on a device, the workout moved on another
+
+    func testNumbersKeptAfterTheRecordingStillCoverAMovedWorkout() {
+        // Kept a minute after the Health workout ended; the workout was moved a day later since.
+        XCTAssertTrue(MeasuredNumbers.keptNumbersCover(healthWorkouts: [window(0, 50)], activeSeconds: 48 * 60, keptAt: at(51)))
+        XCTAssertFalse(MeasuredNumbers.keptNumbersCover(workoutEnd: at(24 * 60 + 50), keptAt: at(51)), "by the moved end alone they don't")
+    }
+
+    func testNumbersKeptBeforeTheLastPartAreOnePartsOnly() {
+        let parts = [window(0, 40), window(24 * 60, 24 * 60 + 25)]
+        XCTAssertFalse(MeasuredNumbers.keptNumbersCover(healthWorkouts: parts, activeSeconds: 62 * 60, keptAt: at(41)))
+        XCTAssertTrue(MeasuredNumbers.keptNumbersCover(healthWorkouts: parts, activeSeconds: 62 * 60, keptAt: at(24 * 60 + 26)))
+    }
+
+    func testWithoutHealthWorkoutsCoveringItNothingIsKnown() {
+        XCTAssertFalse(MeasuredNumbers.keptNumbersCover(healthWorkouts: [], activeSeconds: 600, keptAt: at(90)))
+        XCTAssertFalse(MeasuredNumbers.keptNumbersCover(healthWorkouts: [window(24 * 60, 24 * 60 + 25)], activeSeconds: 65 * 60,
+                                                        keptAt: at(24 * 60 + 30)), "one part in Health doesn't tell")
+    }
 }
