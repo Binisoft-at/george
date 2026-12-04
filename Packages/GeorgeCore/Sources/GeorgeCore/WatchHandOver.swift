@@ -141,6 +141,25 @@ public struct WatchOnlyLink: Codable, Equatable, Sendable {
         }
     }
 
+    /// What happens to the watch's recording of a workout this iPhone ran that is seen ended on
+    /// another device at once – also when that device's claim and its end came in one import. A
+    /// device that took it over first ("Continue Here" there: its claim is older than the end) and
+    /// finished it there saved it to Apple Health itself, unless it is a Mac: the recording is thrown
+    /// away, as when the claim alone had come in first (`keepsRecording`). One ended from outside
+    /// ("Start … Anyway" claims it as it ends it), ended by a Mac or with no other claim: `step`.
+    public static func stepAfterEnding(_ workout: SyncedWorkout, owner: LiveOwner?, claimedAt: Date?,
+                                       recordingSince: Date?, localID: String, now: Date) -> Step {
+        if case .performed(let endedAt) = workout, let owner, owner.id != localID, owner.kind != .mac,
+           let claimedAt, let endedAt, claimedAt.addingTimeInterval(claimBeforeEnd) < endedAt {
+            return .discard
+        }
+        return step(for: workout, recordingSince: recordingSince, localID: localID, now: now)
+    }
+
+    /// A claim made at least this long before the workout's end was a take-over, not the claim an
+    /// end from outside writes (dates may lose a little precision on their way through iCloud).
+    public static let claimBeforeEnd: TimeInterval = 1
+
     /// The link with a packet from the watch for this workout.
     public func receiving(_ metrics: WatchMetrics, now: Date) -> WatchOnlyLink {
         var result = self

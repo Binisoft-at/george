@@ -358,10 +358,17 @@ final class LiveWorkoutController {
             // Ended on a Mac (continued there, or "Start … Anyway" there): it saved nothing to Apple
             // Health, so the watch's recording ends at the workout's end – or is thrown away – not now.
             let resume = LiveResume.load(for: id)
+            let since = LiveResume.loadPreStart(for: id)?.segmentStartedAt ?? active.startedAt
             if keepWatchRecording(sessionID: id, for: LiveOwner(raw: active.liveDeviceID), heard: resume?.watchRecording ?? false,
                                   expected: resume?.watchExpected ?? false, stopped: resume?.watchStoppedAt != nil,
-                                  since: LiveResume.loadPreStart(for: id)?.segmentStartedAt ?? active.startedAt) {
+                                  since: since) {
                 checkWatchOnlyLink()
+            } else if resume?.watchRecording == true || resume?.watchExpected == true {
+                // Ended on an iPad or iPhone, or from outside: the watch ends its recording as it would
+                // had George been open (`endedAway`) – at the workout's end, not at this launch, or
+                // thrown away when the device that finished it saved it to Apple Health.
+                endWatchRecording(of: active, recordingSince: since)
+                syncWatch()
             }
             LiveResume.clear(for: id)
             UserDefaults.standard.removeObject(forKey: Prefs.liveSessionID)
@@ -916,6 +923,10 @@ final class LiveWorkoutController {
         if let session {
             await finish(effort: session.effort > 0 ? session.effort : session.kind.defaultEffort, notes: nil, showSummary: false)
         }
+        // A Finish already under way (the watch's, waiting for Apple Health) ends it: the start waits
+        // for it. Started now, it would save that workout again as stopped early, and that Finish's
+        // end would close the new one.
+        while isFinishing { try? await Task.sleep(nanoseconds: 200_000_000) }
         perform(target)
     }
 
@@ -2780,10 +2791,14 @@ final class LiveWorkoutController {
         // Launched in the background for this message (arriving at the gym, or iOS ended the app
         // mid-workout): the running workout is attached first, as for App Intents.
         if session == nil { restore() }
-        // Woken by the watch while phases ran: they are caught up before the command applies.
-        catchUpPhases()
+        // Woken by the watch while phases ran: they are caught up before the command applies – for a
+        // Skip phase only up to its tap (`perform`).
+        let skipsPhase: Bool
+        if case .skipSet = envelope.command { skipsPhase = true } else { skipsPhase = false }
+        if !skipsPhase { catchUpPhases() }
         guard envelope.isFresh(activeSessionID: session?.id) else {
             AppLog.info("Ignored a stale watch command", category: "watch")
+            catchUpPhases()
             syncWatch()
             return
         }
@@ -2869,7 +2884,13 @@ final class LiveWorkoutController {
             if let fatigue { recordFatigue(fatigue) }
             if let rir { recordReps(inReserve: rir) }
         case .recordEnergy(let level): recordEnergy(level)
-        case .skipSet(let id): skipPhase(setID: id)
+        case .skipSet(let id):
+            // Tapped while the watch was out of reach, it arrives late: the phases are caught up to the
+            // tap first (the phase it skipped isn't ticked as done), skipped there, then caught up to now.
+            let tapped = min(sentAt ?? Date(), Date())
+            catchUpPhases(now: tapped)
+            skipPhase(setID: id, at: tapped)
+            catchUpPhases()
         }
     }
 
@@ -3281,16 +3302,23 @@ extension LiveWorkoutController {
             handOverNotice = LiveOwnership.endedMessage(title: session.title, owner: owner, localID: ThisDevice.installID, localKind: ThisDevice.kind)
         }
         guard watchIsRecording || watchExpected else { return }
-        let ended: WatchOnlyLink.SyncedWorkout = session.status.isPerformed ? .performed(endedAt: session.endedAt) : .notDone
-        switch WatchOnlyLink.step(for: ended, recordingSince: preStart?.segmentStartedAt ?? session.startedAt,
-                                  localID: ThisDevice.installID, now: Date()) {
+        endWatchRecording(of: session, recordingSince: preStart?.segmentStartedAt ?? session.startedAt)
+    }
+
+    /// The watch's recording of a workout this device ran that ended on another device: saved at the
+    /// workout's end, or thrown away – also when "Continue Here" and Finish there came in one import:
+    /// an iPad or iPhone that took it over saved it to Apple Health itself (`stepAfterEnding`).
+    private func endWatchRecording(of ended: WorkoutSession, recordingSince: Date?) {
+        let synced: WatchOnlyLink.SyncedWorkout = ended.status.isPerformed ? .performed(endedAt: ended.endedAt) : .notDone
+        switch WatchOnlyLink.stepAfterEnding(synced, owner: LiveOwner(raw: ended.liveDeviceID), claimedAt: ended.liveClaimedAt,
+                                             recordingSince: recordingSince, localID: ThisDevice.installID, now: Date()) {
         case .end(let at):
             // The watch ends its recording there (`WatchRecordingEnd.verdict`), not now.
-            lastFinished = WatchFinishSummary(sessionID: session.id, title: session.title, finishedAt: at,
-                                              durationSeconds: session.accumulatedSeconds, completedSets: session.doneSetCount,
-                                              totalSets: session.setCount, energyKcal: session.energyKcal > 0 ? session.energyKcal : nil)
+            lastFinished = WatchFinishSummary(sessionID: ended.id, title: ended.title, finishedAt: at,
+                                              durationSeconds: ended.accumulatedSeconds, completedSets: ended.doneSetCount,
+                                              totalSets: ended.setCount, energyKcal: ended.energyKcal > 0 ? ended.energyKcal : nil)
         case .discard:
-            lastDiscardedSessionID = session.id
+            lastDiscardedSessionID = ended.id
         case .keep:
             break
         }
@@ -3426,8 +3454,9 @@ extension LiveWorkoutController {
 
     /// "Skip phase": a running phase stops with the time it ran and the next phase of the segment
     /// starts at once; one that hasn't started is skipped and the next one waits for Start. Neither
-    /// is ever marked done. `setID`: the phase the watch skipped (ignored unless it is current).
-    func skipPhase(setID: UUID? = nil) {
+    /// is ever marked done. `setID`: the phase the watch skipped (ignored unless it is current);
+    /// `date`: when it was tapped there (nil: now).
+    func skipPhase(setID: UUID? = nil, at date: Date? = nil) {
         guard !isFinishing, session != nil, let ref = currentRef, let set = currentSet, currentItem?.phase != nil,
               !set.isClosed, setID == nil || setID == set.id else {
             if setID != nil { syncWatch() }
@@ -3435,9 +3464,11 @@ extension LiveWorkoutController {
         }
         guard confirmOwnership() else { return }
         flushPersist()
-        // Skipping a paused phase carries on, as a tick does.
-        if isPaused { resume() }
-        let now = Date()
+        // Skipping a paused phase carries on, as a tick does – from now: the pause stopped its clock.
+        let wasPaused = isPaused
+        if wasPaused { resume() }
+        // A watch's Skip that arrives late counts from its tap, never from before the phase began.
+        let now = wasPaused ? Date() : max(min(date ?? Date(), Date()), set.startedAt ?? .distantPast)
         let wasRunning = closeCurrentPhase(at: now)
         let chained = content.chainedPhase(after: ref)
         currentRef = chained ?? content.nextPendingSet(after: ref)

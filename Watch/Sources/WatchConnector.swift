@@ -50,9 +50,9 @@ extension WatchCommand {
             // Never queued: starts go through `WatchConnector.requestStart`, which the user can cancel.
             return .bestEffort
         case .pause, .resume, .finish, .discard,
-             .completeSet, .undoSet, .dropWeight, .makeCurrent, .answerFeedback, .recordEnergy:
+             .completeSet, .undoSet, .dropWeight, .makeCurrent, .answerFeedback, .recordEnergy, .skipSet:
             // Safe to deliver twice, so a failed sendMessage falls back to transferUserInfo: each names
-            // its set or question (the phone logs, unticks or drops a set only if it isn't already),
+            // its set or question (the phone logs, unticks, skips or drops a set only if it isn't already),
             // asks for a state the phone then already has (paused, running, ended), or replaces the
             // earlier answer (energy).
             return .guaranteed
