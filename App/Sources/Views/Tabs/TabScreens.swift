@@ -391,6 +391,8 @@ struct SearchView: View {
     @Query(sort: \Program.sortIndex) private var programs: [Program]
     @Query private var customExercises: [UserExercise]
     @State private var query = ""
+    /// `query` once typing pauses: the whole history isn't searched again on every keystroke.
+    @State private var searched = ""
 
     /// The stored workouts plus those in progress (fetched by status, 0–2 rows), as the Workouts list
     /// has them: a workout started or ended elsewhere comes through the revision.
@@ -401,7 +403,7 @@ struct SearchView: View {
 
     var body: some View {
         let sessions = allSessions
-        let words = query.lowercased().split(separator: " ").map(String.init)
+        let words = searched.lowercased().split(separator: " ").map(String.init)
         // The program label only helps with more than one program.
         let showProgram = programs.filter { !$0.isArchived }.count > 1
         // Worked out once per keystroke, for the list and its "No Results".
@@ -472,9 +474,17 @@ struct SearchView: View {
         .groupedList()
         .navigationTitle("Search")
         .searchable(text: $query, prompt: "Workouts, templates, exercises")
+        .task(id: query) {
+            // Cleared at once; typed text after a short pause (a newer keystroke cancels this one).
+            if !query.isEmpty {
+                try? await Task.sleep(for: .milliseconds(200))
+                guard !Task.isCancelled else { return }
+            }
+            searched = query
+        }
         .overlay {
             if found?.isEmpty == true {
-                ContentUnavailableView.search(text: query)
+                ContentUnavailableView.search(text: searched)
             }
         }
     }
@@ -495,7 +505,7 @@ struct SearchView: View {
                 .prefix(8)),
             templates: Array(templates.filter { matches([$0.name, $0.subtitle, $0.notes, $0.exerciseNames, $0.tagsRaw], words) }.prefix(8)),
             programs: Array(programs.filter { matches([$0.name, $0.subtitle, $0.notes], words) }.prefix(5)),
-            exercises: Array(library.search(query, kind: nil, muscle: nil, equipment: nil, custom: customExercises).prefix(15))
+            exercises: Array(library.search(searched, kind: nil, muscle: nil, equipment: nil, custom: customExercises).prefix(15))
         )
     }
 
