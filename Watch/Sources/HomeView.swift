@@ -360,10 +360,13 @@ private struct StreakCard: View {
             HStack(alignment: .firstTextBaseline) {
                 Label {
                     Text("\(streak.weeks) wk streak")
+                        .monospacedDigit()
                 } icon: {
-                    Image(systemName: "flame.fill").foregroundStyle(.orange)
+                    Image(systemName: "flame.fill")
+                        .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.76, blue: 0.24), Color(red: 1, green: 0.42, blue: 0.10)],
+                                                        startPoint: .top, endPoint: .bottom))
                 }
-                .font(.headline)
+                .font(.system(.headline, design: .rounded, weight: .bold))
                 Spacer(minLength: 4)
                 if streak.credits > 0 {
                     Label("\(streak.credits)", systemImage: "shield.fill")
@@ -375,8 +378,11 @@ private struct StreakCard: View {
             HStack(spacing: 4) {
                 ForEach(Array(dots.prefix(7).enumerated()), id: \.offset) { item in
                     Circle()
-                        .fill(item.element ? Color.orange : Color.white.opacity(0.2))
-                        .frame(width: 8, height: 8)
+                        .fill(item.element
+                              ? AnyShapeStyle(LinearGradient(colors: [Color(red: 1, green: 0.76, blue: 0.24), Color(red: 1, green: 0.42, blue: 0.10)],
+                                                             startPoint: .top, endPoint: .bottom))
+                              : AnyShapeStyle(Color.white.opacity(0.2)))
+                        .frame(width: 9, height: 9)
                 }
                 Spacer(minLength: 4)
                 Text("\(doneDays)/\(streak.goal) days")

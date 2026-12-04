@@ -871,10 +871,10 @@ private struct StatsTilesSection: View {
     private func tile(_ title: String, _ value: String, _ symbol: String, note: String? = nil) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(title, systemImage: symbol)
-                .font(.caption)
+                .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
             Text(value)
-                .font(.headline)
+                .font(.metric(.title3))
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -885,8 +885,9 @@ private struct StatsTilesSection: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(10)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .padding(Space.s)
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -289,6 +289,7 @@ struct UpNextCard: View {
                 eyebrow: "In progress", eyebrowSymbol: "waveform.path.ecg", eyebrowTint: Tone.goodText,
                 title: session.title,
                 subtitle: "\(live.content.completedSets) of \(live.content.totalSets) sets done" + (live.currentItem.map { " · next: \($0.name)" } ?? ""),
+                progress: Double(live.content.completedSets) / Double(max(1, live.content.totalSets)),
                 buttonTitle: "Continue Workout", symbol: "play.fill",
                 onOpen: { live.isPresented = true }
             ) {
@@ -586,7 +587,7 @@ struct UpNextCard: View {
     /// one big button. The card's colour and watermark come from the workout (`look(for:)`).
     private func hero(
         eyebrow: String, eyebrowSymbol: String, eyebrowTint: Color,
-        title: String, subtitle: String,
+        title: String, subtitle: String, progress: Double? = nil,
         buttonTitle: String, symbol: String, onOpen: @escaping () -> Void, action: @escaping () -> Void
     ) -> some View {
         VStack(alignment: .leading, spacing: Space.l) {
@@ -612,6 +613,11 @@ struct UpNextCard: View {
                         .font(.subheadline.weight(.medium))
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
+                    if let progress {
+                        // A running workout: how far it is, like live mode's bar.
+                        ProgressBar(progress: progress)
+                            .padding(.top, Space.xs)
+                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())

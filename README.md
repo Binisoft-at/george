@@ -49,7 +49,10 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   with targets for your age, experience and goal ("Optimal for You", with sources).
 - **Sync** — SwiftData + iCloud (CloudKit private database). Free, no account, works like Notes. Settings
   shows the sync status and explains where the data lives.
-- **Design** — native SwiftUI on iOS/macOS 26 with Liquid Glass controls, light/dark/system themes.
+- **Design** — native SwiftUI on iOS/macOS 26 with Liquid Glass controls, light/dark/system themes. One
+  design language across every screen: hero cards in the workout's own colour that carries into live
+  mode, big rounded numbers, calm cards that lift off the page, springy motion that respects Reduce
+  Motion, and Dynamic Type all the way up (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#design-language)).
 
 ### New in 1.3
 
