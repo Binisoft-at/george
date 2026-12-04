@@ -831,14 +831,20 @@ private struct StatsTilesSection: View {
         metrics.map { store.measuredNumbers($0, for: session) }
     }
 
-    /// Heart rate is kept on-device; on another iPhone/iPad it's read back from Apple Health.
+    /// Heart rate is kept on-device; on another iPhone/iPad it's read back from Apple Health – over
+    /// the times of George's Health workouts for it, never the time between two parts of a workout
+    /// continued later (`MeasuredNumbers.heartRateWindows`).
     private func loadMetrics() async {
         metrics = store.healthMetrics(for: session.id)
-        guard metrics == nil, health.isAvailable, let start = session.startedAt, let end = session.endedAt else { return }
-        if let hr = await health.heartRate(from: start, to: end) {
-            store.recordHealthMetrics(sessionID: session.id, averageHeartRate: hr.average, maxHeartRate: hr.max, activeEnergy: nil)
-            metrics = store.healthMetrics(for: session.id)
-        }
+        guard metrics == nil, health.isAvailable, session.status.isPerformed, session.endedAt != nil else { return }
+        let id = session.id
+        let windows = MeasuredNumbers.heartRateWindows(healthWorkouts: await health.workoutWindows(forSessionID: id),
+                                                       start: session.startedAt, end: session.endedAt,
+                                                       activeSeconds: session.accumulatedSeconds)
+        guard !windows.isEmpty, let hr = await health.heartRate(in: windows), !Task.isCancelled,
+              store.healthMetrics(for: id) == nil else { return }
+        store.recordHealthMetrics(sessionID: id, averageHeartRate: hr.average, maxHeartRate: hr.max, activeEnergy: nil)
+        metrics = store.healthMetrics(for: id)
     }
 
     private func tile(_ title: String, _ value: String, _ symbol: String, note: String? = nil) -> some View {

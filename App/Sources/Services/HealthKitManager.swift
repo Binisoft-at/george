@@ -228,10 +228,20 @@ final class HealthKitManager {
 
     /// Average / max heart rate recorded (by any device) during a time window.
     func heartRate(from start: Date, to end: Date) async -> HeartRateSummary? {
+        guard end > start else { return nil }
+        return await heartRate(in: [DateInterval(start: start, end: end)])
+    }
+
+    /// Average / max heart rate recorded (by any device) during these windows together (the parts
+    /// of a continued workout, without the time between them).
+    func heartRate(in windows: [DateInterval]) async -> HeartRateSummary? {
         #if os(iOS)
-        guard isAvailable, end > start else { return nil }
+        let windows = windows.filter { $0.duration > 0 }
+        guard isAvailable, !windows.isEmpty else { return nil }
         let type = HKQuantityType(.heartRate)
-        let predicate = HKQuery.predicateForSamples(withStart: start, end: end)
+        let predicate = NSCompoundPredicate(orPredicateWithSubpredicates: windows.map {
+            HKQuery.predicateForSamples(withStart: $0.start, end: $0.end)
+        })
         let descriptor = HKStatisticsQueryDescriptor(
             predicate: .quantitySample(type: type, predicate: predicate),
             options: [.discreteAverage, .discreteMax]
@@ -385,6 +395,19 @@ final class HealthKitManager {
         return found
         #else
         return [:]
+        #endif
+    }
+
+    /// When George's workouts in Apple Health for this session ran (a continued workout has one per part).
+    func workoutWindows(forSessionID id: UUID) async -> [DateInterval] {
+        #if os(iOS)
+        guard isAvailable else { return [] }
+        let predicate = HKQuery.predicateForObjects(withMetadataKey: HealthMetadataKey.sessionID, allowedValues: [id.uuidString])
+        let descriptor = HKSampleQueryDescriptor(predicates: [.workout(predicate)], sortDescriptors: [SortDescriptor(\.startDate)], limit: 20)
+        guard let workouts = try? await descriptor.result(for: healthStore) else { return [] }
+        return workouts.compactMap { $0.endDate > $0.startDate ? DateInterval(start: $0.startDate, end: $0.endDate) : nil }
+        #else
+        return []
         #endif
     }
 

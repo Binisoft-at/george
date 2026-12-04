@@ -29,8 +29,15 @@ Workout type → HealthKit activity type:
 
 App Store guideline 5.1.3(ii) forbids storing personal health information in iCloud. George therefore keeps
 heart rate and measured calories in a **device-only** store (`HealthMetrics`), never in the iCloud-synced
-database. Other iPhones/iPads read them back from Apple Health (which syncs itself) using the workout's
-Health ID; the Mac shows George's own calorie estimate instead. Workouts, sets, notes and the effort
+database. Other iPhones/iPads read the heart rate back from Apple Health (which syncs itself) over the
+times of George's Health workouts for that session (found by the session id in their metadata, one per
+part of a continued workout). Without them, the workout's start to end is used only when it is one
+sitting (active time plus at most half of it, or 30 min, of pauses) – a workout continued hours later
+reads no heart rate rather than one that counts the time between its parts or one part's as the whole
+(`MeasuredNumbers.heartRateWindows`). Moving a finished workout to another date doesn't move its Health
+workout: Apple Health keeps the time it was recorded (a workout there can't be changed, and saving it
+again would lose the watch's samples), and the heart rate is still read for that time. The Mac shows
+George's own calorie estimate instead. Workouts, sets, notes and the effort
 rating you type in are your training log and sync normally.
 
 ## What George reads

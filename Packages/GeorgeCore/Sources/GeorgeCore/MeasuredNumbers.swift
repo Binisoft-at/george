@@ -96,6 +96,31 @@ public struct MeasuredNumbers: Codable, Equatable, Sendable {
         guard let earlierEndedAt else { return latest }
         return max(earlierEndedAt, latest)
     }
+
+    // MARK: Read back from Apple Health
+
+    /// How much longer than its active time a workout's start to end may be and still be one sitting
+    /// (its pauses): half the active time, at least 30 minutes.
+    public static func pauseAllowance(activeSeconds: Double) -> TimeInterval {
+        max(30 * 60, max(0, activeSeconds) / 2)
+    }
+
+    /// Where a finished workout's heart rate is read from Apple Health when this device kept none:
+    /// the times of George's own Health workouts for it (a continued workout has one per part) when
+    /// they cover its active time, else its start to end when that is one sitting. Not a workout
+    /// continued hours later: its start to end holds the time between the parts, and one part's
+    /// heart rate isn't the whole workout's – nothing is read then.
+    public static func heartRateWindows(healthWorkouts: [DateInterval], start: Date?, end: Date?,
+                                        activeSeconds: Double) -> [DateInterval] {
+        let active = max(0, activeSeconds)
+        let parts = healthWorkouts.filter { $0.duration > 0 }.sorted { $0.start < $1.start }
+        let covered = parts.reduce(0) { $0 + $1.duration }
+        if !parts.isEmpty, covered + max(5 * 60, active / 10) >= active { return parts }
+        guard let start, let end, end > start else { return [] }
+        // No clock (times entered by hand): its start to end is the workout.
+        guard active == 0 || end.timeIntervalSince(start) <= active + pauseAllowance(activeSeconds: active) else { return [] }
+        return [DateInterval(start: start, end: end)]
+    }
 }
 
 /// A workout stopped early and continued later has two parts. Finish keeps what was measured for
