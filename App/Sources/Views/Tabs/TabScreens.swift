@@ -219,12 +219,11 @@ struct ActiveProgramCard: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(LiveWorkoutController.self) private var live
+    @Environment(HealthKitManager.self) private var health
     @State private var showPlanWeek = false
 
     var body: some View {
         let tint = Color(hex: program.colorHex)
-        let calendar = store.calendar
-        let thisWeek = program.performedSessions.filter { calendar.weekStart(for: $0.date) == calendar.weekStart(for: Date()) }.count
         VStack(alignment: .leading, spacing: 14) {
             Button {
                 router.show(.program(program.id))
@@ -243,7 +242,7 @@ struct ActiveProgramCard: View {
                             .font(.title3.weight(.bold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
-                        Text("\(thisWeek) of \(store.settings.weeklyGoal) workouts this week")
+                        Text(weekLine)
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -295,6 +294,15 @@ struct ActiveProgramCard: View {
         .sheet(isPresented: $showPlanWeek) {
             PlanWeekSheet()
         }
+    }
+
+    /// The plan's units for its week, else the weekly goal as the streak counts it (days, not
+    /// workouts – two workouts on one day are one day, and so are Health workouts).
+    private var weekLine: String {
+        if let units = store.programWeekUnitsLine() { return units }
+        let week = store.streakSummary(healthEntries: health.externalWorkouts).thisWeek
+        if week.status == .onBreak { return "Break week" }
+        return "\(week.effectiveDays) of \(week.goal) days this week"
     }
 }
 
