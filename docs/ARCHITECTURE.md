@@ -36,7 +36,15 @@ handbook workflows are synced from it – change them there, never here.
   break week or the "Stretch & Yoga" folder before they sync. `GeorgeStore.resolveDuplicates()`
   (`GeorgeStore+Merge.swift`, rules in GeorgeCore `DuplicateMerge`) merges them at launch and after
   every iCloud import, the same way on every device. Settings changes go through
-  `GeorgeStore.updateSettings` so the latest choice is known.
+  `GeorgeStore.updateSettings` so the latest choice is known. A routine both devices edited in their
+  "Stretch & Yoga" folders stays twice, the other copy as "Morning Flow (2)" (`DuplicateMerge.outcome`).
+- Records sharing an id (a backup restored on two devices before they synced, or on one behind
+  iCloud): their copies often match in every value, so no rule lets two devices agree which one to
+  delete. Only the holder of a lease in the synced settings (`SettingsExtras.idMergeLease`, an install
+  id, never a device name) merges them, an hour after its claim and once an iCloud import came in
+  after it (`DuplicateMerge.leaseStep`; a lease unused for 7 days is free again). The copy changed
+  last stays, a running workout always; a program copy's templates and workouts move to the copy
+  that stays before the other goes.
 - Failed saves go to the App Log and show once as a toast; `SyncHealthBanner` (Today on iPhone/iPad,
   the Mac sidebar footer) says when nothing is saved or iCloud doesn't sync.
 - `contentData` is never emptied or stripped (GeorgeCore `StoredContent`): the model setters keep data
@@ -84,8 +92,8 @@ handbook workflows are synced from it – change them there, never here.
   Export → Export Full Backup… / Restore from Backup…; automatic ones weekly and before every import
   or restore in Documents/Backups (last 8, visible in Files). A restore merges by id: missing records
   come back, changes made since stay unless asked for, records added since are never touched. Plain
-  files – no CloudKit schema change. Records restored before iCloud has brought them would show twice,
-  so Restore asks first ("Restore Anyway" / Cancel, GeorgeCore `RestoreCaution`) while this device's
+  files – no CloudKit schema change. Records restored before iCloud has brought them would show twice
+  until the merge above, so Restore asks first ("Restore Anyway" / Cancel, GeorgeCore `RestoreCaution`) while this device's
   first iCloud import is pending, its last import (`Prefs.lastCloudImport`, kept on the device) is
   over an hour old, or sync has an error or an account that can't sync.
 - Change counters (what views and caches refresh on): `GeorgeStore.revision` moves when a save or

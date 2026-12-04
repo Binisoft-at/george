@@ -72,6 +72,9 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
 - **Circuits at a glance**: supersets and circuits as a round-by-round overview, and long workouts
   with a clear outline.
 - **iPad search** with results and detail side by side.
+- **Cleaner sync and Health**: a backup restored on two devices is merged back to one copy by a
+  single device, a "Stretch & Yoga" routine edited on two devices keeps both versions, and a
+  workout moved to its last set takes the overnight calories out of the Move ring too.
 
 Update George on every device before importing a v2 plan: George 1.2 shows such workouts read-only
 and can't start them live.

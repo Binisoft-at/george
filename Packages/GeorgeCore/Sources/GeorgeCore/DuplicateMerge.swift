@@ -44,6 +44,25 @@ public enum DuplicateMerge {
         other.wasEdited && (!kept.wasEdited || other.updatedAt > kept.updatedAt)
     }
 
+    /// What happens to an item both copies have (a routine in two "Stretch & Yoga" folders).
+    public enum Outcome: Equatable, Sendable {
+        /// The kept copy stays as it is; the other goes.
+        case keepKept
+        /// The kept copy takes the other version; the other goes.
+        case takeOther
+        /// Both stay, the other under a new name: each was edited on its own device, and taking either
+        /// version would lose the other's edit.
+        case keepBoth
+    }
+
+    /// Both copies edited, and they differ: both stay. Otherwise the kept copy stays, taking the other
+    /// version when that one was edited later (`prefersOther`). Every device decides the same, so the
+    /// merge ends the same everywhere.
+    public static func outcome(other: Stamp, kept: Stamp, sameContent: Bool) -> Outcome {
+        if other.wasEdited && kept.wasEdited && !sameContent { return .keepBoth }
+        return prefersOther(other, over: kept) ? .takeOther : .keepKept
+    }
+
     /// The synced extras of two settings copies as one: the values of `newer` (the copy changed last),
     /// and keys only `older` has stay.
     public static func mergedExtras(_ newer: SettingsExtras, over older: SettingsExtras) -> SettingsExtras {
@@ -94,6 +113,69 @@ public enum DuplicateMerge {
         return order.compactMap { key in
             guard let indices = byKey[key], indices.count > 1 else { return nil }
             return indices
+        }
+    }
+}
+
+// MARK: - Records sharing an id
+
+/// A record restored from a backup exists twice when two devices restored the same backup before they
+/// synced, or a device restored while it hadn't received everything from iCloud yet. The copies share
+/// an id and usually every value, so no rule lets two devices agree which one to delete: each could
+/// delete the other's and both would be gone. So only one device merges them – the holder of a lease
+/// in the synced settings – and the others leave the copies alone.
+extension DuplicateMerge {
+    /// The device that merges records sharing an id.
+    public struct MergeLease: Equatable, Sendable {
+        /// Its install id (`ThisDevice.installID`), never a device name.
+        public var holder: String
+        /// When it claimed the lease.
+        public var since: Date
+        /// When it last claimed or merged.
+        public var renewed: Date
+
+        public init(holder: String, since: Date, renewed: Date) {
+            self.holder = holder
+            self.since = since
+            self.renewed = renewed
+        }
+    }
+
+    /// A lease whose holder hasn't merged for this long is free again (that device may be gone).
+    public static let leaseLifetime: TimeInterval = 7 * 24 * 60 * 60
+    /// How long a claim waits before its holder merges: time for another device's claim, made at the
+    /// same moment, to arrive (iCloud keeps the one written last, and that device merges).
+    public static let leaseSettle: TimeInterval = 60 * 60
+
+    public enum LeaseStep: Equatable, Sendable {
+        /// Write a lease for this device (nobody holds one, or its holder stopped merging).
+        case claim
+        /// Leave the copies: another device merges them, or this device's claim is still settling.
+        case wait
+        /// Merge them here.
+        case merge
+    }
+
+    /// What this device does while records share an id. `lastImport`: this device's last iCloud import –
+    /// a claim counts only once an import came in after it (so a competing claim had its chance to
+    /// arrive).
+    public static func leaseStep(_ lease: MergeLease?, me: String, now: Date, lastImport: Date?) -> LeaseStep {
+        guard let lease, now.timeIntervalSince(max(lease.since, lease.renewed)) <= leaseLifetime else { return .claim }
+        guard lease.holder == me else { return .wait }
+        guard now.timeIntervalSince(lease.since) >= leaseSettle, let lastImport, lastImport > lease.since else { return .wait }
+        return .merge
+    }
+
+    /// Which of the copies sharing an id stays: a workout running now; otherwise the copy changed last,
+    /// the first given on a tie (only the lease holder merges, so any of identical copies will do).
+    /// nil: more than one copy is running – nothing is touched.
+    public static func keeper(_ stamps: [Stamp], running: [Bool] = []) -> Int? {
+        guard !stamps.isEmpty else { return nil }
+        let runningIndices = stamps.indices.filter { running.indices.contains($0) && running[$0] }
+        if runningIndices.count > 1 { return nil }
+        if let only = runningIndices.first { return only }
+        return stamps.indices.max { lhs, rhs in
+            stamps[lhs].updatedAt != stamps[rhs].updatedAt ? stamps[lhs].updatedAt < stamps[rhs].updatedAt : lhs > rhs
         }
     }
 }

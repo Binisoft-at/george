@@ -98,6 +98,33 @@ public struct SettingsExtras: Codable, Hashable, Sendable {
         public static let thaliaDeliver = "thalia.deliver"
         /// Coach settings → "Show heart-rate guides" next to cardio phases (default on).
         public static let cardioHRGuides = "cardio.hrGuides"
+        /// The device that merges records sharing an id (`DuplicateMerge.MergeLease`): its install id,
+        /// when it claimed that, and when it last merged (seconds since the reference date).
+        public static let idMergeHolder = "merge.ids.holder"
+        public static let idMergeSince = "merge.ids.since"
+        public static let idMergeRenewed = "merge.ids.renewed"
+    }
+
+    /// Who merges records sharing an id, nil while nobody has claimed it.
+    public var idMergeLease: DuplicateMerge.MergeLease? {
+        get {
+            guard let holder = string(Key.idMergeHolder), !holder.isEmpty, let since = number(Key.idMergeSince) else { return nil }
+            let renewed = number(Key.idMergeRenewed) ?? since
+            return DuplicateMerge.MergeLease(holder: holder,
+                                             since: Date(timeIntervalSinceReferenceDate: since),
+                                             renewed: Date(timeIntervalSinceReferenceDate: renewed))
+        }
+        set {
+            guard let newValue else {
+                remove(Key.idMergeHolder)
+                remove(Key.idMergeSince)
+                remove(Key.idMergeRenewed)
+                return
+            }
+            self.set(newValue.holder, for: Key.idMergeHolder)
+            self.set(newValue.since.timeIntervalSinceReferenceDate, for: Key.idMergeSince)
+            self.set(newValue.renewed.timeIntervalSinceReferenceDate, for: Key.idMergeRenewed)
+        }
     }
 
     /// Whether cardio phases show their heart-rate guide (always labelled a guide). On unless turned off.

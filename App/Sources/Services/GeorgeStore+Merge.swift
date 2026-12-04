@@ -16,6 +16,7 @@ extension GeorgeStore {
             if mergeUserExerciseCopies() { merged.append("exercise notes") }
             if mergeExcusedWeekCopies() { merged.append("break weeks") }
             if mergeRoutinePrograms() { merged.append("Stretch & Yoga") }
+            if mergeSameIDCopies() { merged.append("records restored twice") }
         }
         guard !merged.isEmpty else { return }
         bump()
@@ -152,9 +153,18 @@ extension GeorgeStore {
         for other in copies.dropFirst() {
             for template in other.orderedTemplates {
                 if let same = kept.first(where: { $0.name == template.name }) {
+                    let outcome = DuplicateMerge.outcome(other: DuplicateMerge.Stamp(createdAt: template.createdAt, updatedAt: template.updatedAt),
+                                                         kept: DuplicateMerge.Stamp(createdAt: same.createdAt, updatedAt: same.updatedAt),
+                                                         sameContent: Self.sameRoutine(template, same))
+                    // Edited on both devices: both stay, the other one as "Morning Flow (2)", so neither edit is lost.
+                    if outcome == .keepBoth {
+                        template.name = ImportNaming.uniqueName(template.name, taken: kept.map(\.name))
+                        template.program = keep
+                        kept.append(template)
+                        continue
+                    }
                     // Edited on that device (and later than here): the kept routine takes that version.
-                    if DuplicateMerge.prefersOther(DuplicateMerge.Stamp(createdAt: template.createdAt, updatedAt: template.updatedAt),
-                                                   over: DuplicateMerge.Stamp(createdAt: same.createdAt, updatedAt: same.updatedAt)) {
+                    if outcome == .takeOther {
                         same.subtitle = template.subtitle
                         same.kindRaw = template.kindRaw
                         same.notes = template.notes
@@ -187,6 +197,102 @@ extension GeorgeStore {
             context.delete(other)
         }
         keep.touch()
+        return true
+    }
+
+    /// The same routine on both devices: everything the merge would copy is equal.
+    private static func sameRoutine(_ lhs: WorkoutTemplate, _ rhs: WorkoutTemplate) -> Bool {
+        lhs.contentData == rhs.contentData && lhs.subtitle == rhs.subtitle && lhs.kindRaw == rhs.kindRaw
+            && lhs.notes == rhs.notes && lhs.colorHex == rhs.colorHex && lhs.tagsRaw == rhs.tagsRaw
+            && lhs.priorityRaw == rhs.priorityRaw && lhs.scheduleRaw == rhs.scheduleRaw
+    }
+
+    // MARK: Records sharing an id
+
+    /// Programs, templates, workouts and energy check-ins that exist twice with one id: a backup
+    /// restored on two devices before they synced, or on one that was behind iCloud. Only one device
+    /// merges them – the lease holder (`DuplicateMerge.leaseStep`); a device that may not would only
+    /// risk deleting the copy the holder keeps. The copy changed last stays (a running workout always),
+    /// and a program copy's templates and workouts move to the program copy that stays.
+    private func mergeSameIDCopies() -> Bool {
+        // Only ids first: this runs after every iCloud import.
+        var programIDs = FetchDescriptor<Program>()
+        programIDs.propertiesToFetch = [\.id]
+        var templateIDs = FetchDescriptor<WorkoutTemplate>()
+        templateIDs.propertiesToFetch = [\.id]
+        var sessionIDs = FetchDescriptor<WorkoutSession>()
+        sessionIDs.propertiesToFetch = [\.id]
+        var checkInIDs = FetchDescriptor<EnergyCheckIn>()
+        checkInIDs.propertiesToFetch = [\.id]
+        let programs = (try? context.fetch(programIDs)) ?? []
+        let templates = (try? context.fetch(templateIDs)) ?? []
+        let sessions = (try? context.fetch(sessionIDs)) ?? []
+        let checkIns = (try? context.fetch(checkInIDs)) ?? []
+        let programGroups = DuplicateMerge.groups(programs.map(\.id))
+        let templateGroups = DuplicateMerge.groups(templates.map(\.id))
+        let sessionGroups = DuplicateMerge.groups(sessions.map(\.id))
+        let checkInGroups = DuplicateMerge.groups(checkIns.map(\.id))
+        guard !programGroups.isEmpty || !templateGroups.isEmpty || !sessionGroups.isEmpty || !checkInGroups.isEmpty else { return false }
+
+        let now = Date()
+        let lastImportSeconds = UserDefaults.standard.double(forKey: Prefs.lastCloudImport)
+        let lastImport = lastImportSeconds > 0 ? Date(timeIntervalSinceReferenceDate: lastImportSeconds) : nil
+        var extras = settings.extras
+        switch DuplicateMerge.leaseStep(extras.idMergeLease, me: ThisDevice.installID, now: now, lastImport: lastImport) {
+        case .claim:
+            extras.idMergeLease = DuplicateMerge.MergeLease(holder: ThisDevice.installID, since: now, renewed: now)
+            settings.extras = extras
+            AppLog.info("Records restored twice found: this device merges them in an hour", category: "sync")
+            return false
+        case .wait:
+            return false
+        case .merge:
+            break
+        }
+
+        func stamp(_ created: Date, _ updated: Date) -> DuplicateMerge.Stamp {
+            DuplicateMerge.Stamp(createdAt: created, updatedAt: updated)
+        }
+        var removedPrograms: [Program] = []
+        for group in programGroups {
+            let copies = group.map { programs[$0] }
+            guard let index = DuplicateMerge.keeper(copies.map { stamp($0.createdAt, $0.updatedAt) }) else { continue }
+            let keep = copies[index]
+            for other in copies where other !== keep {
+                for template in other.templates ?? [] { template.program = keep }
+                for session in other.sessions ?? [] { session.program = keep }
+                removedPrograms.append(other)
+            }
+        }
+        // The moves are saved first, so deleting a program copy can't take its templates (cascade) or
+        // workouts (nullify) with it.
+        if !removedPrograms.isEmpty { try? context.save() }
+        removedPrograms.forEach { context.delete($0) }
+
+        for group in templateGroups {
+            let copies = group.map { templates[$0] }
+            guard let index = DuplicateMerge.keeper(copies.map { stamp($0.createdAt, $0.updatedAt) }) else { continue }
+            for (offset, copy) in copies.enumerated() where offset != index { context.delete(copy) }
+        }
+        for group in sessionGroups {
+            let copies = group.map { sessions[$0] }
+            guard let index = DuplicateMerge.keeper(copies.map { stamp($0.createdAt, $0.updatedAt) },
+                                                    running: copies.map { $0.status == .active }) else { continue }
+            for (offset, copy) in copies.enumerated() where offset != index { context.delete(copy) }
+        }
+        for group in checkInGroups {
+            let copies = group.map { checkIns[$0] }
+            guard let index = DuplicateMerge.keeper(copies.map { stamp($0.date, $0.date) }) else { continue }
+            for (offset, copy) in copies.enumerated() where offset != index { context.delete(copy) }
+        }
+
+        if var lease = extras.idMergeLease {
+            lease.renewed = now
+            extras.idMergeLease = lease
+            settings.extras = extras
+        }
+        let count = programGroups.count + templateGroups.count + sessionGroups.count + checkInGroups.count
+        AppLog.info("Merged \(count) record(s) restored twice", category: "sync")
         return true
     }
 }
