@@ -44,6 +44,12 @@ let colorChoices: [String] = [
     "#0A84FF", "#5E5CE6", "#BF5AF2", "#FF375F", "#AC8E68", "#8E8E93",
 ]
 
+/// Names of `colorChoices`: a menu shows its items' words, not their colour, and VoiceOver reads them.
+let colorNames: [String: String] = [
+    "#FF453A": "Red", "#FF9F0A": "Orange", "#FFD60A": "Yellow", "#30D158": "Green", "#63E6E2": "Mint", "#30B0C7": "Teal",
+    "#0A84FF": "Blue", "#5E5CE6": "Indigo", "#BF5AF2": "Purple", "#FF375F": "Pink", "#AC8E68": "Brown", "#8E8E93": "Gray",
+]
+
 let programSymbols: [String] = [
     "folder.fill", "dumbbell.fill", "figure.strengthtraining.functional", "figure.strengthtraining.traditional",
     "figure.tennis", "figure.yoga", "figure.flexibility", "figure.run", "figure.core.training",

@@ -402,6 +402,10 @@ struct ProgramEditorSheet: View {
                             .frame(width: 32, height: 32)
                             .overlay { if hex == colorHex { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(.white) } }
                             .onTapGesture { colorHex = hex }
+                            // A choice VoiceOver can find and name (a bare circle isn't an element).
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(colorNames[hex] ?? hex)
+                            .accessibilityAddTraits(hex == colorHex ? [.isButton, .isSelected] : .isButton)
                     }
                 }
                 .padding(.vertical, 4)
@@ -415,6 +419,7 @@ struct ProgramEditorSheet: View {
                             .foregroundStyle(name == symbol ? Color.white : Color.primary)
                             .background(Circle().fill(name == symbol ? Color(hex: colorHex) : Color.secondary.opacity(0.12)))
                             .onTapGesture { symbol = name }
+                            .accessibilityAddTraits(name == symbol ? [.isButton, .isSelected] : .isButton)
                     }
                 }
                 .padding(.vertical, 4)

@@ -418,7 +418,7 @@ private struct TemplateDocument: View {
                     template.colorHex = hex
                     store.save()
                 } label: {
-                    Label(hex, systemImage: template.colorHex == hex ? "checkmark.circle.fill" : "circle.fill")
+                    Label(colorNames[hex] ?? hex, systemImage: template.colorHex == hex ? "checkmark.circle.fill" : "circle.fill")
                 }
             }
         } label: {
