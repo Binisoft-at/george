@@ -739,10 +739,14 @@ public enum ProgramCSV {
                         groupLetter += 1
                     }
                     for item in block.items {
-                        // Split runs of identical set kinds into separate rows.
+                        // Split runs of identical set kinds into separate rows – and, for an exercise,
+                        // runs of one band, RPE and RIR: those cells hold one value, and the rows
+                        // merge back into one exercise on import.
                         var runs: [[WorkoutSet]] = []
                         for set in item.sets {
-                            if let last = runs.last?.last, last.kind == set.kind {
+                            if let last = runs.last?.last, last.kind == set.kind,
+                               item.phase != nil || (last.targetLoad == set.targetLoad && last.targetRPE == set.targetRPE
+                                                     && last.targetRIR == set.targetRIR) {
                                 runs[runs.count - 1].append(set)
                             } else {
                                 runs.append([set])

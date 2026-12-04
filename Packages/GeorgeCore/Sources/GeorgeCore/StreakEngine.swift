@@ -259,9 +259,8 @@ public struct StreakEngine: Sendable {
             status = streak == 0 ? .fresh : .onTrack
         } else if needed == available {
             status = streak == 0 ? .fresh : .tight
-        } else if config.rescueCountsDouble && !hadRescue && !workedOutToday && needed <= available + 1 {
-            status = streak == 0 ? .fresh : .rescueAvailable
-        } else if config.rescueCountsDouble && !hadRescue && workedOutToday && needed <= 1 {
+        } else if config.rescueCountsDouble && !hadRescue && needed <= available + 1 {
+            // The rescue's bonus day comes on top of every day left – also after a workout today.
             status = streak == 0 ? .fresh : .rescueAvailable
         } else if config.autoUseCredits && credits > 0 && streak > 0 {
             status = .creditWillCover

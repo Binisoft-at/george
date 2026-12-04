@@ -104,10 +104,12 @@ public struct PersonalRecord: Identifiable, Hashable, Sendable {
         switch metric {
         case .weight: return Format.weight(value, unit: unit)
         case .oneRepMax: return "e1RM " + Format.estimate(value, unit: unit)
-        case .reps: return "\(Int(value)) reps"
+        case .reps: return Int(value) == 1 ? "1 rep" : "\(Int(value)) reps"
         case .duration: return Format.clock(Int(value))
         case .volume: return Format.volume(value, unit: unit)
-        case .band: return "\(reps ?? Int(value)) reps" + (band.map { " · \($0)" } ?? "")
+        case .band:
+            let count = reps ?? Int(value)
+            return (count == 1 ? "1 rep" : "\(count) reps") + (band.map { " · \($0)" } ?? "")
         }
     }
 }
@@ -251,10 +253,12 @@ public enum StatsEngine {
             let done = items.flatMap { $0.sets.filter(\.isDone) }
             guard !done.isEmpty else { continue }
             let band = items.contains { $0.usesBand(workoutKind: session.kind) }
-            let bestWeight = band ? nil : done.compactMap(\.effectiveWeight).max()
-            let bestReps = done.compactMap(\.effectiveReps).max()
-            let bestSeconds = done.compactMap(\.effectiveSeconds).max()
-            let orm = band ? nil : done.map { oneRepMax(weight: $0.effectiveWeight ?? 0, reps: $0.effectiveReps ?? 0) }.max()
+            // Bests come from working sets, as records do; warm-ups stay listed in `sets`.
+            let working = done.filter { $0.kind != .warmup }
+            let bestWeight = band ? nil : working.compactMap(\.effectiveWeight).max()
+            let bestReps = working.compactMap(\.effectiveReps).max()
+            let bestSeconds = working.compactMap(\.effectiveSeconds).max()
+            let orm = band ? nil : working.map { oneRepMax(weight: $0.effectiveWeight ?? 0, reps: $0.effectiveReps ?? 0) }.max()
             // Working volume, × 2 for each-side moves – the same number the finish screen shows.
             let volume = band ? 0 : items.reduce(0.0) { $0 + $1.workingVolumeKg }
             points.append(ExercisePoint(
@@ -277,9 +281,9 @@ public enum StatsEngine {
         return nil
     }
 
-    /// The best of every exercise (exercises only, never a cardio phase). A band exercise has band
-    /// records – (band, reps) on the named scale, reps per colour or custom band – and no weight or
-    /// e1RM records.
+    /// The best of every exercise (exercises only, never a cardio phase), from working sets – a
+    /// warm-up is never a record. A band exercise has band records – (band, reps) on the named
+    /// scale, reps per colour or custom band – and no weight or e1RM records.
     public static func personalRecords(in sessions: [SessionRecord]) -> [PersonalRecord] {
         var best: [String: PersonalRecord] = [:]
         func consider(_ record: PersonalRecord) {
@@ -291,8 +295,8 @@ public enum StatsEngine {
                 // A longer stretch or yoga hold is no record; strength holds (plank) are.
                 let holdCounts = MuscleEngine.countsAsHardSets(item.kind ?? session.kind)
                 let usesBand = item.usesBand(workoutKind: session.kind)
-                for set in item.sets where set.isDone {
-                    if usesBand, let level = set.bandLevel, let r = set.effectiveReps, r > 0, set.kind != .warmup {
+                for set in item.sets where set.isDone && set.kind != .warmup {
+                    if usesBand, let level = set.bandLevel, let r = set.effectiveReps, r > 0 {
                         consider(PersonalRecord(exerciseKey: item.exerciseKey, exerciseName: item.name, metric: .band,
                                                 value: bandRecordValue(band: level, reps: r), date: session.date,
                                                 band: level.text, reps: r))

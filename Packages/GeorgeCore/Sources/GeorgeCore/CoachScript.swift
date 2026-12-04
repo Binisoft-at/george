@@ -81,7 +81,7 @@ public enum CoachScript {
         switch mode {
         case .reps:
             var parts: [String] = []
-            if let reps = set.effectiveReps { parts.append("\(reps) reps") }
+            if let reps = set.effectiveReps { parts.append(reps == 1 ? "1 rep" : "\(reps) reps") }
             if let kg = set.effectiveWeight, kg > 0 {
                 parts.append("at \(Format.number(unit.fromKilograms(kg))) \(unit == .kg ? "kilos" : "pounds")")
             }
@@ -97,7 +97,7 @@ public enum CoachScript {
 
     /// "90 seconds", "2 minutes", "2 minutes 30" – seconds up to two minutes, as people say it.
     public static func duration(_ seconds: Int) -> String {
-        if seconds < 60 || (seconds < 120 && seconds % 60 != 0) { return "\(seconds) seconds" }
+        if seconds < 60 || (seconds < 120 && seconds % 60 != 0) { return seconds == 1 ? "1 second" : "\(seconds) seconds" }
         let minutes = seconds / 60
         let rest = seconds % 60
         let minuteText = minutes == 1 ? "1 minute" : "\(minutes) minutes"
