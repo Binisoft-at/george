@@ -160,8 +160,9 @@ struct SettingsView: View {
                     #if os(macOS)
                     inMainWindow { router.showImport = true }
                     #else
-                    router.showImport = true
+                    // One sheet at a time: the import sheet opens once Settings is gone.
                     dismiss()
+                    router.afterDismiss { router.showImport = true }
                     #endif
                 } label: {
                     Label("Import Program from CSV", systemImage: "square.and.arrow.down")
