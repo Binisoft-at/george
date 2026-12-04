@@ -2791,10 +2791,14 @@ final class LiveWorkoutController {
         // Launched in the background for this message (arriving at the gym, or iOS ended the app
         // mid-workout): the running workout is attached first, as for App Intents.
         if session == nil { restore() }
-        // Woken by the watch while phases ran: they are caught up before the command applies.
-        catchUpPhases()
+        // Woken by the watch while phases ran: they are caught up before the command applies – for a
+        // Skip phase only up to its tap (`perform`).
+        let skipsPhase: Bool
+        if case .skipSet = envelope.command { skipsPhase = true } else { skipsPhase = false }
+        if !skipsPhase { catchUpPhases() }
         guard envelope.isFresh(activeSessionID: session?.id) else {
             AppLog.info("Ignored a stale watch command", category: "watch")
+            catchUpPhases()
             syncWatch()
             return
         }
@@ -2880,7 +2884,13 @@ final class LiveWorkoutController {
             if let fatigue { recordFatigue(fatigue) }
             if let rir { recordReps(inReserve: rir) }
         case .recordEnergy(let level): recordEnergy(level)
-        case .skipSet(let id): skipPhase(setID: id)
+        case .skipSet(let id):
+            // Tapped while the watch was out of reach, it arrives late: the phases are caught up to the
+            // tap first (the phase it skipped isn't ticked as done), skipped there, then caught up to now.
+            let tapped = min(sentAt ?? Date(), Date())
+            catchUpPhases(now: tapped)
+            skipPhase(setID: id, at: tapped)
+            catchUpPhases()
         }
     }
 
@@ -3444,8 +3454,9 @@ extension LiveWorkoutController {
 
     /// "Skip phase": a running phase stops with the time it ran and the next phase of the segment
     /// starts at once; one that hasn't started is skipped and the next one waits for Start. Neither
-    /// is ever marked done. `setID`: the phase the watch skipped (ignored unless it is current).
-    func skipPhase(setID: UUID? = nil) {
+    /// is ever marked done. `setID`: the phase the watch skipped (ignored unless it is current);
+    /// `date`: when it was tapped there (nil: now).
+    func skipPhase(setID: UUID? = nil, at date: Date? = nil) {
         guard !isFinishing, session != nil, let ref = currentRef, let set = currentSet, currentItem?.phase != nil,
               !set.isClosed, setID == nil || setID == set.id else {
             if setID != nil { syncWatch() }
@@ -3453,9 +3464,11 @@ extension LiveWorkoutController {
         }
         guard confirmOwnership() else { return }
         flushPersist()
-        // Skipping a paused phase carries on, as a tick does.
-        if isPaused { resume() }
-        let now = Date()
+        // Skipping a paused phase carries on, as a tick does – from now: the pause stopped its clock.
+        let wasPaused = isPaused
+        if wasPaused { resume() }
+        // A watch's Skip that arrives late counts from its tap, never from before the phase began.
+        let now = wasPaused ? Date() : max(min(date ?? Date(), Date()), set.startedAt ?? .distantPast)
         let wasRunning = closeCurrentPhase(at: now)
         let chained = content.chainedPhase(after: ref)
         currentRef = chained ?? content.nextPendingSet(after: ref)
