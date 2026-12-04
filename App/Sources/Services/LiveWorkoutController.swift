@@ -923,6 +923,10 @@ final class LiveWorkoutController {
         if let session {
             await finish(effort: session.effort > 0 ? session.effort : session.kind.defaultEffort, notes: nil, showSummary: false)
         }
+        // A Finish already under way (the watch's, waiting for Apple Health) ends it: the start waits
+        // for it. Started now, it would save that workout again as stopped early, and that Finish's
+        // end would close the new one.
+        while isFinishing { try? await Task.sleep(nanoseconds: 200_000_000) }
         perform(target)
     }
 
