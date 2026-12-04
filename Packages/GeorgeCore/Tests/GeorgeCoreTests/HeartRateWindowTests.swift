@@ -62,4 +62,23 @@ final class HeartRateWindowTests: XCTestCase {
         XCTAssertFalse(MeasuredNumbers.keptNumbersCover(healthWorkouts: [window(24 * 60, 24 * 60 + 25)], activeSeconds: 65 * 60,
                                                         keptAt: at(24 * 60 + 30)), "one part in Health doesn't tell")
     }
+
+    // MARK: The watch's totals
+
+    func testWatchHeardFromTheStartCoversTheWorkout() {
+        XCTAssertTrue(MeasuredNumbers.watchRecordingCovers(partStart: start, heardSince: at(0.5), pauses: []))
+        XCTAssertTrue(MeasuredNumbers.watchRecordingCovers(partStart: start, heardSince: nil, pauses: []), "not known: as before")
+    }
+
+    func testWatchHeardOnlyAfterATakeOverIsOnePart() {
+        // Continue Here on the iPhone 25 minutes into a workout started on the iPad.
+        XCTAssertFalse(MeasuredNumbers.watchRecordingCovers(partStart: start, heardSince: at(25), pauses: []))
+    }
+
+    func testPausesBeforeTheWatchWasHeardDontCount() {
+        let pause = PauseSpan(start: at(1), end: at(20))
+        XCTAssertTrue(MeasuredNumbers.watchRecordingCovers(partStart: start, heardSince: at(21), pauses: [pause]),
+                      "paused right after Start, the watch began with the clock")
+    }
 }
+

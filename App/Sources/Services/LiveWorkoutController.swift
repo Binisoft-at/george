@@ -102,6 +102,9 @@ final class LiveWorkoutController {
     private(set) var watchAverageHeartRate: Double?
     private(set) var watchEnergy: Double?
     private(set) var watchIsRecording = false
+    /// When this device first heard the watch record the running workout (again): its totals count
+    /// from about then (`MeasuredNumbers.watchRecordingCovers`).
+    @ObservationIgnored private var watchHeardSince: Date?
     private(set) var lastCompletedSetID: UUID?
     var summary: FinishSummary?
     /// A start that would end the running workout – RootView asks "keep going / end and start".
@@ -805,6 +808,7 @@ final class LiveWorkoutController {
         if wasPaused, let pausedAt { pauseLog = PauseLog.pausing(pauseLog, at: pausedAt) }
         watchExpected = resume?.watchExpected ?? false
         watchIsRecording = resume?.watchRecording ?? false
+        watchHeardSince = resume?.watchHeardSince
         watchStoppedAt = resume?.watchStoppedAt
         watchWorkoutID = resume?.watchWorkoutID
         plannedDuration = WorkoutPace.plannedSeconds(of: content, defaultRest: store.settings.defaultRestSeconds)
@@ -1054,6 +1058,7 @@ final class LiveWorkoutController {
         watchAverageHeartRate = nil
         watchEnergy = nil
         watchIsRecording = false
+        watchHeardSince = nil
         if present { isPresented = true }
         #if os(iOS)
         if watch.isPaired && watch.isWatchAppInstalled {
@@ -2137,7 +2142,7 @@ final class LiveWorkoutController {
             pausedTimedRemaining: pausedTimed?.remaining, pausedTimedSetID: pausedTimed?.setID,
             timedSetEndsAt: timedSetEndsAt,
             pauses: pauseLog.isEmpty ? nil : pauseLog,
-            watchExpected: watchExpected, watchRecording: watchIsRecording,
+            watchExpected: watchExpected, watchRecording: watchIsRecording, watchHeardSince: watchHeardSince,
             watchStoppedAt: watchStoppedAt, watchWorkoutID: watchWorkoutID,
             phaseChainRunning: currentItem?.phase != nil && timedSetEndsAt != nil ? true : nil
         ).save(for: session.id)
@@ -2418,7 +2423,10 @@ final class LiveWorkoutController {
             // The watch's numbers are running totals until now (or its Finish tap). A workout that ended
             // clearly earlier (left running, ended at its last set) gets the heart rate of its own time
             // from Apple Health, and George's calorie estimate.
-            if !MeasuredNumbers.watchTotalsFit(workoutEnd: end, countedUntil: (endIsChosen ? nil : endedAt) ?? now) {
+            // So does one heard only well after the workout (or its part) began: taken over here
+            // mid-workout, or recording again after it stopped on the way – its totals are one part's.
+            if !MeasuredNumbers.watchTotalsFit(workoutEnd: end, countedUntil: (endIsChosen ? nil : endedAt) ?? now)
+                || !MeasuredNumbers.watchRecordingCovers(partStart: partStart, heardSince: watchHeardSince, pauses: pauseLog) {
                 let hr = await health.heartRate(from: partStart, to: end)
                 averageHeartRate = hr?.average
                 measuredEnergy = nil
@@ -3075,6 +3083,8 @@ extension LiveWorkoutController {
         guard metrics.isFinal else {
             // The watch records it (again, after it stopped on the way). Kept, so a relaunch knows.
             if !watchIsRecording || watchStoppedAt != nil {
+                // From now – unless it's the recording picked up again from the Mac, running since then.
+                if watchHeardSince == nil || watchStoppedAt != nil { watchHeardSince = Date() }
                 watchIsRecording = true
                 watchStoppedAt = nil
                 watchStopNotice = nil
@@ -3289,6 +3299,8 @@ extension LiveWorkoutController {
         AppLog.info("Back from the Mac: Apple Watch's recording picked up again", category: "watch")
         watchExpected = true
         watchIsRecording = resumption.recording
+        // It has recorded since the Mac took the workout over from here: its totals cover that time.
+        watchHeardSince = link.recordingSince ?? session.startedAt
         if let final = resumption.final {
             watchStoppedAt = final.endedAt
             watchWorkoutID = final.healthWorkoutID

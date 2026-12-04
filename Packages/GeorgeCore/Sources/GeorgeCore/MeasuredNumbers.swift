@@ -37,6 +37,21 @@ public struct MeasuredNumbers: Codable, Equatable, Sendable {
         countedUntil.timeIntervalSince(workoutEnd) <= watchTotalsSlack
     }
 
+    /// How much of a workout (or of a continued workout's part) may have run before the watch was
+    /// first heard recording it: it starts with the workout, and its first numbers come within moments.
+    public static let watchLateStart: TimeInterval = 3 * 60
+
+    /// The watch's totals cover the workout (or its part since `partStart`) only when the watch was
+    /// heard recording from about its start (`heardSince`). Heard later – taken over here mid-workout,
+    /// recording again after it stopped on the way – they are one part's: Finish reads the heart rate
+    /// from Apple Health for the workout's time and shows George's calorie estimate. Not known (a
+    /// relaunch of an older version): they cover it, as before.
+    public static func watchRecordingCovers(partStart: Date, heardSince: Date?, pauses: [PauseSpan]) -> Bool {
+        guard let heardSince, heardSince > partStart else { return true }
+        let before = heardSince.timeIntervalSince(partStart) - PauseLog.pausedSeconds(pauses, from: partStart, to: heardSince)
+        return before <= watchLateStart
+    }
+
     // MARK: Numbers kept on this device
 
     /// How much earlier than the workout's end its numbers may have been kept (clocks of two devices).

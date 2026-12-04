@@ -121,6 +121,11 @@ To get the best numbers in Bevel:
   the coach bar ("Apple Watch stopped recording – George saves the rest from iPhone"; toasts don't
   show in live mode), and the finish sheet's Health line too. When the watch stopped without saving
   a part (a late watch Discard the iPhone ignored), the iPhone saves the whole workout and both say so.
+- **A watch recording that began late** – heard only well after the workout (or its continued part)
+  began: taken over here with Continue Here mid-workout, or recording again after it stopped on the
+  way – covers one part. Finish then reads the heart rate from Apple Health for the workout's time and
+  shows George's calorie estimate, never the part's totals as the whole workout's
+  (`MeasuredNumbers.watchRecordingCovers`; a recording picked up again from the Mac counts from when it began).
 - **Discard on the watch crossing Finish on the iPhone.** Finish wins: the workout stays finished in
   George. The watch threw its recording away, so the iPhone doesn't wait for it – it saves the workout
   itself, during Finish if it hadn't counted on the watch's yet, else right after (for a continued

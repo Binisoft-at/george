@@ -25,6 +25,8 @@ struct LiveResume: Codable {
     var watchExpected: Bool? = nil
     /// The watch was heard recording it: the watch saves it to Apple Health, not the iPhone.
     var watchRecording: Bool? = nil
+    /// When it was first heard recording (again): its totals count from about then.
+    var watchHeardSince: Date? = nil
     /// The watch's recording ended while the workout went on: when, and the part it saved.
     var watchStoppedAt: Date? = nil
     var watchWorkoutID: UUID? = nil
