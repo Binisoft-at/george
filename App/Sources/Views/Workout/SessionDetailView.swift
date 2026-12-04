@@ -431,7 +431,20 @@ private struct SessionDocument: View {
                             // of a plan session (its first planned day).
                             commitEdits()
                             let previousDate = session.date
-                            if session.status == .planned { session.plannedDate = newDate } else { session.startedAt = newDate; session.plannedDate = newDate }
+                            if session.status == .planned {
+                                session.plannedDate = newDate
+                            } else {
+                                // The end moves along (same duration): heart rate from Health, Thalia and
+                                // "today" read the workout's own time, not hours up to its old end. Numbers
+                                // kept here move too, so they still count as kept once it had ended.
+                                let shift = newDate.timeIntervalSince(previousDate)
+                                if let end = session.endedAt, shift != 0 {
+                                    session.endedAt = end.addingTimeInterval(shift)
+                                    if let kept = store.healthMetrics(for: session.id) { kept.updatedAt = kept.updatedAt.addingTimeInterval(shift) }
+                                }
+                                session.startedAt = newDate
+                                session.plannedDate = newDate
+                            }
                             // "W46: 2 UPPER - 10.11" follows the new day; a typed title stays.
                             store.retitleIfAuto(session, previousDate: previousDate)
                             store.save()
