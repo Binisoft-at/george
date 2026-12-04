@@ -109,6 +109,13 @@ struct ItemRowView: View {
                     Haptics.tap()
                     onEditSet(set.id)
                 }
+                // VoiceOver has no long press: the set's editor as a named action (a template's
+                // sets open it with a tap already).
+                .accessibilityActions {
+                    if mode.isSession {
+                        Button("Edit Set") { onEditSet(set.id) }
+                    }
+                }
                 .sensoryFeedback(.success, trigger: set.isDone) { _, new in new }
             }
             if checkable {
