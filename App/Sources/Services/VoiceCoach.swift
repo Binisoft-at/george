@@ -118,6 +118,9 @@ final class VoiceCoach: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDele
         queue.removeAll { $0.context != nil && $0.context != current && $0.priority < .high }
         if let speaking, speaking.context != nil, speaking.context != current, speaking.priority < .high {
             stopCurrent()
+            // A natural-voice line stops without a callback (the system voice reports its cancel and
+            // goes on by itself): what is still queued is spoken now, not at the next cue.
+            if !queue.isEmpty, !synthesizer.isSpeaking { next() }
         }
     }
 

@@ -256,6 +256,20 @@ final class Router {
         }
     }
 
+    /// Opens Welcome & Setup (Help menu). Other sheets close first – one sheet at a time.
+    func openWelcome() {
+        let hadSheet = showSettings || showCreate || showImport || showNewProgram
+        showSettings = false
+        showCreate = false
+        showImport = false
+        showNewProgram = false
+        if hadSheet {
+            afterDismiss { [weak self] in self?.showWelcome = true }
+        } else {
+            showWelcome = true
+        }
+    }
+
     // MARK: Tour
 
     /// Opens the hands-on tour (all steps). Sheets close first – one sheet at a time.
@@ -745,6 +759,11 @@ struct TabRootView: View {
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
         .liveWorkoutAccessory(enabled: live.isActive || live.workoutOnOtherDevice != nil)
+        // The chosen program's tab went away (archived or deleted, also on another device, or the
+        // window turned compact): Plans, not a selection without a tab.
+        .onChange(of: sidebarPrograms.map(\.id)) { _, ids in
+            if case .program(let id) = router.tab, !ids.contains(id) { router.tab = .plans }
+        }
     }
 }
 

@@ -310,7 +310,7 @@ struct GeorgeCommands: Commands {
         }
         CommandGroup(replacing: .help) {
             MainWindowMenuButton(title: "George Tour", router: router) { router.startTour() }
-            MainWindowMenuButton(title: "Welcome & Setup…", router: router) { router.showWelcome = true }
+            MainWindowMenuButton(title: "Welcome & Setup…", router: router) { router.openWelcome() }
         }
     }
 
