@@ -62,7 +62,9 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   of 3 · Cardio 1 of 3"), and George writes each part for Thalia on its own.
 - **Cardio phases with a phase timer**: warm-up, zone 2, intervals with active recovery and
   cool-down run back to back with their intensity guide (zone, RPE, an optional heart-rate range),
-  on the iPhone, the watch and the Lock Screen; skipped or stopped phases are never marked done.
+  on the iPhone, the watch and the Lock Screen (which moves on to the next phase by itself while
+  the iPhone sleeps); skipped or stopped phases are never marked done, also when a watch's Skip
+  arrives late.
 - **CSV v2 and the AI prompt**: weeks, parts, phases and RIR in optional columns at the end (v1 files
   import as before), a preview that shows what is updated and what is new before one atomic import,
   loads you set kept on re-import, and a prompt that turns any written plan into the format

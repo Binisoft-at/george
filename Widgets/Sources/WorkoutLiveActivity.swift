@@ -9,10 +9,14 @@ import WidgetKit
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
-            WorkoutLockScreenView(attributes: context.attributes, state: context.state, isStale: context.isStale)
+            let shown = context.state.shown(isStale: context.isStale)
+            WorkoutLockScreenView(attributes: context.attributes, state: shown.state, isStale: shown.isStale)
                 .activitySystemActionForegroundColor(WidgetStyle.accent)
         } dynamicIsland: { context in
-            let state = context.state
+            // A cardio phase that ran out while the app slept: the next one, which started by itself.
+            let shown = context.state.shown(isStale: context.isStale)
+            let state = shown.state
+            let isStale = shown.isStale
             let attributes = context.attributes
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
@@ -27,7 +31,7 @@ struct WorkoutLiveActivity: Widget {
                     .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    LiveCountdown(state: state, isStale: context.isStale, style: .expanded)
+                    LiveCountdown(state: state, isStale: isStale, style: .expanded)
                         .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
@@ -42,16 +46,16 @@ struct WorkoutLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    LiveActions(state: state, isStale: context.isStale)
+                    LiveActions(state: state, isStale: isStale)
                         .padding(.top, 4)
                 }
             } compactLeading: {
                 Image(systemName: attributes.symbol)
                     .foregroundStyle(WidgetStyle.accent)
             } compactTrailing: {
-                LiveCountdown(state: state, isStale: context.isStale, style: .compact)
+                LiveCountdown(state: state, isStale: isStale, style: .compact)
             } minimal: {
-                LiveMinimal(state: state, symbol: attributes.symbol, isStale: context.isStale)
+                LiveMinimal(state: state, symbol: attributes.symbol, isStale: isStale)
             }
             .keylineTint(WidgetStyle.accent)
         }

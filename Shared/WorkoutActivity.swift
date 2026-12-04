@@ -35,6 +35,13 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var caption: String? = nil
         /// A cardio phase: "Next: Active recovery 3:00"; nil after the last one.
         var nextLine: String? = nil
+        /// A cardio phase: the one that starts by itself when it ends, and what follows that one. The
+        /// Lock Screen shows it once the running one ran out before the app could update (it slept:
+        /// the watch records), instead of standing still. Nil otherwise (and from older app versions).
+        var nextCaption: String? = nil
+        var nextStartsAt: Date? = nil
+        var nextEndsAt: Date? = nil
+        var lineAfterNext: String? = nil
     }
 
     var sessionID: UUID
@@ -45,6 +52,25 @@ struct WorkoutActivityAttributes: ActivityAttributes {
 }
 
 extension WorkoutActivityAttributes.ContentState {
+    /// What to draw: this state, or – once its phase ran out (`isStale`) and the next phase of the
+    /// segment runs at `now` – that phase with its countdown (it started by itself; the app catches
+    /// up when it wakes, a Done then logs that phase).
+    func shown(isStale: Bool, now: Date = Date()) -> (state: Self, isStale: Bool) {
+        guard isStale, !isPaused, restEndsAt == nil, holdEndsAt != nil, let nextCaption,
+              let nextStartsAt, let nextEndsAt, nextStartsAt <= now, now < nextEndsAt else { return (self, isStale) }
+        var next = self
+        next.caption = nextCaption
+        next.holdStartedAt = nextStartsAt
+        next.holdEndsAt = nextEndsAt
+        next.holdSide = nil
+        next.nextLine = lineAfterNext
+        next.nextCaption = nil
+        next.nextStartsAt = nil
+        next.nextEndsAt = nil
+        next.lineAfterNext = nil
+        return (next, false)
+    }
+
     var allSetsDone: Bool { exercise.isEmpty }
 
     var isResting: Bool { restEndsAt != nil }
