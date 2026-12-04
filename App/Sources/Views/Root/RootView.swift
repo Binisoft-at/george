@@ -1358,21 +1358,27 @@ struct NowPlayingAccessory: View {
     }
 
     private var idle: some View {
-        let suggestion = store.suggestedTemplate(in: store.activeProgram)
+        // Today's planned workout first, as Today's hero, Siri and the widgets start it – never a
+        // second copy of a workout planned for today.
+        let next = store.nextWorkout()
         return HStack(spacing: 10) {
             Button {
-                if let suggestion { live.requestStart(.template(suggestion)) } else { router.showCreate = true }
+                switch next {
+                case .planned(let session)?: live.requestStart(.session(session))
+                case .template(let template)?: live.requestStart(.template(template))
+                case nil: router.showCreate = true
+                }
             } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "play.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(suggestion.map { "Start \($0.name)" } ?? "Start a workout")
+                        Text(next.map { "Start \($0.title)" } ?? "Start a workout")
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(1)
                         if placement != .inline {
-                            Text(suggestion.map { $0.subtitle.isEmpty ? $0.summaryLine : $0.subtitle } ?? "Pick a template or start empty")
+                            Text(next.map { subtitle(of: $0) } ?? "Pick a template or start empty")
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
@@ -1392,6 +1398,13 @@ struct NowPlayingAccessory: View {
             .accessibilityLabel("Create")
         }
         .padding(.horizontal, 14)
+    }
+
+    private func subtitle(of next: GeorgeStore.NextWorkout) -> String {
+        switch next {
+        case .planned(let session): return session.subtitle.isEmpty ? session.summaryLine : session.subtitle
+        case .template(let template): return template.subtitle.isEmpty ? template.summaryLine : template.subtitle
+        }
     }
 }
 #endif
