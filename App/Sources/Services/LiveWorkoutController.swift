@@ -2799,6 +2799,11 @@ final class LiveWorkoutController {
         let skipsPhase: Bool
         if case .skipSet = envelope.command { skipsPhase = true } else { skipsPhase = false }
         if !skipsPhase { catchUpPhases() }
+        // Discard tapped on the watch while Finish runs here, or before a Finish here it reached too
+        // late: the watch threw its recording away, so Apple Health gets the workout from this device.
+        if case .discard = envelope.command, let id = envelope.sessionID, isFinishing || id != session?.id {
+            watchDiscarded(id, at: envelope.sentAt)
+        }
         guard envelope.isFresh(activeSessionID: session?.id) else {
             AppLog.info("Ignored a stale watch command", category: "watch")
             catchUpPhases()
@@ -3058,6 +3063,56 @@ extension LiveWorkoutController {
             AppLog.info("Apple Watch stopped recording the running workout", category: "watch")
         }
         saveResume()
+    }
+
+    /// The watch threw away its recording of a workout this device finished (Discard crossed Finish).
+    /// Finish wins: not decided yet, it saves the workout from here; already counting on the watch's
+    /// workout, which now never comes, it is saved from here once Finish is done.
+    private func watchDiscarded(_ sessionID: UUID, at sentAt: Date) {
+        if isFinishing, sessionID == attachedID, watchWorkoutID == nil {
+            watchIsRecording = false
+            watchStoppedAt = sentAt
+        }
+        Task { await saveAfterWatchDiscard(sessionID) }
+    }
+
+    private func saveAfterWatchDiscard(_ sessionID: UUID) async {
+        while isFinishing { try? await Task.sleep(nanoseconds: 200_000_000) }
+        // Only a workout finished here that waits for the watch's (none saved from here).
+        guard let pending = LiveResume.pendingHealthLinks().first(where: { $0.sessionID == sessionID }), pending.phoneWorkoutID == nil,
+              let target = store.session(id: sessionID), target.modelContext != nil, target.status.isPerformed,
+              let end = target.endedAt else { return }
+        LiveResume.removePendingHealthLink(for: sessionID)
+        if pendingHealthSessionID == sessionID {
+            pendingHealthSessionID = nil
+            pendingEffort = 0
+        }
+        let earlier = LiveResume.earlierPart(for: sessionID)
+        // Linked meanwhile (not a continued workout's first part): nothing is missing.
+        guard store.settings.saveToHealth, health.isAvailable, earlier != nil || target.healthWorkoutID == nil else { return }
+        AppLog.info("Apple Watch discarded its recording of a finished workout: saving it from iPhone", category: "health")
+        // Continued: only the part since continuing, as Finish saves it.
+        let active = earlier?.partSeconds ?? target.accumulatedSeconds
+        let start = earlier.map {
+            MeasuredNumbers.partStart(continuedAt: nil, earlierEndedAt: $0.partBegan, partSeconds: $0.partSeconds, end: end)
+        } ?? target.startedAt ?? end.addingTimeInterval(-active)
+        let content = target.content
+        let done = content.allItems.filter { $0.completedSets > 0 }
+        let bodyMass = health.latestBodyMassKg ?? store.settings.bodyMassKg
+        let request = HealthKitManager.SaveRequest(
+            sessionID: sessionID, title: target.title, kind: target.kind, start: start, end: end, activeSeconds: active,
+            energyKcal: EnergyEstimator.kilocalories(kind: target.kind, durationSeconds: active, bodyMassKg: bodyMass,
+                                                     effort: FinishRating.forEstimate(pending.effort, kind: target.kind)),
+            effort: pending.effort,
+            exercises: done.map(\.name),
+            muscles: Array(Set(done.flatMap { library.muscles(for: $0) })).sorted(),
+            completedSets: content.completedSets, volumeKg: content.workingVolumeKg(workoutKind: target.kind)
+        )
+        guard let workoutID = await health.saveWorkout(request), target.modelContext != nil else { return }
+        store.saveWithoutUndo {
+            if target.healthWorkoutID == nil { target.healthWorkoutID = workoutID.uuidString }
+            if earlier == nil { target.recordedOnWatch = false }
+        }
     }
 
     /// The watch saved its workout for one that is finished (or not running here): it becomes the

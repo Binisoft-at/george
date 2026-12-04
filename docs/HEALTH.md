@@ -121,6 +121,10 @@ To get the best numbers in Bevel:
   the coach bar ("Apple Watch stopped recording – George saves the rest from iPhone"; toasts don't
   show in live mode), and the finish sheet's Health line too. When the watch stopped without saving
   a part (a late watch Discard the iPhone ignored), the iPhone saves the whole workout and both say so.
+- **Discard on the watch crossing Finish on the iPhone.** Finish wins: the workout stays finished in
+  George. The watch threw its recording away, so the iPhone doesn't wait for it – it saves the workout
+  itself, during Finish if it hadn't counted on the watch's yet, else right after (for a continued
+  workout, its part since continuing), instead of a George workout that never reaches Apple Health.
 - **The watch's end is the workout's end.** The watch ends its `HKLiveWorkoutBuilder` collection at
   the end the phone gives it (`endCollection(at:)`): the phone's finish time from its snapshot
   (`lastFinished.finishedAt`, e.g. *End at last set*), or the end of a workout handed over to a Mac
