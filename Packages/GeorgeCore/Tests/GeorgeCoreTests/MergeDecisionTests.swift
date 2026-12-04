@@ -70,6 +70,47 @@ final class MergeDecisionTests: XCTestCase {
         XCTAssertNil(DuplicateMerge.keeper([]))
     }
 
+    // MARK: A workout restored twice
+
+    private func copy(updated: TimeInterval, performed: Bool = true, started: TimeInterval? = 3_600, active: Double = 3_000) -> DuplicateMerge.SessionCopy {
+        DuplicateMerge.SessionCopy(stamp: stamp(updated: updated), isPerformed: performed,
+                                   startedAt: started.map { made.addingTimeInterval($0) }, activeSeconds: active)
+    }
+
+    func testWeightFixedOnOneCopyLeavesOneWorkout() {
+        // Restored on two devices, a weight fixed on one later: the same workout, not two.
+        XCTAssertEqual(DuplicateMerge.sessionFates([copy(updated: 10), copy(updated: 900)]), [.delete, .keep])
+        XCTAssertEqual(DuplicateMerge.sessionFates([copy(updated: 10), copy(updated: 900), copy(updated: 10)]), [.delete, .keep, .delete],
+                       "the two unedited copies don't stay as workouts of their own")
+    }
+
+    func testDateMovedOnOneCopyLeavesOneWorkout() {
+        XCTAssertEqual(DuplicateMerge.sessionFates([copy(updated: 10), copy(updated: 900, started: 3_600 + 86_400)]), [.delete, .keep])
+    }
+
+    func testPerformedCopyStaysOverAPlannedOneTouchedLater() {
+        // Done on one device (a run: no sets, the same content); the planned copy on the other was
+        // moved or refreshed after.
+        let fates = DuplicateMerge.sessionFates([copy(updated: 100), copy(updated: 900, performed: false, started: nil, active: 0)])
+        XCTAssertEqual(fates, [.keep, .delete])
+    }
+
+    func testDoneTwiceAtOtherTimesIsTwoWorkouts() {
+        let fates = DuplicateMerge.sessionFates([copy(updated: 10, started: 3_600, active: 3_000),
+                                                 copy(updated: 900, started: 3_600 + 86_400, active: 2_400)])
+        XCTAssertEqual(fates, [.ownID, .keep])
+        let three = DuplicateMerge.sessionFates([copy(updated: 10, started: 3_600, active: 3_000),
+                                                 copy(updated: 900, started: 3_600 + 86_400, active: 2_400),
+                                                 copy(updated: 20, started: 3_600, active: 3_000)])
+        XCTAssertEqual(three, [.ownID, .keep, .delete], "the third is the first one again")
+    }
+
+    func testPlannedCopiesKeepTheOneChangedLast() {
+        let planned = { (updated: TimeInterval) in self.copy(updated: updated, performed: false, started: nil, active: 0) }
+        XCTAssertEqual(DuplicateMerge.sessionFates([planned(5), planned(50)]), [.delete, .keep])
+        XCTAssertNil(DuplicateMerge.sessionFates([]))
+    }
+
     func testNobodyHoldsTheLeaseClaimsIt() {
         XCTAssertEqual(DuplicateMerge.leaseStep(nil, me: "A", now: made, lastImport: made), .claim)
     }

@@ -221,6 +221,17 @@ final class LiveWorkoutController {
     /// Pace and rest before the last tick, so a mistaken tick can be undone cleanly. The set that
     /// was due is kept by id (an edit in between may move it).
     @ObservationIgnored private var beforeLastTick: (setID: UUID, pace: PaceTracker, restBeforeNext: Double, currentSetID: UUID?, best: [String: Double]?)?
+    /// How the workout looked just before a phase was ticked done at the end of its timer (by the
+    /// timer or a catch-up), and right after (`rewindTick`).
+    private struct PhaseRewind {
+        var setID: UUID
+        var end: Date
+        var before: WorkoutContent
+        var ref: WorkoutContent.SetRef?
+        var focusedItemID: UUID?
+        var after: WorkoutContent
+    }
+    @ObservationIgnored private var phaseRewind: PhaseRewind?
     /// How the session looked before this Start (see `LiveResume.PreStart`): Discard puts a
     /// continued or rescheduled workout back instead of deleting what was saved before.
     @ObservationIgnored private var preStart: LiveResume.PreStart?
@@ -1270,9 +1281,16 @@ final class LiveWorkoutController {
                 VoiceCoach.shared.say("Done.", cue: .timedSet, context: setID, priority: .high)
                 Haptics.success()
             }
+            // A phase's tick can be taken back by a watch's Skip that comes late (`rewindTick`).
+            let isPhase = self.currentItem?.phase != nil
+            let before = (content: self.content, ref: self.currentRef, focused: self.focusedItemID)
             self.updateSet(setID) { $0.seconds = seconds }
             // Done when the timer ran out, even if this task woke up late.
             self.toggleSet(setID, at: end)
+            if isPhase {
+                self.phaseRewind = PhaseRewind(setID: setID, end: end, before: before.content, ref: before.ref,
+                                               focusedItemID: before.focused, after: self.content)
+            }
         }
     }
 
@@ -2638,6 +2656,7 @@ final class LiveWorkoutController {
         LiveActivityBridge.shared.end(session?.modelContext != nil ? liveState() : nil)
         timedSetTask?.cancel()
         timedSetEndsAt = nil
+        phaseRewind = nil
         offPlanTask?.cancel()
         offPlanNotice = nil
         PhoneWorkoutSession.shared.end()
@@ -2893,9 +2912,11 @@ final class LiveWorkoutController {
             if let rir { recordReps(inReserve: rir) }
         case .recordEnergy(let level): recordEnergy(level)
         case .skipSet(let id):
-            // Tapped while the watch was out of reach, it arrives late: the phases are caught up to the
-            // tap first (the phase it skipped isn't ticked as done), skipped there, then caught up to now.
+            // Tapped while the watch was out of reach, it arrives late: a tick of that phase at its end
+            // (the timer or a catch-up ran first) is taken back, the phases are caught up to the tap
+            // (the phase it skipped isn't ticked as done), skipped there, then caught up to now.
             let tapped = min(sentAt ?? Date(), Date())
+            rewindTick(skipping: id, tappedAt: tapped)
             catchUpPhases(now: tapped)
             skipPhase(setID: id, at: tapped)
             catchUpPhases()
@@ -3465,6 +3486,7 @@ extension LiveWorkoutController {
         let result = PhaseChain.catchUp(content, runningSetID: set.id, endsAt: end, now: now)
         guard let last = result.ticks.last else { return }
         guard confirmOwnership() else { return }
+        let before = (content: content, ref: currentRef, focused: focusedItemID)
         timedSetTask?.cancel()
         timedSetEndsAt = nil
         timedSide = nil
@@ -3491,6 +3513,29 @@ extension LiveWorkoutController {
         VoiceCoach.shared.moveOn(to: currentSet?.id)
         AppLog.info("Caught up \(result.ticks.count) cardio phases that ended in the background", category: "workout")
         persist()
+        phaseRewind = PhaseRewind(setID: set.id, end: end, before: before.content, ref: before.ref,
+                                  focusedItemID: before.focused, after: content)
+    }
+
+    /// A watch's Skip of the phase `setID`, tapped (`tapped`) before that phase's end, by which it was
+    /// ticked done: the Skip came late (out of reach, the app asleep or relaunched – its catch-up ran
+    /// first). The tick and what followed from it are taken back when nothing else changed since, so
+    /// the Skip applies as if it had come in time – a skipped phase is never done.
+    private func rewindTick(skipping setID: UUID, tappedAt tapped: Date) {
+        guard let rewind = phaseRewind, rewind.setID == setID, tapped < rewind.end, rewind.after == content,
+              !isFinishing, session != nil, !isPaused, confirmOwnership() else { return }
+        phaseRewind = nil
+        timedSetTask?.cancel()
+        cancelRest()
+        undoableTick = nil
+        beforeLastTick = nil
+        content = rewind.before
+        currentRef = rewind.ref
+        focusedItemID = rewind.focusedItemID
+        // Running until its end, as when it was ticked: Skip stops it with the time it ran until the tap.
+        timedSetEndsAt = rewind.end
+        timedSide = nil
+        AppLog.info("A late watch Skip takes back the phase ticked at its end", category: "watch")
     }
 
     /// The next phase of the segment starts at `start` (the end of the one before): no rest, no

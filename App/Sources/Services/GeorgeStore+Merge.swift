@@ -232,8 +232,9 @@ extension GeorgeStore {
     /// risk deleting the copy the holder keeps. The copy changed last stays, and a program copy's
     /// templates and workouts move to the program copy that stays. Copies changed within the last hour
     /// wait (another device may be using one – a workout started there, a template edited – and its
-    /// change may not be here yet), and so does a workout running anywhere. Two performed copies of a
-    /// workout with different sets both stay: the other one gets an id of its own.
+    /// change may not be here yet), and so does a workout running anywhere. Of a workout, a performed
+    /// copy stays before a planned one; two performed copies stay only when they are two workouts
+    /// (`DuplicateMerge.sessionFates`) – the other one gets an id of its own.
     private func mergeSameIDCopies(mayMergeTwins: () -> Bool) -> Bool {
         // Only ids first: this runs after every iCloud import.
         var programIDs = FetchDescriptor<Program>()
@@ -292,14 +293,16 @@ extension GeorgeStore {
             let copies = group.map { sessions[$0] }
             let stamps = copies.map { stamp($0.createdAt, $0.updatedAt) }
             guard settled(stamps), !copies.contains(where: { $0.status == .active }),
-                  let index = DuplicateMerge.keeper(stamps) else { continue }
-            let keep = copies[index]
-            for copy in copies where copy !== keep {
-                if copy.status.isPerformed, copy.contentData != keep.contentData {
-                    // Done on two devices from one restored copy: two workouts, both kept.
-                    copy.id = UUID()
-                } else {
-                    context.delete(copy)
+                  let fates = DuplicateMerge.sessionFates(copies.map {
+                      DuplicateMerge.SessionCopy(stamp: stamp($0.createdAt, $0.updatedAt), isPerformed: $0.status.isPerformed,
+                                                 startedAt: $0.startedAt, activeSeconds: $0.accumulatedSeconds)
+                  }) else { continue }
+            for (copy, fate) in zip(copies, fates) {
+                switch fate {
+                case .keep: break
+                // Done twice from one restored copy (at another time, for another length): two workouts.
+                case .ownID: copy.id = UUID()
+                case .delete: context.delete(copy)
                 }
             }
             changed += 1

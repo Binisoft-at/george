@@ -192,4 +192,58 @@ extension DuplicateMerge {
             stamps[lhs].updatedAt != stamps[rhs].updatedAt ? stamps[lhs].updatedAt < stamps[rhs].updatedAt : lhs > rhs
         }
     }
+
+    // MARK: A workout restored twice
+
+    /// One copy of a workout that shares its id with another (restored twice).
+    public struct SessionCopy: Equatable, Sendable {
+        public var stamp: Stamp
+        public var isPerformed: Bool
+        public var startedAt: Date?
+        public var activeSeconds: Double
+
+        public init(stamp: Stamp, isPerformed: Bool, startedAt: Date?, activeSeconds: Double) {
+            self.stamp = stamp
+            self.isPerformed = isPerformed
+            self.startedAt = startedAt
+            self.activeSeconds = activeSeconds
+        }
+    }
+
+    public enum CopyFate: Equatable, Sendable {
+        case keep
+        case delete
+        /// A separate workout: it stays, with an id of its own.
+        case ownID
+    }
+
+    /// More apart than this in start and active time, two performed copies are two workouts.
+    public static let separateStart: TimeInterval = 10 * 60
+    public static let separateActive: TimeInterval = 60
+
+    /// Two performed copies of one restored workout are two workouts only when they were done at
+    /// different times for a different length. An edit on one device (a weight fixed, the date moved)
+    /// keeps the duration: one workout, the copy changed last stays.
+    public static func areSeparateWorkouts(_ a: SessionCopy, _ b: SessionCopy) -> Bool {
+        guard a.isPerformed, b.isPerformed, let start = a.startedAt, let otherStart = b.startedAt else { return false }
+        return abs(start.timeIntervalSince(otherStart)) > separateStart && abs(a.activeSeconds - b.activeSeconds) > separateActive
+    }
+
+    /// What happens to each copy of a workout restored twice: a performed copy stays before a planned
+    /// one (done on one device, only touched on the other), then the copy changed last. Every other
+    /// copy goes, unless it is a separate workout from each copy that stays – it gets an id of its own.
+    public static func sessionFates(_ copies: [SessionCopy]) -> [CopyFate]? {
+        let performed = copies.indices.filter { copies[$0].isPerformed }
+        let pool = performed.isEmpty ? Array(copies.indices) : performed
+        guard let pick = keeper(pool.map { copies[$0].stamp }) else { return nil }
+        var fates = Array(repeating: CopyFate.delete, count: copies.count)
+        var kept = [pool[pick]]
+        fates[pool[pick]] = .keep
+        for index in performed where index != pool[pick] {
+            guard kept.allSatisfy({ areSeparateWorkouts(copies[index], copies[$0]) }) else { continue }
+            fates[index] = .ownID
+            kept.append(index)
+        }
+        return fates
+    }
 }
