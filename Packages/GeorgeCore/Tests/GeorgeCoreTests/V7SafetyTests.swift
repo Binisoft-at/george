@@ -475,5 +475,12 @@ final class V7SafetyTests: XCTestCase {
         XCTAssertTrue(BackupSchedule.isDue(lastBackup: start, now: start.addingTimeInterval(7 * 86_400)))
         XCTAssertEqual(BackupArchive.weekKey(Date(timeIntervalSince1970: 1_763_334_000 - 3_600)),
                        BackupArchive.weekKey(Date(timeIntervalSince1970: 1_763_334_000 + 6 * 3_600)), "same day across time zones")
+        // Monday 17 Nov 2025, local midnight in UTC+14 (Sunday 10:00 UTC) and in UTC−12 (Monday 12:00 UTC).
+        let monday = 1_763_337_600.0
+        let kiritimati = BackupArchive.weekKey(Date(timeIntervalSince1970: monday - 14 * 3_600))
+        XCTAssertEqual(kiritimati, BackupArchive.weekKey(Date(timeIntervalSince1970: monday + 12 * 3_600)), "UTC+14 and UTC−12")
+        XCTAssertEqual(kiritimati, BackupArchive.weekKey(Date(timeIntervalSince1970: monday - 86_400 + 12 * 3_600)), "a week starting on Sunday")
+        XCTAssertNotEqual(kiritimati, BackupArchive.weekKey(Date(timeIntervalSince1970: monday + 7 * 86_400 - 14 * 3_600)), "the next week")
+        XCTAssertNotEqual(kiritimati, BackupArchive.weekKey(Date(timeIntervalSince1970: monday - 7 * 86_400 + 12 * 3_600)), "the week before")
     }
 }

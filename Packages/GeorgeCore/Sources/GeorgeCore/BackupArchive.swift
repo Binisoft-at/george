@@ -303,11 +303,13 @@ public struct BackupArchive: Codable, Hashable, Sendable {
         return plan
     }
 
-    /// Break weeks match by their day: a local midnight anywhere between UTC−12 and UTC+12 rounds to
-    /// the same day number, so a time-zone change doesn't make the same week look new.
+    /// Break weeks match by their week: the start of a week (a local midnight anywhere between UTC−12
+    /// and UTC+14, on the calendar's first weekday – Saturday to Monday) falls into the same 7-day
+    /// count from the epoch's Thursday noon, so a time-zone change doesn't make the same week look new.
     public static func weekKey(_ date: Date) -> String {
-        guard date.timeIntervalSince1970.isFinite else { return "0" }
-        return String(Int((date.timeIntervalSince1970 / 86_400).rounded()))
+        let days = date.timeIntervalSince1970 / 86_400
+        guard days.isFinite, abs(days) < 1e12 else { return "0" }
+        return String(Int(((days - 0.5) / 7).rounded(.down)))
     }
 
     /// Missing here → back; equal → same; different → changed since the backup. (No timestamp decides

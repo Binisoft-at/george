@@ -163,7 +163,8 @@ the AI prompt and the release notes say so too.
 
 - One device runs a workout in progress at a time. `WorkoutSession.liveDeviceID` holds
   "<install id>|<kind>" – an id each install makes once and keeps in UserDefaults (`ThisDevice`,
-  `Prefs.installID`) plus iPhone, iPad or Mac, never the device's name – and `liveClaimedAt` when it
+  `Prefs.installID`; on iPhone and iPad also in the Keychain for this device only, so a new device
+  restored from a backup makes its own and a reinstall keeps it) plus iPhone, iPad or Mac, never the device's name – and `liveClaimedAt` when it
   claimed the workout. Start and Continue Here claim it and save at once (`LiveWorkoutController.claim`);
   the device also keeps its own claim time (`Prefs.liveClaimedAt`).
 - The device that ran it before sees the newer claim with the next iCloud import (`syncedStatusChanged`)

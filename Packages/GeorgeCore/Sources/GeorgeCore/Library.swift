@@ -345,6 +345,8 @@ public final class ExerciseCatalog: @unchecked Sendable {
         }
         let result = best?.exercise
         lock.lock()
+        // Names typed and imported over months: kept within bounds.
+        if fuzzyCache.count >= 4_000 { fuzzyCache.removeAll(keepingCapacity: true) }
         fuzzyCache[key] = result?.id ?? ""
         lock.unlock()
         return result

@@ -72,6 +72,9 @@ enum Prefs {
     /// This install's id for live ownership (`ThisDevice.installID`): made once, never synced as such
     /// and never the device's name.
     static let installID = "george.installID"
+    /// The install id is also in this device's Keychain (`ThisDevice`): a copy of UserDefaults on
+    /// a new iPhone or iPad without it was moved there.
+    static let installIDOnDevice = "george.installID.onDevice"
     /// Settings → Thalia: write finished workouts for Thalia on this device (default on).
     static let thaliaDeliver = "thaliaDeliver"
     /// When George last wrote a Thalia exchange file on this device.
