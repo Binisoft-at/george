@@ -775,7 +775,7 @@ struct LiveExerciseCard: View {
 
             VStack(spacing: 8) {
                 ForEach(item.sets) { set in
-                    LiveSetRow(item: item, set: set, previous: previous(for: set), isCurrent: set.id == live.currentSet?.id)
+                    LiveSetRow(item: item, set: set, previous: previous(for: set), best: best(for: set), isCurrent: set.id == live.currentSet?.id)
                         .id(set.id)
                 }
                 Button {
@@ -800,6 +800,14 @@ struct LiveExerciseCard: View {
     private func previous(for set: WorkoutSet) -> WorkoutSet? {
         guard item.isExerciseItem else { return nil }
         return LastTime.matching(set, in: item, previous: PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store))
+    }
+
+    /// The heaviest weight done before for the reps this set asks for – working sets still to do,
+    /// weighted exercises done for reps (not a band).
+    private func best(for set: WorkoutSet) -> RepRecord? {
+        guard item.isExerciseItem, item.mode == .reps, !set.isDone, set.kind != .warmup,
+              !item.usesBand(workoutKind: live.session?.kind), let reps = set.targetRepsValue else { return nil }
+        return PreviousPerformanceCache.shared.best(for: item.exerciseKey, reps: reps, store: store)
     }
 
     /// "CONDITIONING", "STRENGTH · WARM-UP": where the exercise sits in a long workout.
@@ -969,6 +977,8 @@ struct LiveSetRow: View {
     let item: WorkoutItem
     let set: WorkoutSet
     let previous: WorkoutSet?
+    /// The best weight done before for this set's reps.
+    var best: RepRecord? = nil
     let isCurrent: Bool
 
     @Environment(LiveWorkoutController.self) private var live
@@ -1009,6 +1019,12 @@ struct LiveSetRow: View {
                         }
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows this exercise's history")
+                    }
+                    if let best, let reps = set.targetRepsValue {
+                        Label(best.label(forReps: reps, unit: live.unit), systemImage: "trophy")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .labelStyle(.titleAndIcon)
                     }
                 }
                 .contentShape(Rectangle())

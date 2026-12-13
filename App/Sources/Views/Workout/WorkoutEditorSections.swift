@@ -382,6 +382,8 @@ final class PreviousPerformanceCache {
     }
 
     private var index: [String: [Entry]] = [:]
+    /// The best weight per exercise and rep count, from every performed week (test weeks too).
+    private var records = RepRecordIndex()
     private var loadedRevision = -1
     private var loadedStore: ObjectIdentifier?
 
@@ -399,13 +401,24 @@ final class PreviousPerformanceCache {
         return index[key]?.first { $0.date < limit && $0.sessionID != sessionID }?.performance
     }
 
+    /// The heaviest weight this exercise was done with for at least `reps` reps, before the
+    /// running workout ("Best for 8 reps: 82.5 kg").
+    func best(for key: String, reps: Int, store: GeorgeStore) -> RepRecord? {
+        refresh(store)
+        return records.best(for: key, reps: reps)
+    }
+
     private func refresh(_ store: GeorgeStore) {
         let id = ObjectIdentifier(store)
         let version = SessionHistory.shared.version(store)
         guard loadedRevision != version || loadedStore != id else { return }
         var built: [String: [Entry]] = [:]
+        let history = SessionHistory.shared.records(store)
+        var bests = RepRecordIndex()
+        for record in history { bests.add(record.content, date: record.date) }
+        records = bests
         // Oldest first from the shared history – walk it backwards so each list is newest first.
-        for record in SessionHistory.shared.records(store).reversed() {
+        for record in history.reversed() {
             for performance in PreviousPerformance.entries(in: record.content) {
                 built[performance.exerciseKey, default: []].append(Entry(date: record.date, sessionID: record.id, performance: performance))
             }

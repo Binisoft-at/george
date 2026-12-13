@@ -64,7 +64,7 @@ struct SettingsView: View {
                     Text("Sunday").tag(1)
                     Text("Saturday").tag(7)
                 }
-                Toggle("Prefill weights from last time", isOn: Binding(get: { settings.prefillFromLastTime }, set: { value in store.updateSettings { $0.prefillFromLastTime = value } }))
+                Toggle("Start at last time's weights", isOn: Binding(get: { settings.prefillFromLastTime }, set: { value in store.updateSettings { $0.prefillFromLastTime = value } }))
                 Toggle("Offer to update templates after edits", isOn: Binding(get: { settings.askToUpdateTemplate }, set: { value in store.updateSettings { $0.askToUpdateTemplate = value } }))
                 VStack(alignment: .leading, spacing: 6) {
                     TextField("Naming pattern", text: Binding(get: { settings.namingPattern }, set: { value in store.updateSettings { $0.namingPattern = value } }))

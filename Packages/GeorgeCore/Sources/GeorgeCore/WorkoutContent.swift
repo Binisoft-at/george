@@ -1306,17 +1306,21 @@ public struct WorkoutContent: Codable, Hashable, Sendable {
         structureSignature != other.structureSignature
     }
 
-    /// Prefill targets from the last time each exercise was performed (progressive overload helper).
-    /// Sets are paired by role (`WorkoutSet.matchingPrevious`): warm-ups with warm-ups, working sets
-    /// with last time's working sets, drop sets with drop sets.
+    /// Prefill targets from the last time each exercise was performed (progressive overload helper):
+    /// each set starts at the weight lifted in the same set last time. In a normal week (and in a
+    /// workout without a plan) that replaces the planned weight – you go on from what you really
+    /// lifted; a deload or test week keeps its own planned weights and only fills sets without one.
+    /// Reps stay as planned. Sets are paired by role (`WorkoutSet.matchingPrevious`): warm-ups with
+    /// warm-ups, working sets with last time's working sets, drop sets with drop sets.
     public mutating func applyPrevious(_ lookup: (WorkoutItem) -> [WorkoutSet]?) {
+        let keepsPlannedWeights = origin?.weekKind.map { $0 != .normal } ?? false
         for b in blocks.indices {
             for i in blocks[b].items.indices {
                 let item = blocks[b].items[i]
                 guard let previous = lookup(item), !previous.isEmpty else { continue }
-                for s in item.sets.indices where item.sets[s].targetWeight == nil {
+                for s in item.sets.indices where !keepsPlannedWeights || item.sets[s].targetWeight == nil {
                     guard let prev = WorkoutSet.matchingPrevious(item.sets[s], in: item, previous: previous),
-                          let w = prev.weight, w > 0 else { continue }
+                          let w = prev.effectiveWeight, w > 0 else { continue }
                     blocks[b].items[i].sets[s].targetWeight = w
                 }
             }

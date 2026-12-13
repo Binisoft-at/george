@@ -46,6 +46,13 @@ Everything that makes live mode feel like training with a coach. Every extra can
   or 60 plates a side, so a stray number on the keypad stays quick; “Last: …” opens the exercise's history.
   “Last time” and the prefill of a new workout pair sets by role: warm-ups with warm-ups, working
   sets with working sets, drop sets with drop sets (`WorkoutSet.matchingPrevious`).
+- **Next time starts where last time ended** (George 1.4): a new workout's sets take the weights you
+  really lifted in the same sets last time – in a normal week (or a workout without a plan) they
+  replace the plan's weights; a deload or test week keeps its own weights and only fills empty ones.
+  Reps stay as planned (`WorkoutContent.applyPrevious`, Settings → *Start at last time's weights*).
+- **Your best for these reps**: each working set still to do shows “🏆 Best for 8 reps: 82.5 kg”
+  (“× 10” when it was done for more reps) – the heaviest weight ever done for at least the reps the set
+  asks for, test weeks included; the keypad has it as a *best × 8* chip (`RepRecordIndex`).
 - **The day steers the advice**: on a low-energy day or with high muscular load “Go up” becomes
   “Hold last time's numbers”, with overtraining-level load “A step lighter” (`ProgressionAdvisor`).
 - **Supersets keep their rounds** after a swap or a drop set (`WorkoutContent.roundSlots`); a swap in
@@ -168,7 +175,7 @@ and the key cues), a **George file** (`.csv` – opens straight in George as a t
 | What | How it works | Code |
 |---|---|---|
 | **No big Done button** | Each set is clearly *done* (filled, ✓), *current* (highlighted, "NOW", big numbers) or *open*. Tick whichever you did. The bottom bar shows what's next and a set timer instead. ␣ still completes the current set on a keyboard. | `LiveWorkoutView`, `LiveSetRow` |
-| **Typing numbers** | Tap a number → big keypad with the phone's decimal key; "62,5" and "62.5" both work. Chips: last time, previous set, plan, ± one step. "Same for the rest" copies to the following open sets. Drag a number sideways to step it. Long-press a set for every field. | `ValuePadSheet`, `ValueTile`, `NumberParser` |
+| **Typing numbers** | Tap a number → big keypad with the phone's decimal key; "62,5" and "62.5" both work. Chips: last time, previous set, plan, best for the set's reps, ± one step. "Same for the rest" copies to the following open sets. Drag a number sideways to step it. Long-press a set for every field. | `ValuePadSheet`, `ValueTile`, `NumberParser` |
 | **On the Mac** | Live mode is a window of its own ("Workout"), so templates, history and muscles stay usable next to it. Closing it only hides live mode; the bar at the bottom of the main window or ⌘↩ bring it back, and the Workout menu (Add Exercise, Finish, Discard …) brings it forward. The keypad opens as a popover on the clicked number, Pace & Controls as a column on the right. | `LiveWindowRoot`, `ValuePadPopover`, `LivePanelPresentation` |
 | **Edits that stick** | In a workout a number changes what was done; while the set is still open the plan follows, so the set always shows what you typed. Templates change their plan. Finished sets show "Plan was …" when they differ. | `WorkoutSet.setValue(_:_:inSession:)` |
 | **Supersets side by side** | One page per superset/circuit: exercises as columns (A1, A2), a warm-up row first, then one row per round, the current cell highlighted. "Match sets" evens out different round counts (adds copies of the last working set to each exercise's last part – a swapped exercise's replacement, never the one it replaced – and removes only open sets). Also in the editor's group header. | `SupersetCard`, `WorkoutContent.matchSetCounts`, `WorkoutBlock.matchRounds` |

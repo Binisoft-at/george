@@ -868,6 +868,11 @@ struct ValuePadSheet: View {
         }
         if index > 0 { add("previous set", shown(item.sets[index - 1].value(field, inSession: true))) }
         add("plan", shown(set.value(field, inSession: false)))
+        // The heaviest weight done before for the reps this set asks for.
+        if field == .weight, item.isExerciseItem, item.mode == .reps, set.kind != .warmup, let reps = set.targetRepsValue,
+           let best = PreviousPerformanceCache.shared.best(for: item.exerciseKey, reps: reps, store: store) {
+            add("best × \(reps)", shown(best.weightKg))
+        }
         if let current = NumberParser.double(text) {
             add("−\(Format.number(step))", max(0, current - step))
             add("+\(Format.number(step))", current + step)
