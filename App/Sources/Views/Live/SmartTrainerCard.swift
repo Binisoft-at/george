@@ -14,6 +14,18 @@ final class SmartTrainerRules {
     /// Whether the Smart Trainer is on.
     func isOn(_ store: GeorgeStore) -> Bool { store.settings.extras.smartTrainerEnabled }
 
+    /// Whether the Smart Trainer advises on `item` in the running workout: on, a normal plan week (or
+    /// no plan), an exercise done for reps.
+    func advises(on item: WorkoutItem, live: LiveWorkoutController, store: GeorgeStore) -> Bool {
+        isOn(store) && (live.content.origin?.weekKind.map { $0 == .normal } ?? true) && item.mode == .reps && item.phase == nil
+    }
+
+    /// The card shows before the first working set (until "Not today"); the page then opens on it.
+    func showsCard(for item: WorkoutItem, live: LiveWorkoutController, store: GeorgeStore) -> Bool {
+        advises(on: item, live: live, store: store) && !live.smartTrainerSkipped.contains(item.id)
+            && !item.sets.contains { $0.isDone && $0.kind != .warmup }
+    }
+
     /// The rule for `item` in the running workout: the coach's own, else the general one (double
     /// progression in the plan's rep range) – every exercise gets a recommendation.
     func rule(for item: WorkoutItem, live: LiveWorkoutController, store: GeorgeStore) -> (rule: CoachRule, fromCoach: Bool) {
@@ -57,8 +69,7 @@ struct ExerciseAdvice: View {
     @Environment(GeorgeStore.self) private var store
 
     var body: some View {
-        if SmartTrainerRules.shared.isOn(store), live.content.origin?.weekKind.map({ $0 == .normal }) ?? true,
-           item.mode == .reps, item.phase == nil {
+        if SmartTrainerRules.shared.advises(on: item, live: live, store: store) {
             SmartTrainerCard(item: item)
         } else {
             ProgressionChip(item: item)
@@ -78,7 +89,7 @@ struct SmartTrainerCard: View {
 
     var body: some View {
         let resolved = SmartTrainerRules.shared.rule(for: item, live: live, store: store)
-        if !item.sets.contains(where: { $0.isDone && $0.kind != .warmup }), !live.smartTrainerSkipped.contains(item.id),
+        if SmartTrainerRules.shared.showsCard(for: item, live: live, store: store),
            let recommendation = makeRecommendation(rule: resolved.rule) {
             card(recommendation, fromCoach: resolved.fromCoach)
                 .task(id: item.id) { loadStatus = analytics.highestLoadStatus(for: item) }

@@ -542,11 +542,17 @@ struct LiveWorkoutView: View {
         let block = live.content.blocks[index]
         guard let set = live.currentSet, block.items.contains(where: { $0.sets.contains { $0.id == set.id } }) else { return }
         let grouped = block.style.isGrouped && block.items.count > 1
+        // Before the first working set the Smart Trainer's card leads, the set right under it.
+        let advice: String? = block.items.first { $0.sets.contains { $0.id == set.id } }
+            .flatMap { $0.isExerciseItem && SmartTrainerRules.shared.showsCard(for: $0, live: live, store: store) ? "advice-\($0.id)" : nil }
         // After the layout settles (the picture shrinks after the first set, rows change height).
         DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.35 : 0.1)) {
             if grouped {
                 if animated { withAnimation(.snappy) { proxy.scrollTo("now-\(block.id)", anchor: .center) } }
                 else { proxy.scrollTo("now-\(block.id)", anchor: .center) }
+            } else if let advice {
+                if animated { withAnimation(.snappy) { proxy.scrollTo(advice, anchor: .top) } }
+                else { proxy.scrollTo(advice, anchor: .top) }
             } else {
                 if animated { withAnimation(.snappy) { proxy.scrollTo(set.id, anchor: .center) } }
                 else { proxy.scrollTo(set.id, anchor: .center) }
@@ -769,6 +775,7 @@ struct LiveExerciseCard: View {
 
             if item.isExerciseItem {
                 ExerciseAdvice(item: item)
+                    .id("advice-\(item.id)")
             }
 
             TipView(GeorgeTips.LiveSetTip())
