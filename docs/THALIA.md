@@ -1,7 +1,8 @@
 # Thalia exchange (Binisoft exchange format v1)
 
 George tells Thalia (Binisoft's planner for weekly plans and yearly goals) which workouts were done
-– and, for a workout with a strength and a cardio part, which parts were done.
+– and, for a workout with a strength and a cardio part, which parts were done –, and since George 1.4
+(Thalia 1.12.0) how many minutes were trained per day and how many of them were cardio.
 It writes small JSON files into the shared App Group on the same device; Thalia reads them, keeps
 them in its own iCloud inbox and counts from them. No network, no server, no permission prompt.
 George only reads Thalia's catalog (structure only) and never changes Thalia's data.
@@ -13,16 +14,48 @@ George only reads Thalia's catalog (structure only) and never changes Thalia's d
 | A finished workout (status *Completed* or *Stopped early*, the same as streaks and stats count) | one fact `workout.done` on the calendar day of its end (device time zone); a workout with parts: see below |
 | `WorkoutSession.id` (synced UUID) | `id` = `"wo-" + UUID` |
 | `WorkoutSession.templateID` / the template's name | `ref` / `refTitle` |
-| no template | `ref` `"frei"`, `refTitle` `"Freies Workout"` |
+| no template, with a kind (every free workout has one: "tennis", "gym", "cardio" for a run …) | `ref` `"frei-<kind>"` (`frei-tennis`, `frei-gym`, `frei-tennis-drills`), `refTitle` `"Frei · <kind's name>"` (`Frei · Tennis`) |
+| no template, kind "other" | `ref` `"frei"`, `refTitle` `"Freies Workout"` – as before |
 | `WorkoutSession.title` | `title` |
 | `WorkoutSession.endedAt` (or its start if no end was logged) | `at` |
 | — | `origin` `"app"`; no `value`, no `metric` |
-| all templates | `source.json` → `refs` (`"kind":"workout"`) plus `"frei"` |
+| all templates | `source.json` → `refs` (`"kind":"workout"`) plus `"frei"` and one `"frei-<kind>"` per kind of free workout George has (all time, not only the 62 days) |
 
 Never written: planned, running and skipped workouts; workouts George only reads from Apple Health
 (other apps, or George's own Watch workouts as Health stores them); any number from Apple Health
 (heart rate, energy, distance, duration). Workouts recorded on the Watch arrive through George's
 own sync (Watch → iPhone transfer, CloudKit) and are then written like any other workout.
+
+### Free workouts by kind (Thalia 1.12.0)
+
+`<kind>` is the workout's kind (`WorkoutKind.rawValue`), made a stable slug: lower case, only `a–z`, `0–9`
+and `-`, accents dropped (`Rückenschule` → `ruckenschule`, `ß` → `ss`). The kind "other" (and an empty
+one) stays `frei`. Templates' workouts keep the template as their ref whatever their kind. A free
+workout with parts carries `frei-<kind>` on both facts. Thalia 1.12.0 counts `frei` and every `frei-…`
+for a link `app:george:workout=frei`, and only tennis for `app:george:workout=frei-tennis`. Older Thalia
+versions count `frei-…` facts only for links to exactly that ref – a measure linked to `…=frei` there
+stops counting free workouts; update Thalia first.
+
+## Minutes per day (Thalia 1.12.0)
+
+| Metric | Fact |
+|---|---|
+| `training_min` | `kind` `"value"`, `metric` / `ref` `"training_min"`, `refTitle` `"Trainingsminuten"`, `unit` `"min"`, `value` = the day's minutes, `id` `"training_min-YYYY-MM-DD"`, `origin` `"app"`, no `at`, no `title` |
+| `cardio_min` | the same with `"cardio_min"`, `refTitle` `"Cardio-Minuten"` |
+
+- **Which workouts:** every finished George workout (the same as `workout.done`: completed or stopped
+  early, recorded in George or on the Watch, never from Apple Health), once per workout (a sync
+  duplicate counts once), on the day it ended.
+- **Training minutes:** the duration George shows for the workout – active time, pauses excluded
+  (`WorkoutSession.durationSeconds`), rounded to whole minutes like George's own display
+  (`Format.minutes`) –, summed per day.
+- **Cardio minutes:** of a workout with parts, the cardio part's done time (`PartSummary.doneSeconds`:
+  its done and stopped phases and timed sets, warm-up and cool-down included); of a workout without
+  parts, all of it when George counts its kind as cardio (cardio, HIIT – `WorkoutKind.unitCategory`).
+  Never more than the workout's own minutes.
+- Only days with more than 0 minutes get the fact (a day with workouts but no cardio has no
+  `cardio_min`). The switch "Send to Thalia" covers them too.
+- In Thalia: `app:george:training_min` and `app:george:cardio_min` (sum).
 
 ## Workouts with parts
 
@@ -109,12 +142,17 @@ is written.
 
 ## Code
 
-- `Packages/GeorgeCore/Sources/GeorgeCore/ExchangeFormat.swift`: the format (paths, file names,
-  clean-up, atomic writes, encoding, tolerant reader with German reasons, dates, FNV-1a), written to
-  Thalia's specification.
+- `Packages/GeorgeCore/Sources/GeorgeCore/ExchangeFormat.swift`: Thalia's reference file of the format,
+  copied **verbatim** from Thalia (`Packages/ThaliaCore/Sources/ThaliaCore/ExchangeFormat.swift`, last
+  copied for Thalia 1.12.0) – never edit it here; to update, copy it again.
+- `Packages/GeorgeCore/Sources/GeorgeCore/ExchangeFormat+George.swift`: George's own additions on top
+  of it (they were part of George's earlier copy): `BinisoftExchange.sourceFileURL`, the day file
+  order `ExchangeFact.sorted`, `ExchangeSourceInfo.encoded()` / `sameContent(as:)`,
+  `ExchangeCatalog.measures(linkedTo:)`.
 - `Packages/GeorgeCore/Sources/GeorgeCore/ThaliaExport.swift`: George's facts (`facts(for:)`, which
-  parts were performed: `ThaliaParts`) and refs, and `ThaliaExchangeWriter` (day files and
-  `source.json`), tested on Linux in a temporary folder.
+  parts were performed and the cardio part's time: `ThaliaParts`; a day's minutes in `factsByDay`;
+  free refs `freeRef(kind:)`) and refs, and `ThaliaExchangeWriter` (day files and `source.json`),
+  tested on Linux in a temporary folder (`ThaliaExportTests`, `ThaliaMinutesTests`, `V8CountingTests`).
 - `App/Sources/Services/ThaliaExchange.swift`: App Group folder, entitlement check, Darwin
   notification, catalog, triggers. The 62 days' workouts are read on the main thread with their
   stored content; which parts were performed is decoded by the writer, off the main thread, and

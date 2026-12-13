@@ -193,7 +193,7 @@ final class V8CountingTests: XCTestCase {
         let end = date(2026, 11, 22, 18)
         let facts = ThaliaExport.facts(for: workout(1, parts: ThaliaParts(strength: true, cardio: true), end: end), timeZone: vienna)
         XCTAssertEqual(facts.map(\.id), ["wo-5A100000-0000-4000-8000-000000000001", "cardio-5A100000-0000-4000-8000-000000000001"])
-        XCTAssertEqual(facts.map(\.kind), [.workoutDone, .cardioDone])
+        XCTAssertEqual(facts.map(\.kind), ["workout.done", "cardio.done"])
         let gym = facts[0], cardio = facts[1]
         XCTAssertEqual(gym.ref, templateID.uuidString)
         XCTAssertEqual(gym.refTitle, "FULL BODY A")
@@ -204,7 +204,7 @@ final class V8CountingTests: XCTestCase {
         XCTAssertEqual(gym.at, "2026-11-22T18:00:00+01:00")
         XCTAssertEqual(cardio.at, gym.at, "the session's end")
         for fact in facts {
-            XCTAssertEqual(fact.origin, .app)
+            XCTAssertEqual(fact.origin, "app")
             XCTAssertNil(fact.value)
             XCTAssertNil(fact.unit)
             XCTAssertNil(fact.metric)
@@ -220,7 +220,7 @@ final class V8CountingTests: XCTestCase {
         // From the content: both parts performed.
         var full = appointments()[0]
         full.markPerformed(parts: [.strength, .cardio], at: end)
-        XCTAssertEqual(ThaliaParts(content: full), ThaliaParts(strength: true, cardio: true))
+        XCTAssertEqual((ThaliaParts(content: full)).map { [$0.strength, $0.cardio] }, [true, true])
     }
 
     /// Strength only → only `workout.done`; cardio only → only `cardio.done`; neither (warm-ups only),
@@ -230,13 +230,13 @@ final class V8CountingTests: XCTestCase {
         let a = appointments()[0]
         let strengthOnly = done(a, items(a, part: .strength, role: .warmUp) + items(a, part: .strength))
         let gymParts = try XCTUnwrap(ThaliaParts(content: strengthOnly))
-        XCTAssertEqual(gymParts, ThaliaParts(strength: true, cardio: false))
-        XCTAssertEqual(ThaliaExport.facts(for: workout(1, parts: gymParts, end: end), timeZone: vienna).map(\.kind), [.workoutDone])
+        XCTAssertEqual([gymParts.strength, gymParts.cardio], [true, false])
+        XCTAssertEqual(ThaliaExport.facts(for: workout(1, parts: gymParts, end: end), timeZone: vienna).map(\.kind), ["workout.done"])
 
         var cardioOnly = a
         cardioOnly.markPerformed(parts: [.cardio], at: end)
         let cardioParts = try XCTUnwrap(ThaliaParts(content: cardioOnly))
-        XCTAssertEqual(cardioParts, ThaliaParts(strength: false, cardio: true))
+        XCTAssertEqual([cardioParts.strength, cardioParts.cardio], [false, true])
         let cardioFacts = ThaliaExport.facts(for: workout(2, parts: cardioParts, end: end), timeZone: vienna)
         XCTAssertEqual(cardioFacts.map(\.id), ["cardio-5A100000-0000-4000-8000-000000000002"])
         XCTAssertNil(ThaliaExport.fact(for: workout(2, parts: cardioParts, end: end)), "no workout.done for cardio only")
@@ -244,7 +244,7 @@ final class V8CountingTests: XCTestCase {
         let warmUps = done(a, items(a, part: .strength, role: .warmUp)
                            + items(a, part: .cardio).filter { $0.phase?.kind == .warmUp })
         let none = try XCTUnwrap(ThaliaParts(content: warmUps))
-        XCTAssertEqual(none, ThaliaParts(strength: false, cardio: false))
+        XCTAssertEqual([none.strength, none.cardio], [false, false])
         XCTAssertEqual(ThaliaExport.facts(for: workout(3, parts: none, end: end)), [])
 
         // A cardio part stopped early (a phase ran, then the rest was skipped) still counts.
@@ -253,7 +253,7 @@ final class V8CountingTests: XCTestCase {
         stopped.toggleSet(id: steps[0].setID)
         stopped.stopSet(id: steps[1].setID, elapsedSeconds: 300, at: end)
         stopped.skipOpenSets(in: .cardio, at: end)
-        XCTAssertEqual(ThaliaParts(content: stopped), ThaliaParts(strength: false, cardio: true))
+        XCTAssertEqual((ThaliaParts(content: stopped)).map { [$0.strength, $0.cardio] }, [false, true])
 
         var unfinished = workout(4, parts: ThaliaParts(strength: true, cardio: true), end: end)
         unfinished.isFinished = false
@@ -283,9 +283,9 @@ final class V8CountingTests: XCTestCase {
         XCTAssertTrue(cardioSummary.isAdapted)
         XCTAssertFalse(cardioSummary.showsAsCompletedIntervals)
         let parts = try XCTUnwrap(ThaliaParts(content: session))
-        XCTAssertEqual(parts, ThaliaParts(strength: true, cardio: true))
+        XCTAssertEqual([parts.strength, parts.cardio], [true, true])
         let facts = ThaliaExport.facts(for: workout(1, parts: parts, end: date(2026, 11, 22)), timeZone: vienna)
-        XCTAssertEqual(facts.map(\.kind), [.workoutDone, .cardioDone])
+        XCTAssertEqual(facts.map(\.kind), ["workout.done", "cardio.done"])
     }
 
     /// `factsByDay` counts a fact once by its id: a workout that sync duplicated writes one
@@ -332,7 +332,7 @@ final class V8CountingTests: XCTestCase {
 
         var full = appointments()[1]
         full.markPerformed(parts: [.cardio], at: Date())
-        XCTAssertEqual(ThaliaParts(stored: try XCTUnwrap(full.encoded())), ThaliaParts(strength: false, cardio: true))
+        XCTAssertEqual((ThaliaParts(stored: try XCTUnwrap(full.encoded()))).map { [$0.strength, $0.cardio] }, [false, true])
     }
 
     /// `cardio.done` is written and read back like any fact; Thalia keeps it as a kind it doesn't
@@ -350,7 +350,7 @@ final class V8CountingTests: XCTestCase {
             return XCTFail("unreadable day file")
         }
         XCTAssertEqual(read.skipped, [])
-        XCTAssertEqual(read.file.facts.map(\.kind.rawValue), ["cardio.done", "workout.done"])
+        XCTAssertEqual(read.file.facts.map(\.kind), ["cardio.done", "workout.done"])
         XCTAssertEqual(String(decoding: data, as: UTF8.self),
                        #"{"day":"2026-11-22","facts":[{"at":"2026-11-22T18:00:00+01:00","id":"cardio-5A100000-0000-4000-8000-000000000001","#
                        + #""kind":"cardio.done","origin":"app","ref":"0A1B2C3D-0000-4000-8000-00000000000A","refTitle":"FULL BODY A","#
@@ -359,16 +359,14 @@ final class V8CountingTests: XCTestCase {
                        + #""title":"FULL BODY A"}],"generatedAt":"2026-11-22T19:00:00+01:00","source":"george","v":1}"#)
 
         XCTAssertEqual(ExchangeKind.cardioDone.rawValue, "cardio.done")
-        XCTAssertTrue(ExchangeKind.cardioDone.isCounted)
-        XCTAssertTrue(ExchangeKind.cardioDone.isKnown, "Thalia counts it")
-        XCTAssertEqual(ExchangeKind.known.count, 7)
+        XCTAssertTrue(read.file.facts.allSatisfy(\.isKnown), "Thalia knows it")
 
         XCTAssertEqual(ThaliaExport.workoutLink(templateID: templateID), "app:george:workout=0A1B2C3D-0000-4000-8000-00000000000A")
         XCTAssertEqual(ThaliaExport.cardioLink(templateID: templateID), "app:george:cardio=0A1B2C3D-0000-4000-8000-00000000000A")
         XCTAssertEqual(ThaliaExport.cardioLink(templateID: nil), "app:george:cardio")
-        let catalog = ExchangeCatalog(measures: [
-            .init(code: "m1", title: "Workouts", link: ThaliaExport.workoutLink(templateID: templateID)),
-            .init(code: "m2", title: "Cardio", link: ThaliaExport.cardioLink(templateID: templateID)),
+        let catalog = ExchangeCatalog(generatedAt: "2026-11-22T10:00:00+01:00", measures: [
+            .init(code: "m1", title: "Workouts", unit: "", link: ThaliaExport.workoutLink(templateID: templateID), category: "1.2"),
+            .init(code: "m2", title: "Cardio", unit: "", link: ThaliaExport.cardioLink(templateID: templateID), category: "1.2"),
         ])
         XCTAssertEqual(catalog.measures(linkedTo: ThaliaExport.workoutLink(templateID: templateID)).map(\.code), ["m1"])
         XCTAssertEqual(catalog.measures(linkedTo: ThaliaExport.cardioLink(templateID: templateID)).map(\.code), ["m2"])
@@ -391,7 +389,7 @@ final class V8CountingTests: XCTestCase {
         let c = appointments()[2]
         let ends = done(c, items(c, part: .cardio).filter { $0.phase?.kind == .warmUp || $0.phase?.kind == .coolDown })
         XCTAssertEqual(record(ends, on: date(2026, 11, 22)).units, UnitCounts())
-        XCTAssertEqual(ThaliaParts(content: ends), ThaliaParts(strength: false, cardio: false))
+        XCTAssertEqual((ThaliaParts(content: ends)).map { [$0.strength, $0.cardio] }, [false, false])
     }
 
     // MARK: - Units of an interval, history prewarm (O1)

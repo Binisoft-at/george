@@ -66,6 +66,8 @@ struct ThaliaSnapshot: Sendable {
     var enabled: Bool
     var workouts: [Workout]
     var templates: [ThaliaTemplate]
+    /// The kinds of all finished free workouts (no template) – one `frei-<kind>` ref each in `source.json`.
+    var freeKinds: [String]
     var appVersion: String
     var now: Date
     var timeZone: TimeZone
@@ -120,7 +122,8 @@ actor ThaliaWriter {
                 wrote = true
             }
             if snapshot.enabled,
-               try ThaliaExchangeWriter.syncSource(refs: ThaliaExport.refs(snapshot.templates), source: ThaliaExport.source,
+               try ThaliaExchangeWriter.syncSource(refs: ThaliaExport.refs(snapshot.templates, freeKinds: snapshot.freeKinds),
+                                                   source: ThaliaExport.source,
                                                    app: ThaliaExport.appName, appVersion: snapshot.appVersion,
                                                    appFolder: folder, today: today, now: snapshot.now, timeZone: zone) {
                 wrote = true
@@ -274,6 +277,11 @@ final class ThaliaSync {
         templateNames.propertiesToFetch = [\.id, \.name]
         let templates = (try? store.context.fetch(templateNames)) ?? []
         let names = Dictionary(templates.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        // Every kind of free workout George has (not only the last weeks'), so Thalia can offer
+        // "frei-tennis" before the next tennis session arrives.
+        var free = FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.templateID == nil })
+        free.propertiesToFetch = [\.kindRaw, \.statusRaw]
+        let freeKinds = Set(((try? store.context.fetch(free)) ?? []).filter { $0.status.isPerformed }.map(\.kindRaw))
         let workouts: [ThaliaSnapshot.Workout] = sessions.compactMap { session in
             let end = session.endedAt ?? session.date
             guard end >= oldest else { return nil }
@@ -285,7 +293,10 @@ final class ThaliaSync {
                 endedAt: end,
                 isFinished: session.status.isPerformed,
                 // Watch workouts are in the synced store once George's own sync brought them here.
-                source: session.recordedOnWatch ? .watch : .george
+                source: session.recordedOnWatch ? .watch : .george,
+                kind: session.kindRaw,
+                // The duration George shows: active time, pauses excluded.
+                activeSeconds: session.durationSeconds
             )
             return ThaliaSnapshot.Workout(workout: workout, contentData: session.contentData)
         }
@@ -293,6 +304,7 @@ final class ThaliaSync {
             enabled: isEnabled,
             workouts: workouts,
             templates: templates.map { ThaliaTemplate(id: $0.id, title: $0.name) },
+            freeKinds: freeKinds.sorted(),
             appVersion: AppVersion.main.marketing,
             now: now,
             timeZone: .current
@@ -301,7 +313,7 @@ final class ThaliaSync {
 
     /// The Thalia measures (from Thalia's catalog on this device) that count this template's workouts
     /// – and its cardio parts (`app:george:cardio=…`, Thalia after 1.11.0, docs/THALIA.md).
-    func measures(countingTemplate id: UUID) -> [ExchangeCatalog.Measure] {
+    func measures(countingTemplate id: UUID) -> [ExchangeCatalog.MeasureEntry] {
         guard let catalog else { return [] }
         return catalog.measures(linkedTo: ThaliaExport.workoutLink(templateID: id))
             + catalog.measures(linkedTo: ThaliaExport.cardioLink(templateID: id))

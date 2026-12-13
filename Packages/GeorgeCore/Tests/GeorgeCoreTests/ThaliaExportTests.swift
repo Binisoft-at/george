@@ -1,7 +1,8 @@
 import XCTest
 @testable import GeorgeCore
 
-/// Binisoft exchange v1 (docs/THALIA.md): the format, George's facts and the writer, in a temporary folder.
+/// Binisoft exchange v1 (docs/THALIA.md): George's facts and the writer, in a temporary folder, read back with
+/// Thalia's reference format file (`ExchangeFormat.swift`, copied verbatim; its own tests live in Thalia).
 final class ThaliaExportTests: XCTestCase {
     let vienna = TimeZone(identifier: "Europe/Vienna")!
     let push = UUID(uuidString: "0A1B2C3D-0000-4000-8000-000000000001")!
@@ -27,9 +28,16 @@ final class ThaliaExportTests: XCTestCase {
     }
 
     func workout(_ n: Int, title: String = "Push", template: UUID?, templateTitle: String? = "Push",
-                 end: Date, finished: Bool = true, source: ThaliaWorkout.Source = .george) -> ThaliaWorkout {
+                 end: Date, finished: Bool = true, source: ThaliaWorkout.Source = .george, kind: String = "",
+                 minutes: Double = 0, parts: ThaliaParts? = nil) -> ThaliaWorkout {
         ThaliaWorkout(id: UUID(uuidString: String(format: "5A100000-0000-4000-8000-%012d", n))!, title: title,
-                      templateID: template, templateTitle: templateTitle, endedAt: end, isFinished: finished, source: source)
+                      templateID: template, templateTitle: templateTitle, endedAt: end, isFinished: finished, source: source,
+                      parts: parts, kind: kind, activeSeconds: minutes * 60)
+    }
+
+    /// JSON with sorted keys, to compare files whatever their layout.
+    func canonical(_ data: Data) throws -> Data {
+        try JSONSerialization.data(withJSONObject: JSONSerialization.jsonObject(with: data), options: [.sortedKeys])
     }
 
     func fixture(_ path: String) throws -> Data {
@@ -55,13 +63,13 @@ final class ThaliaExportTests: XCTestCase {
     func testFactsHaveKindStableIdsRefsOriginAndDate() throws {
         let done = workout(1, template: push, end: date(2026, 11, 22, 18, 4))
         let fact = try XCTUnwrap(ThaliaExport.fact(for: done, timeZone: vienna))
-        XCTAssertEqual(fact.kind, .workoutDone)
+        XCTAssertEqual(fact.kind, "workout.done")
         XCTAssertEqual(fact.id, "wo-5A100000-0000-4000-8000-000000000001")
         XCTAssertEqual(ThaliaExport.fact(for: done, timeZone: vienna), fact, "built twice = the same")
         XCTAssertEqual(fact.ref, push.uuidString)
         XCTAssertEqual(fact.refTitle, "Push")
         XCTAssertEqual(fact.title, "Push")
-        XCTAssertEqual(fact.origin, .app)
+        XCTAssertEqual(fact.origin, "app")
         XCTAssertEqual(fact.at, "2026-11-22T18:04:00+01:00")
         XCTAssertNil(fact.value)
         XCTAssertNil(fact.metric)
@@ -162,11 +170,10 @@ final class ThaliaExportTests: XCTestCase {
                                                           timeZone: vienna))
         let data = try Data(contentsOf: BinisoftExchange.sourceFileURL(appFolder: folder))
         guard case .success(let read) = ExchangeReader.source(data, folder: "George") else { return XCTFail("unreadable source.json") }
-        XCTAssertEqual(read.skipped, [])
-        XCTAssertEqual(read.info.app, "George")
-        XCTAssertEqual(read.info.appVersion, "1.1.0")
-        XCTAssertEqual(read.info.refs.map(\.title), ["Pull", "Push", "Freies Workout"])
-        XCTAssertEqual(Set(read.info.refs.map(\.kind)), [.workout])
+        XCTAssertEqual(read.app, "George")
+        XCTAssertEqual(read.appVersion, "1.1.0")
+        XCTAssertEqual(read.refs.map(\.title), ["Pull", "Push", "Freies Workout"])
+        XCTAssertEqual(Set(read.refs.map(\.kind)), ["workout"])
     }
 
     // MARK: 4. Sync in a folder
@@ -209,7 +216,7 @@ final class ThaliaExportTests: XCTestCase {
         try FileManager.default.createDirectory(at: days, withIntermediateDirectories: true)
         for name in names {
             let day = name.replacingOccurrences(of: ".json", with: "")
-            let data = ExchangeDate.isDay(day)
+            let data = BinisoftExchange.isDay(day)
                 ? try ExchangeDayFile(source: "george", day: day, generatedAt: "2026-09-20T10:00:00+02:00", facts: []).encoded()
                 : Data("{}".utf8)
             try data.write(to: days.appendingPathComponent(name))
@@ -231,7 +238,7 @@ final class ThaliaExportTests: XCTestCase {
         XCTAssertTrue(try sync(ThaliaExport.refs([ThaliaTemplate(id: push, title: "Push A")]), day: 22, hour: 21), "renamed template")
         XCTAssertTrue(try sync(ThaliaExport.refs([ThaliaTemplate(id: push, title: "Push A")]), version: "1.2.0", day: 22, hour: 22), "new version")
         XCTAssertTrue(try sync(ThaliaExport.refs([ThaliaTemplate(id: push, title: "Push A")]), version: "1.2.0", day: 23, hour: 7), "next day")
-        XCTAssertEqual(refs.last, ExchangeRef(id: "frei", title: "Freies Workout", kind: .workout))
+        XCTAssertEqual(refs.last, ExchangeRef(id: "frei", title: "Freies Workout", kind: "workout"))
     }
 
     // MARK: 5. Thalia's test files
@@ -243,37 +250,43 @@ final class ThaliaExportTests: XCTestCase {
         }
         XCTAssertEqual(day.skipped, [])
         XCTAssertEqual(day.file.facts.map(\.id), ["wo-5A10", "wo-5A11", "wo-HK01"])
-        XCTAssertEqual(day.file.facts.map(\.origin), [.app, .app, .health])
+        XCTAssertEqual(day.file.facts.map(\.origin), ["app", "app", "health"])
         // George never writes facts like wo-HK01; the same day as George writes it:
         let own = ExchangeDayFile(source: "george", day: "2026-11-22", generatedAt: "2026-11-22T19:30:00+01:00",
-                                  facts: ExchangeFact.sorted(day.file.facts.filter { $0.origin == .app }))
-        var expected = try XCTUnwrap(JSONValue.parse(dayData))
-        if case .object(var root) = expected, case .array(let facts)? = root["facts"] {
-            root["facts"] = .array(facts.filter { if case .object(let o) = $0 { return o["origin"] != .string("health") }; return true })
-            expected = .object(root)
+                                  facts: ExchangeFact.sorted(day.file.facts.filter { $0.origin == "app" }))
+        var root = try XCTUnwrap(JSONSerialization.jsonObject(with: dayData) as? [String: Any])
+        root["facts"] = (root["facts"] as? [[String: Any]])?.filter { ($0["origin"] as? String) != "health" }
+        XCTAssertEqual(try canonical(own.encoded()), try JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]))
+
+        // A day with a strength and a cardio part, as Thalia's test file has it.
+        let parts = try fixture("George/exchange/days/2026-11-21.json")
+        guard case .success(let partsDay) = ExchangeReader.dayFile(parts, folder: "George", fileName: "2026-11-21.json") else {
+            return XCTFail("day file with parts")
         }
-        XCTAssertEqual(JSONValue.parse(try own.encoded()), expected)
+        XCTAssertEqual(partsDay.file.facts.map(\.kind), ["workout.done", "cardio.done"])
+        XCTAssertEqual(try canonical(partsDay.file.encoded()), try canonical(parts))
 
         let sourceData = try fixture("George/exchange/source.json")
         guard case .success(let source) = ExchangeReader.source(sourceData, folder: "George") else { return XCTFail("source.json") }
-        XCTAssertEqual(source.skipped, [])
-        XCTAssertEqual(source.info.refs.map(\.id), ["tpl-1", "tpl-2"])
-        XCTAssertEqual(JSONValue.parse(try source.info.encoded()), JSONValue.parse(sourceData))
+        XCTAssertEqual(source.refs.map(\.id), ["tpl-1", "tpl-2", "6B1E2C3D-4F50-4A61-9B72-8C93D4A5B6C7",
+                                               "2F3A4B5C-6D7E-4F80-9A1B-2C3D4E5F6A7B"])
+        XCTAssertEqual(try canonical(source.encoded()), try canonical(sourceData))
 
         guard case .success(let catalog) = ExchangeReader.catalog(try fixture("Thalia/exchange/catalog.json")) else {
             return XCTFail("catalog")
         }
         XCTAssertEqual(catalog.week, "2026-W47")
         XCTAssertEqual(catalog.segment, .init(id: "seg-2", title: "Abschnitt 2"))
-        XCTAssertEqual(catalog.goals.map(\.key), ["1", "3", "5"])
-        XCTAssertEqual(catalog.categories.map(\.key), ["1.2", "3.2", "5"])
-        XCTAssertEqual(catalog.results.map(\.kind), ["count", "check"])
+        XCTAssertEqual(catalog.goals.map(\.key), ["1", "3", "5", "8"])
+        XCTAssertEqual(catalog.categories.map(\.key), ["1.2", "3.2", "5", "8.1"])
+        XCTAssertEqual(catalog.results.map(\.kind), ["check", "count", "value", "value"])
         XCTAssertEqual(catalog.measures(linkedTo: "app:george:workout=tpl-1").map(\.title), ["Workouts"])
         XCTAssertEqual(ThaliaExport.workoutLink(templateID: push), "app:george:workout=\(push.uuidString)")
         XCTAssertEqual(ThaliaExport.workoutLink(templateID: nil), "app:george:workout")
     }
 
-    func testReaderRejectsAndSkipsWithReasons() {
+    /// What George relies on in Thalia's reader when it compares a day file with the one it would write.
+    func testReaderRejectsForeignFilesAndToleratesUnknownFields() {
         func day(_ json: String, file: String = "2026-11-22.json") -> Result<ExchangeDayRead, ExchangeReadError> {
             ExchangeReader.dayFile(Data(json.utf8), folder: "George", fileName: file)
         }
@@ -283,17 +296,15 @@ final class ThaliaExportTests: XCTestCase {
         if case .success = ExchangeReader.dayFile(Data("{\"v\":1,\(head),\"facts\":[]}".utf8), folder: "Theo") { XCTFail("folder") }
         if case .success = day("[]") { XCTFail("not an object") }
         if case .failure(let error) = day("{\"v\":1,\(head),\"facts\":[]}", file: "2026-11-21.json") {
-            XCTAssertTrue(error.reason.contains("Dateinamen"), error.reason)
+            XCTAssertFalse(error.reason.isEmpty)
         }
-        let facts = #"[{"id":"a","kind":"workout.done","origin":"app","extra":1},{"id":"b","kind":"workout.done"},"#
-            + #"{"id":"c","kind":"workout.done","origin":"cloud"},{"kind":"x","origin":"app"},"#
-            + #"{"id":"a","kind":"task.done","origin":"app"},{"id":"d","kind":"later.kind","origin":"app","value":"1.5"}]"#
+        let facts = #"[{"id":"a","kind":"workout.done","origin":"app","extra":1},{"kind":"x","origin":"app"},"#
+            + #"{"id":"d","kind":"later.kind","origin":"app","value":"1.5"}]"#
         guard case .success(let read) = day("{\"v\":2,\(head),\"unknown\":true,\"facts\":\(facts)}") else { return XCTFail("tolerant") }
         XCTAssertEqual(read.file.facts.map(\.id), ["a", "d"])
-        XCTAssertFalse(read.file.facts[1].kind.isKnown)
-        XCTAssertNil(read.file.facts[1].value, "a value as text is ignored")
-        XCTAssertEqual(read.skipped.map(\.index), [1, 2, 3, 4])
-        XCTAssertTrue(read.skipped[1].reason.contains("cloud"))
+        XCTAssertFalse(read.file.facts[1].isKnown)
+        XCTAssertEqual(read.file.facts[1].value, 1.5, "a number as text is read")
+        XCTAssertEqual(read.skipped.count, 1, "the fact without an id")
     }
 
     func testDatesAndNames() {
@@ -308,11 +319,11 @@ final class ThaliaExportTests: XCTestCase {
         XCTAssertEqual(BinisoftExchange.sourceID("George"), "george")
         XCTAssertEqual(BinisoftExchange.day("2026-03-01", adding: -1), "2026-02-28")
         XCTAssertEqual(BinisoftExchange.day("2028-03-01", adding: -1), "2028-02-29")
-        XCTAssertEqual(BinisoftExchange.days(from: "2026-09-20", to: "2026-11-22"), 63)
         XCTAssertEqual(BinisoftExchange.dayFileURL(appFolder: folder, day: "2026-11-22").path,
                        folder.path + "/exchange/days/2026-11-22.json")
-        XCTAssertEqual(ExchangeMetric.table.count, 8)
-        XCTAssertEqual(ExchangeMetric.named("body_weight_kg")?.aggregation, .last)
+        XCTAssertEqual(ExchangeMetric.named("body_weight_kg")?.agg, .last)
+        XCTAssertEqual(ExchangeMetric.named("training_min"), ExchangeMetric(id: "training_min", agg: .sum, unit: "min", title: "Trainingsminuten"))
+        XCTAssertEqual(ExchangeMetric.named("cardio_min"), ExchangeMetric(id: "cardio_min", agg: .sum, unit: "min", title: "Cardio-Minuten"))
     }
 
     // MARK: 6–8. No Health values; the Watch
@@ -329,7 +340,7 @@ final class ThaliaExportTests: XCTestCase {
         let file = try readDay("2026-11-22")
         XCTAssertEqual(file.facts.map(\.id), ["wo-" + fromWatch.id.uuidString, "wo-" + free.id.uuidString])
         XCTAssertEqual(file.facts.map(\.ref), [push.uuidString, "frei"])
-        XCTAssertTrue(file.facts.allSatisfy { $0.origin == .app && $0.value == nil && $0.metric == nil && $0.unit == nil })
+        XCTAssertTrue(file.facts.allSatisfy { $0.origin == "app" && $0.value == nil && $0.metric == nil && $0.unit == nil })
         let text = try String(contentsOf: dayFile("2026-11-22"), encoding: .utf8)
         XCTAssertFalse(text.contains("health"))
         XCTAssertFalse(text.contains("\"value\""))

@@ -1,0 +1,12 @@
+{
+  "v": 1,
+  "source": "george",
+  "day": "2026-11-21",
+  "generatedAt": "2026-11-21T19:30:00+01:00",
+  "facts": [
+    { "id": "wo-9D8C7B6A-5F4E-4D3C-8B2A-1F0E9D8C7B6A", "kind": "workout.done", "ref": "6B1E2C3D-4F50-4A61-9B72-8C93D4A5B6C7",
+      "refTitle": "Ganzkörper A", "title": "Ganzkörper A", "at": "2026-11-21T18:40:00+01:00", "origin": "app" },
+    { "id": "cardio-9D8C7B6A-5F4E-4D3C-8B2A-1F0E9D8C7B6A", "kind": "cardio.done", "ref": "6B1E2C3D-4F50-4A61-9B72-8C93D4A5B6C7",
+      "refTitle": "Ganzkörper A", "title": "Ganzkörper A · Cardio", "at": "2026-11-21T18:40:00+01:00", "origin": "app" }
+  ]
+}
