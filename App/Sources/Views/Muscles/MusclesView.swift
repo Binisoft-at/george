@@ -84,7 +84,7 @@ struct MusclesView: View {
             if isWide {
                 // Mac and iPad: controls and a taller body map on the left, the muscles on the right.
                 HStack(alignment: .top, spacing: 0) {
-                    List {
+                    GroundedList {
                         controlsSection(colors: colors, wide: true)
                     }
                     .groupedList()

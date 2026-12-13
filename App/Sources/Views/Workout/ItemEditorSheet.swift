@@ -60,7 +60,7 @@ struct ItemEditorSheet: View {
     }
 
     var body: some View {
-        Form {
+        GroundedForm {
             exerciseSection
             if offersPhase {
                 PhaseEditorSection(content: $content, itemID: itemID)
@@ -576,7 +576,7 @@ struct SetEditorSheet: View {
 
     var body: some View {
         if let item = content.item(id: itemID), let set = content.set(id: setID) {
-            Form {
+            GroundedForm {
                 Section {
                     SetEditRow(
                         set: Binding(get: { content.set(id: setID) ?? set }, set: { newValue in content.updateSet(id: setID) { $0 = newValue } }),

@@ -37,7 +37,7 @@ struct PlansView: View {
 
     var body: some View {
         let _ = store.revision
-        List {
+        GroundedList {
             // In the list, not over it: the Library rows below stay visible and tappable.
             if programs.isEmpty {
                 Section {
@@ -340,7 +340,7 @@ struct TemplateCard: View {
         // A card of its own on the program's tinted hero: the card colour with a breath of the tint.
         .background {
             ZStack {
-                Color.cardBackground
+                Ground.card
                 LinearGradient(colors: [tint.opacity(0.14), tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
             .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))

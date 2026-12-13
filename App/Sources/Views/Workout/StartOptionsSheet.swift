@@ -113,7 +113,7 @@ struct StartOptionsSheet: View {
     private func form(_ model: Model) -> some View {
         let resolved = resolution(model)
         let offered = resolved.offered
-        return Form {
+        return GroundedForm {
             if let plan = model.plan, let header = calendarHeader(model, plan: plan) {
                 Section {
                     VStack(alignment: .leading, spacing: 3) {

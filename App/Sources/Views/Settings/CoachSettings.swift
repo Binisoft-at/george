@@ -100,7 +100,7 @@ struct CoachSettingsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GroundedForm {
                 CoachSettingsSection()
             }
             .formStyle(.grouped)
@@ -146,7 +146,7 @@ struct VoiceSettingsView: View {
     }
 
     var body: some View {
-        Form {
+        GroundedForm {
             Section {
                 Toggle(isOn: $voice) { Label("Voice coach", systemImage: "waveform") }
                 if voice {
@@ -404,7 +404,7 @@ struct OptimalForYouView: View {
     @Environment(GeorgeStore.self) private var store
 
     var body: some View {
-        Form {
+        GroundedForm {
             OptimalForYouSection(profile: store.profile, showsEdit: false)
         }
         .formStyle(.grouped)
@@ -446,7 +446,7 @@ struct OptimalForYouSection: View {
                 }
                 .sheet(isPresented: $editingProfile) {
                     NavigationStack {
-                        Form { ProfileSettingsSection() }
+                        GroundedForm { ProfileSettingsSection() }
                             .formStyle(.grouped)
                             .navigationTitle("Your Profile")
                             .inlineTitle()

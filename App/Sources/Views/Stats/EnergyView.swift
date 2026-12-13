@@ -68,7 +68,7 @@ struct EnergyView: View {
         let key = InsightsKey(revision: store.revision, checkIns: checkIns.count, latest: checkIns.last?.date,
                               moods: moods.count, useStateOfMind: useStateOfMind, firstWeekday: calendar.firstWeekday)
 
-        List {
+        GroundedList {
             Section {
                 EnergyTodayCard(compact: false)
                     .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))

@@ -207,7 +207,7 @@ struct TemplateChooser: View {
     @State private var query = ""
 
     var body: some View {
-        List {
+        GroundedList {
             if let onJustTime, query.isEmpty {
                 Section {
                     Button(action: onJustTime) {
@@ -300,7 +300,7 @@ struct PlanWorkoutView: View {
     @State private var didLoad = false
 
     var body: some View {
-        Form {
+        GroundedForm {
             Section {
                 DatePicker("Day", selection: $date, displayedComponents: [.date])
                     .datePickerStyle(.graphical)
@@ -398,7 +398,7 @@ struct NewTemplateView: View {
     @FocusState private var nameFocused: Bool
 
     var body: some View {
-        Form {
+        GroundedForm {
             Section {
                 TextField("Name, e.g. UPPER", text: $name)
                     .font(.title3.weight(.semibold))

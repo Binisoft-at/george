@@ -20,7 +20,7 @@ struct FinishWorkoutSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GroundedForm {
                 Section {
                     HStack(spacing: 14) {
                         ZStack {

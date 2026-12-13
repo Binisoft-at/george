@@ -16,7 +16,7 @@ struct StreakView: View {
         let summary = store.streakSummary(healthEntries: health.externalWorkouts)
         let settings = store.settings
 
-        List {
+        GroundedList {
             Section {
                 VStack(spacing: Space.s) {
                     let burning = summary.currentWeeks > 0

@@ -44,7 +44,7 @@ struct ExercisePickerSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GroundedList {
                 if !singleSelection && !selected.isEmpty {
                     Section("Selected · \(selected.count)") {
                         ForEach(selected) { exercise in

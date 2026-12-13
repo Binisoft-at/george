@@ -41,7 +41,7 @@ struct PlanWeekSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GroundedList {
                 if rows.isEmpty {
                     Section {
                         Label(emptyMessage, systemImage: "calendar.badge.checkmark")

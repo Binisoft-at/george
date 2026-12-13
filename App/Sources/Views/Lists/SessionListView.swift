@@ -57,9 +57,12 @@ struct SessionListView: View {
         Group {
             if isSelecting {
                 List(selection: $selection) {
-                    headerSection(hasRows: !filtered.isEmpty)
-                    listContent(groups)
+                    GroundedRows {
+                        headerSection(hasRows: !filtered.isEmpty)
+                        listContent(groups)
+                    }
                 }
+                .groundedListBackground()
                 #if os(iOS)
                 .environment(\.editMode, .constant(.active))
                 #endif

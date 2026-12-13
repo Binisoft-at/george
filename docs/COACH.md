@@ -199,16 +199,18 @@ Finish reads the history from the shared index before it saves (records, "compar
 and moves the store's counters once, before the summary and the watch's snapshot; Start opens live
 mode first and works out the best weights at the first weighted tick. A tick sends the watch and Lock
 Screen one update and writes where the workout stands once (`syncLive` runs once per main-actor turn).
-Then **full screen** (v4, `FinishCelebrationView`): a moving George-blue mesh,
+Then **full screen** (v4, `FinishCelebrationView`): a moving George-blue mesh (in dark mode a warm
+dusk – espresso, copper, amber – with an amber ring, 1.4),
 the ring fills up, check (or trophy) springs in with confetti, the numbers count up, records light up
-in gold, the muscles worked in blue, and a line that fits the workout (`FinishQuote` – written for
+in gold, the muscles worked in a warm heat ramp on a solid body (never an X-ray look), and a line that fits the workout (`FinishQuote` – written for
 George: records, low-energy days, streaks, stopping early, long sessions). Then Share, View Workout,
 Done, and "update the template?". Motivation *Calm* drops the confetti, *Off* shows it all at once
 without animation.
 
-**Share** (v4): a picture in George's blues – *Midnight* (dark) or *Clean* (white), as a post (4:5,
+**Share** (v4): a picture – *Ember* (warm espresso to copper with amber light, the default since
+1.4), *Midnight* (George's dark blue) or *Clean* (white), as a post (4:5,
 1080 × 1350) or story (9:16, 1080 × 1920): the George mark, date, title, time / sets / lifted, the
-body map in one blue ramp, top lifts, a record in gold, the streak. Only the picture is shared.
+body map (a warm heat ramp on the dark styles, blue on Clean), top lifts, a record in gold, the streak. Only the picture is shared.
 The routine PDF uses the same palette (`BrandPalette`). Finished workouts show an overview at the top
 of their page (`RecapOverviewSection`).
 

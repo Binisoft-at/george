@@ -180,7 +180,7 @@ struct RescueSheet: View {
         let minutes = store.settings.rescueMinutes
         let routines = RoutineLibrary.closest(toMinutes: minutes, count: 3, catalog: library.catalog)
         NavigationStack {
-            List {
+            GroundedList {
                 Section {
                     ForEach(routines) { routine in
                         Button {

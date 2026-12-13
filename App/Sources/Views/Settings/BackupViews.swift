@@ -144,7 +144,7 @@ struct AutomaticBackupsView: View {
     @State private var isWriting = false
 
     var body: some View {
-        Form {
+        GroundedForm {
             Section {
                 if entries.isEmpty {
                     Text("No automatic backups yet.")
@@ -261,7 +261,7 @@ struct RestorePreviewView: View {
 
     var body: some View {
         let plan = pending.plan
-        Form {
+        GroundedForm {
             Section {
                 LabeledContent("Made", value: pending.archive.createdAt.formatted(date: .abbreviated, time: .shortened))
                 LabeledContent("Holds", value: pending.archive.summary)

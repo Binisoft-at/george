@@ -155,7 +155,7 @@ struct ExerciseDetailView: View {
 
     @ViewBuilder
     private func content(_ exercise: LibraryExercise) -> some View {
-        List {
+        GroundedList {
             // With history, "am I getting stronger?" comes first.
             if history.isEmpty {
                 animationSection(exercise)
@@ -570,7 +570,7 @@ struct ExerciseHistorySheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GroundedList {
                 if let history {
                     if history.isEmpty {
                         Text("No earlier sessions of this exercise yet.")

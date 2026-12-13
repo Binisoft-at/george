@@ -2,8 +2,9 @@ import SwiftUI
 import BinisoftKit
 import GeorgeCore
 
-/// George's colours for the finish screen, the share picture and the routine PDF – one family of
-/// blues with a cool highlight and gold for records, so everything looks like it belongs together.
+/// George's colours for the finish screen, the share picture and the routine PDF – a family of
+/// blues with a cool highlight and gold for records, and its warm counterpart for dark mode (espresso,
+/// copper, ember, amber), so everything looks like it belongs together.
 enum BrandPalette {
     static let midnight = Color(hex: "#060A1C")
     static let navy = Color(hex: "#0B1B3F")
@@ -15,10 +16,36 @@ enum BrandPalette {
     static let gold = Color(hex: "#FFD15C")
     static let ink = Color(hex: "#0E1630")
 
-    /// Muscles on a dark background: dim navy → George blue → bright sky.
+    // Warm light – dark mode's glow, the finish in dark mode, the Ember share picture.
+    static let espresso = Color(hex: "#140D0A")
+    static let umber = Color(hex: "#2B1610")
+    static let rust = Color(hex: "#5E2414")
+    static let copper = Color(hex: "#9C4422")
+    static let ember = Color(hex: "#FF7A45")
+    static let amber = Color(hex: "#FFB547")
+
+    /// A body on a dark background: solid warm stone, muscles a shade lighter – a sculpture, not an
+    /// X-ray.
+    static let bodyOnDark = Color(hex: "#3A332E")
+    static let restingMuscleOnDark = Color(hex: "#4A413B")
+    /// The same body on the midnight-blue share picture.
+    static let bodyOnMidnight = Color(hex: "#1E2A4E")
+    static let restingMuscleOnMidnight = Color(hex: "#2A3966")
+
+    /// Muscles on a dark background: a heat ramp from glowing copper to amber-gold, solid.
     static func muscleOnDark(_ t: Double) -> Color {
-        guard t > 0 else { return Color.white.opacity(0.10) }
-        return mix(Color.RGB(r: 46, g: 123, b: 255), Color.RGB(r: 170, g: 224, b: 255), min(1, max(0, t)), floor: 0.55)
+        guard t > 0 else { return restingMuscleOnDark }
+        return warmRamp(t)
+    }
+
+    /// Muscles on the midnight-blue share picture: the same warm ramp on a blue body.
+    static func muscleOnMidnight(_ t: Double) -> Color {
+        guard t > 0 else { return restingMuscleOnMidnight }
+        return warmRamp(t)
+    }
+
+    private static func warmRamp(_ t: Double) -> Color {
+        mix(Color.RGB(r: 186, g: 78, b: 38), Color.RGB(r: 255, g: 200, b: 98), min(1, max(0, t)), floor: 1)
     }
 
     /// Muscles on a light background: pale blue → George blue → deep royal.
@@ -41,9 +68,11 @@ extension Color {
     }
 }
 
-/// Slowly moving brand mesh behind the finish screen (static when motivation is off).
+/// Slowly moving brand mesh behind the finish screen (static when motivation is off): George's
+/// blues in light mode, a warm dusk – espresso, copper and amber – in dark mode.
 struct CelebrationBackground: View {
     var animated = true
+    var warm = false
 
     var body: some View {
         if animated {
@@ -63,7 +92,11 @@ struct CelebrationBackground: View {
             [0, 0], [0.5, 0], [1, 0],
             [0, 0.5], [0.5 + w, 0.45 + v], [1, 0.5],
             [0, 1], [0.5, 1], [1, 1],
-        ], colors: [
+        ], colors: warm ? [
+            BrandPalette.espresso, BrandPalette.umber, BrandPalette.rust,
+            BrandPalette.umber, BrandPalette.copper, Color(hex: "#D9843A"),
+            BrandPalette.espresso, BrandPalette.rust, BrandPalette.umber,
+        ] : [
             BrandPalette.midnight, BrandPalette.navy, BrandPalette.royal,
             BrandPalette.navy, BrandPalette.blue, BrandPalette.violet,
             BrandPalette.midnight, BrandPalette.royal, BrandPalette.navy,
@@ -98,6 +131,8 @@ struct FinishCelebrationView: View {
     @Environment(ExerciseLibrary.self) private var library
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The app's real appearance (the screen itself always draws dark): dark mode celebrates warm.
+    @Environment(\.colorScheme) private var appScheme
     @AppStorage(Prefs.motivation) private var motivationRaw = MotivationStyle.full.rawValue
     @State private var stage = 0
     @State private var ring = 0.0
@@ -120,12 +155,15 @@ struct FinishCelebrationView: View {
     @State private var cardioSteps: [PhaseStep] = []
 
     private var motivation: MotivationStyle { MotivationStyle(rawValue: motivationRaw) ?? .full }
+    private var warm: Bool { appScheme == .dark }
+    /// The highlight on the mesh: sky on George's blues, amber on the warm dusk.
+    private var glow: Color { warm ? BrandPalette.amber : BrandPalette.sky }
     /// No moving background, confetti or staged reveal with Reduce Motion (or celebrations off).
     private var animates: Bool { motivation != .off && !reduceMotion }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            CelebrationBackground(animated: animates)
+            CelebrationBackground(animated: animates, warm: warm)
             ScrollView {
                 VStack(spacing: 26) {
                     if let recap {
@@ -211,10 +249,11 @@ struct FinishCelebrationView: View {
                     .stroke(Color.white.opacity(0.12), lineWidth: 16)
                 Circle()
                     .trim(from: 0, to: max(0.001, ring))
-                    .stroke(AngularGradient(colors: [BrandPalette.sky, BrandPalette.blue, BrandPalette.violet, BrandPalette.sky], center: .center),
+                    .stroke(AngularGradient(colors: warm ? [BrandPalette.amber, BrandPalette.ember, BrandPalette.gold, BrandPalette.amber]
+                                                : [BrandPalette.sky, BrandPalette.blue, BrandPalette.violet, BrandPalette.sky], center: .center),
                             style: StrokeStyle(lineWidth: 16, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                    .shadow(color: BrandPalette.sky.opacity(0.6), radius: 12)
+                    .shadow(color: glow.opacity(0.6), radius: 12)
                 Circle()
                     .fill(RadialGradient(colors: [BrandPalette.blue.opacity(0.55), .clear], center: .center, startRadius: 4, endRadius: 90))
                     .scaleEffect(stage >= 1 ? 1 : 0.4)
@@ -282,7 +321,7 @@ struct FinishCelebrationView: View {
             HStack {
                 Label("vs. last time · \(comparison.previousDate.formatted(.dateTime.day().month(.abbreviated)))", systemImage: "arrow.up.right")
                     .font(.headline)
-                    .foregroundStyle(BrandPalette.sky)
+                    .foregroundStyle(glow)
                 Spacer()
                 Text(rising.isEmpty ? "Matched last time" : "\(comparison.up) up · \(comparison.same) same")
                     .font(.caption.weight(.semibold))
@@ -295,7 +334,7 @@ struct FinishCelebrationView: View {
                     Text(line.change(unit: store.unit))
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(line.direction == .up ? BrandPalette.sky : .white.opacity(0.75))
+                        .foregroundStyle(line.direction == .up ? glow : .white.opacity(0.75))
                 }
                 .font(.subheadline)
             }
@@ -323,7 +362,7 @@ struct FinishCelebrationView: View {
                 Label(offersLoads ? "You went heavier" : "You changed this workout", systemImage: "arrow.triangle.2.circlepath")
                     .font(.subheadline.weight(.bold))
                 ForEach(lines.prefix(4), id: \.self) { line in
-                    Text(line).font(.caption.weight(.semibold)).foregroundStyle(BrandPalette.sky)
+                    Text(line).font(.caption.weight(.semibold)).foregroundStyle(glow)
                 }
                 if lines.count > 4 {
                     Text("and \(lines.count - 4) more").font(.caption).foregroundStyle(.white.opacity(0.75))
@@ -361,7 +400,7 @@ struct FinishCelebrationView: View {
         } else if templateUpdated {
             HStack {
                 Label("Template updated", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(BrandPalette.sky)
+                    .foregroundStyle(glow)
                 Spacer()
                 if let undo = templateUndo {
                     Button("Undo") {
@@ -401,7 +440,7 @@ struct FinishCelebrationView: View {
             .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         } else if templateUpdated || templateSaved {
             Label(templateSaved ? "Saved as a template" : "Template updated", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(BrandPalette.sky)
+                .foregroundStyle(glow)
         }
     }
 
@@ -471,7 +510,7 @@ struct FinishCelebrationView: View {
         VStack(alignment: .leading, spacing: 6) {
             Label(title, systemImage: symbol)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(BrandPalette.sky)
+                .foregroundStyle(glow)
             CountingText(value: counted, format: format)
                 .font(.system(.title, design: .rounded).weight(.bold))
                 .monospacedDigit()
@@ -510,7 +549,7 @@ struct FinishCelebrationView: View {
         let maxSets = max(1, recap.muscleSets.values.max() ?? 1)
         let top: [MuscleGroup] = recap.muscleSets.filter { $0.value > 0 }.sorted { $0.value > $1.value }.prefix(5).map { $0.key }
         return HStack(spacing: 16) {
-            BodyMapPair(fill: { BrandPalette.muscleOnDark((recap.muscleSets[$0] ?? 0) / maxSets) }, spacing: 4)
+            BodyMapPair(fill: { BrandPalette.muscleOnDark((recap.muscleSets[$0] ?? 0) / maxSets) }, spacing: 4, base: BrandPalette.bodyOnDark)
                 .frame(height: 150)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Muscles worked")
@@ -539,7 +578,7 @@ struct FinishCelebrationView: View {
         return VStack(spacing: 8) {
             Image(systemName: "quote.opening")
                 .font(.title2)
-                .foregroundStyle(BrandPalette.sky)
+                .foregroundStyle(glow)
             Text(FinishQuote.pick(context, seed: summary.sessionID.hashValue))
                 .font(.system(.title3, design: .serif).italic())
                 .multilineTextAlignment(.center)

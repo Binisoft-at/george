@@ -77,7 +77,7 @@ struct LogActivitySheet: View {
     @State private var didLoad = false
 
     var body: some View {
-        Form {
+        GroundedForm {
             Section("Activity") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 8)], spacing: 8) {
                     ForEach(ActivityPreset.allCases) { option in

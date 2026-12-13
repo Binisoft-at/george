@@ -501,7 +501,7 @@ struct LogPastWorkoutSheet: View {
     }
 
     var body: some View {
-        Form {
+        GroundedForm {
             Section {
                 DatePicker("Started", selection: $date, in: ...latestStart, displayedComponents: [.date, .hourAndMinute])
                 Stepper("Duration: \(Format.minutes(Double(minutes * 60)))", value: $minutes, in: 5...240, step: 5)

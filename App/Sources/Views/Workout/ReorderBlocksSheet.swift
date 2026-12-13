@@ -11,7 +11,7 @@ struct ReorderBlocksSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            GroundedList {
                 Section {
                     ForEach(Array(content.blocks.enumerated()), id: \.element.id) { index, block in
                         row(block, index: index)

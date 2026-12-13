@@ -35,7 +35,7 @@ struct ImportView: View {
     @State private var confirmUpdate = false
 
     var body: some View {
-        Form {
+        GroundedForm {
             Section {
                 Button {
                     showFilePicker = true

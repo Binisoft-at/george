@@ -1074,7 +1074,7 @@ struct LiveSetRow: View {
             // The set that's due is lifted off the page: the card colour, an accent ring and a soft
             // accent glow; done sets keep a light accent wash, open ones stay quiet.
             RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
-                .fill(isCurrent && !set.isDone ? AnyShapeStyle(Color.cardBackground) : AnyShapeStyle(rowFill))
+                .fill(isCurrent && !set.isDone ? AnyShapeStyle(Ground.card) : AnyShapeStyle(rowFill))
                 .shadow(color: isCurrent && !set.isDone ? Color.accentColor.opacity(0.22) : .clear, radius: 14, x: 0, y: 6)
         }
         .overlay(
@@ -1998,7 +1998,7 @@ struct LiveEditSheet: View {
     var body: some View {
         let binding = Binding(get: { live.content }, set: { live.replaceContent($0) })
         NavigationStack {
-            List {
+            GroundedList {
                 WorkoutEditorSections(
                     content: binding,
                     mode: .session(isLive: true),

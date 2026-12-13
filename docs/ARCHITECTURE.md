@@ -228,7 +228,12 @@ Glass only for floating controls and navigation, content on plain cards.
 
 - **Tokens**: `Space` (4-point grid, `Space.section` between groups) and `Radius` (small 14, tile 20,
   card 24, hero 30 – always continuous corners).
-- **Surfaces**: `.surface(radius)` is the content card – BinisoftKit's card background plus a soft
+- **Grounds** (1.4): light mode stands on the system's greys; dark mode on George's own warm
+  neutrals (`Ground.page` #12100E, `Ground.card` #1F1B18, `Ground.raised` #2A2521) with amber and
+  ember light instead of cold violet (`BrandBackdrop`, `LiveBackdrop`). Lists and forms get them
+  through `GroundedList` / `GroundedForm` (selection lists: `GroundedRows` + `.groundedListBackground()`);
+  a row's own `.listRowBackground` still wins. The Mac keeps the system look.
+- **Surfaces**: `.surface(radius)` is the content card – the warm card ground plus a soft
   lift in light mode and a hairline in dark mode. `.heroSurface(tint:symbol:)` is the one hero of a
   screen: the workout's (or program's) colour washed in from the top and its symbol as a quiet
   watermark (Today's Up next, the active program, the streak).

@@ -108,7 +108,7 @@ private struct SessionDocument: View {
     }
 
     private var mainList: some View {
-        List {
+        GroundedList {
             if runsElsewhere {
                 runningElsewhereBanner
             }

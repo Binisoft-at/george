@@ -302,29 +302,39 @@ struct DayBadge: View {
     }
 }
 
-/// Grouped background with the brand's light at the top: the accent from the leading corner, a
-/// cooler violet from the trailing one – like the app icon, quiet enough for content on top.
+/// Grouped background with the brand's light at the top. Light mode: the accent from the leading
+/// corner, a cooler violet from the trailing one – like the app icon. Dark mode: the warm ground lit
+/// like dusk – amber and ember from the top, a quiet breath of the accent – never a cold glow.
 struct BrandBackdrop: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let dark = colorScheme == .dark
         ZStack(alignment: .top) {
-            Color.groupedBackground
+            Ground.page
             RadialGradient(
-                colors: [Color.accentColor.opacity(dark ? 0.34 : 0.17), Color.accentColor.opacity(0)],
+                colors: [(dark ? BrandPalette.amber : Color.accentColor).opacity(dark ? 0.20 : 0.17), .clear],
                 center: UnitPoint(x: 0.1, y: 0),
                 startRadius: 10,
                 endRadius: 420
             )
             .frame(height: 560)
             RadialGradient(
-                colors: [BrandPalette.violet.opacity(dark ? 0.22 : 0.10), BrandPalette.violet.opacity(0)],
+                colors: [(dark ? BrandPalette.ember : BrandPalette.violet).opacity(dark ? 0.18 : 0.10), .clear],
                 center: UnitPoint(x: 0.95, y: 0.02),
                 startRadius: 10,
                 endRadius: 360
             )
             .frame(height: 480)
+            if dark {
+                RadialGradient(
+                    colors: [Color.accentColor.opacity(0.08), .clear],
+                    center: UnitPoint(x: 0.5, y: 0.35),
+                    startRadius: 10,
+                    endRadius: 300
+                )
+                .frame(height: 620)
+            }
         }
         .ignoresSafeArea()
         .accessibilityHidden(true)

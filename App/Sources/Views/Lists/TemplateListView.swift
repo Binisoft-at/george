@@ -367,6 +367,7 @@ struct ExportSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding()
             }
+            .groundedListBackground()
             .navigationTitle("\(payload.name).csv")
             .inlineTitle()
             .toolbar {

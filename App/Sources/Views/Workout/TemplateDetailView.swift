@@ -87,7 +87,7 @@ private struct TemplateDocument: View {
     }
 
     private var mainList: some View {
-        List {
+        GroundedList {
             headerSection
             if !content.isEmpty {
                 TipView(GeorgeTips.EditorTip())
@@ -149,7 +149,7 @@ private struct TemplateDocument: View {
         }
         .sheet(isPresented: $showPlan) {
             NavigationStack {
-                Form {
+                GroundedForm {
                     DatePicker("Date", selection: $planDate, displayedComponents: [.date])
                         .datePickerStyle(.graphical)
                 }

@@ -164,7 +164,7 @@ struct MuscularLoadDetailView: View {
         let selected = selectedDay.flatMap { day in summary.history.first { engine.calendar.isDate($0.day, inSameDayAs: day) } }
         let shown = selected ?? summary.current
 
-        List {
+        GroundedList {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(shown.day.formatted(.dateTime.weekday(.wide).day().month(.wide)))

@@ -151,7 +151,7 @@ struct WorkoutEditorSections: View {
                 withAnimation(.snappy) { content.matchSetCounts(blockID: block.id) }
                 Haptics.success()
             }
-            .listRowBackground(Color.accentColor.opacity(0.08))
+            .listRowBackground(Ground.card.overlay(Color.accentColor.opacity(0.08)))
         }
         if let board, groupsByRound {
             RoundBoardView(
@@ -162,11 +162,11 @@ struct WorkoutEditorSections: View {
             ) { item in
                 itemMenu(item, in: block)
             }
-            .listRowBackground(Color.accentColor.opacity(0.05))
+            .listRowBackground(Ground.card.overlay(Color.accentColor.opacity(0.05)))
         } else {
             ForEach(block.items) { item in
                 itemRow(item, in: block)
-                    .listRowBackground(block.items.count > 1 ? Color.accentColor.opacity(0.05) : nil)
+                    .listRowBackground(Ground.card.overlay(Color.accentColor.opacity(block.items.count > 1 ? 0.05 : 0)))
             }
             .onMove { source, destination in
                 content.moveItems(inBlock: block.id, fromOffsets: source, toOffset: destination)

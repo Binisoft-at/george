@@ -1168,10 +1168,11 @@ struct NavList<Content: View>: View {
                 get: { router.splitDetail[splitTab] },
                 set: { item in if let item { router.showInSplit(item, in: splitTab) } }
             )) {
-                content()
+                GroundedRows { content() }
             }
+            .groundedListBackground()
         } else {
-            List {
+            GroundedList {
                 content()
             }
         }

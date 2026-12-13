@@ -63,7 +63,7 @@ struct RoutineDetailView: View {
 
     var body: some View {
         let content = routine.content(using: library.catalog)
-        List {
+        GroundedList {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Label(routine.subtitle, systemImage: routine.symbol)

@@ -94,7 +94,7 @@ struct WeekPlanView: View {
     }
 
     private func planList(_ program: Program, plan: ProgramPlan) -> some View {
-        List {
+        GroundedList {
             Section {
                 Text(PlanText.programLine(plan: plan, on: Date(), calendar: store.calendar))
                     .font(.headline)
@@ -106,7 +106,7 @@ struct WeekPlanView: View {
             Section("Weeks") {
                 ForEach(weeks) { entry in
                     weekRow(entry)
-                        .listRowBackground(entry.isCurrent ? Color.accentColor.opacity(0.12) : nil)
+                        .listRowBackground(entry.isCurrent ? AnyView(Ground.card.overlay(Color.accentColor.opacity(0.12))) : AnyView(Ground.card))
                 }
                 if let review = PlanText.reviewDays(of: plan, calendar: store.calendar) {
                     HStack {

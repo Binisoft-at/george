@@ -441,9 +441,10 @@ enum MusclePalette {
     /// Fills (body map, dots, bars): green → amber → red.
     static func freshness(_ status: FreshnessStatus) -> Color {
         switch status {
-        case .recovered: return Color(hex: "#30D158")
-        case .fatigued: return Color(hex: "#FFB21A")
-        case .depleted: return Color(hex: "#FF453A")
+        // Dark mode: a deeper emerald and a warmer red, so a fresh body glows instead of shouting.
+        case .recovered: return Color.dynamic(light: "#30D158", dark: "#2FBF71")
+        case .fatigued: return Color.dynamic(light: "#FFB21A", dark: "#FFB547")
+        case .depleted: return Color.dynamic(light: "#FF453A", dark: "#FF6248")
         }
     }
 

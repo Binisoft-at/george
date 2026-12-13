@@ -27,7 +27,7 @@ struct SettingsView: View {
 
     var body: some View {
         let settings = store.settings
-        Form {
+        GroundedForm {
             Section {
                 Button("Hands-on Tour", systemImage: "graduationcap") { inMainWindow { router.startTour() } }
                 Button("Welcome & Setup", systemImage: "hand.wave") {
@@ -366,7 +366,7 @@ struct ProgramEditorSheet: View {
     @State private var didLoad = false
 
     var body: some View {
-        Form {
+        GroundedForm {
             Section {
                 HStack(spacing: 14) {
                     IconTile(symbol: symbol, tint: Color(hex: colorHex), size: 56)

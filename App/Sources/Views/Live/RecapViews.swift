@@ -120,15 +120,22 @@ struct RecapHero: View {
     let recap: WorkoutRecap
     var animated = true
     @State private var shown = 0.0
+    @Environment(\.colorScheme) private var scheme
+
+    /// Gold for a record; otherwise George's blue – amber on the warm dark ground.
+    private var ringTint: Color {
+        if !recap.records.isEmpty { return BrandPalette.gold }
+        return scheme == .dark ? BrandPalette.amber : BrandPalette.blue
+    }
 
     var body: some View {
         VStack(spacing: 14) {
             ZStack {
-                ProgressRing(progress: recap.completion * shown, tint: recap.records.isEmpty ? BrandPalette.blue : BrandPalette.gold, lineWidth: 12)
+                ProgressRing(progress: recap.completion * shown, tint: ringTint, lineWidth: 12)
                 VStack(spacing: 0) {
                     Image(systemName: recap.records.isEmpty ? "checkmark.seal.fill" : "trophy.fill")
                         .font(.largeTitle.weight(.bold))
-                        .foregroundStyle((recap.records.isEmpty ? BrandPalette.blue : BrandPalette.gold).gradient)
+                        .foregroundStyle(ringTint.gradient)
                         .symbolEffect(.bounce, value: shown >= 1)
                     Text("\(Int((Double(recap.completedSets) * shown).rounded()))/\(recap.totalSets)")
                         .font(.headline)
@@ -158,11 +165,18 @@ struct RecapHero: View {
 
 // MARK: - Share card
 
-/// The share picture's look: dark midnight blue or clean white – both in George's blues.
+/// The share picture's look: warm ember (espresso to copper, amber light), midnight blue or clean
+/// white.
 enum ShareCardStyle: String, CaseIterable, Identifiable {
-    case midnight, clean
+    case ember, midnight, clean
     var id: String { rawValue }
-    var title: String { self == .midnight ? "Midnight" : "Clean" }
+    var title: String {
+        switch self {
+        case .ember: "Ember"
+        case .midnight: "Midnight"
+        case .clean: "Clean"
+        }
+    }
 }
 
 /// Feed post (4:5) or story (9:16).
@@ -175,17 +189,23 @@ enum ShareCardFormat: String, CaseIterable, Identifiable {
 }
 
 /// The workout as a picture for Messages, Instagram & co. Only takes plain data, so it renders
-/// off-screen with `ImageRenderer`. One colour family (George's blues, gold only for records),
-/// numbers big, everything else quiet.
+/// off-screen with `ImageRenderer`. One colour family per style (warm ember, George's blues, gold
+/// only for records), numbers big, everything else quiet.
 struct ShareCardView: View {
     let recap: WorkoutRecap
-    var style: ShareCardStyle = .midnight
+    var style: ShareCardStyle = .ember
     var format: ShareCardFormat = .post
 
-    private var dark: Bool { style == .midnight }
+    private var dark: Bool { style != .clean }
     private var primary: Color { dark ? .white : BrandPalette.ink }
     private var secondary: Color { dark ? .white.opacity(0.62) : BrandPalette.ink.opacity(0.55) }
-    private var accent: Color { dark ? BrandPalette.sky : BrandPalette.blue }
+    private var accent: Color {
+        switch style {
+        case .ember: BrandPalette.amber
+        case .midnight: BrandPalette.sky
+        case .clean: BrandPalette.blue
+        }
+    }
     private var hairline: Color { dark ? .white.opacity(0.14) : BrandPalette.ink.opacity(0.1) }
 
     var body: some View {
@@ -206,8 +226,12 @@ struct ShareCardView: View {
             HStack(alignment: .center, spacing: 14) {
                 BodyMapPair(fill: { group in
                     let t = (recap.muscleSets[group] ?? 0) / maxSets
-                    return dark ? BrandPalette.muscleOnDark(t) : BrandPalette.muscleOnLight(t)
-                }, spacing: 4)
+                    switch style {
+                    case .ember: return BrandPalette.muscleOnDark(t)
+                    case .midnight: return BrandPalette.muscleOnMidnight(t)
+                    case .clean: return BrandPalette.muscleOnLight(t)
+                    }
+                }, spacing: 4, base: style == .midnight ? BrandPalette.bodyOnMidnight : nil)
                 .frame(height: format == .story ? 200 : 150)
                 VStack(alignment: .leading, spacing: 7) {
                     Text("TOP LIFTS")
@@ -330,7 +354,13 @@ struct ShareCardView: View {
 
     @ViewBuilder
     private var background: some View {
-        if dark {
+        if style == .ember {
+            ZStack {
+                LinearGradient(colors: [BrandPalette.espresso, BrandPalette.umber, BrandPalette.rust], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [BrandPalette.amber.opacity(0.38), .clear], center: .topTrailing, startRadius: 10, endRadius: 320)
+                RadialGradient(colors: [BrandPalette.ember.opacity(0.22), .clear], center: .bottomLeading, startRadius: 10, endRadius: 300)
+            }
+        } else if dark {
             ZStack {
                 LinearGradient(colors: [BrandPalette.midnight, BrandPalette.navy, BrandPalette.royal], startPoint: .top, endPoint: .bottom)
                 RadialGradient(colors: [BrandPalette.blue.opacity(0.45), .clear], center: .topTrailing, startRadius: 10, endRadius: 320)
@@ -371,11 +401,11 @@ struct ShareRecapButton: View {
 struct ShareCardSheet: View {
     let recap: WorkoutRecap
     @Environment(\.dismiss) private var dismiss
-    @AppStorage("shareCardStyle") private var styleRaw = ShareCardStyle.midnight.rawValue
+    @AppStorage("shareCardStyle") private var styleRaw = ShareCardStyle.ember.rawValue
     @AppStorage("shareCardFormat") private var formatRaw = ShareCardFormat.post.rawValue
     @State private var image: Image?
 
-    private var style: ShareCardStyle { ShareCardStyle(rawValue: styleRaw) ?? .midnight }
+    private var style: ShareCardStyle { ShareCardStyle(rawValue: styleRaw) ?? .ember }
     private var format: ShareCardFormat { ShareCardFormat(rawValue: formatRaw) ?? .post }
 
     var body: some View {
@@ -411,6 +441,7 @@ struct ShareCardSheet: View {
                 }
                 .padding()
             }
+            .groundedListBackground()
             .navigationTitle("Share Workout")
             .inlineTitle()
             .toolbar {
@@ -628,7 +659,7 @@ struct CardioDetailsSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            GroundedForm {
                 Section {
                     Picker("For", selection: $target) {
                         Text(worked.contains { $0.kind.isHard } ? "All hard phases" : "All phases").tag(UUID?.none)

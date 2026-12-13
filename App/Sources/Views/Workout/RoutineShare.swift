@@ -360,6 +360,7 @@ struct RoutineShareSheet: View {
                 }
                 .padding()
             }
+            .groundedListBackground()
             .navigationTitle("Share Routine")
             .inlineTitle()
             .toolbar {

@@ -150,7 +150,7 @@ struct LiveSwapSheet: View {
         NavigationStack {
             if let item = live.content.item(id: itemID) {
                 let alternatives = library.catalog.alternatives(for: item, limit: 10)
-                List {
+                GroundedList {
                     Section {
                         if alternatives.isEmpty {
                             Text("No close matches – search the library below.")

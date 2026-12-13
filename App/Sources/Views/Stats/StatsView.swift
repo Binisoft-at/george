@@ -72,7 +72,7 @@ struct StatsView: View {
         let unit = store.unit
         let target = store.profile.weeklySets
 
-        List {
+        GroundedList {
             Section {
                 Picker("Range", selection: $range) {
                     ForEach(StatsRange.allCases) { Text($0.title).tag($0) }

@@ -21,7 +21,7 @@ struct MuscleDetailView: View {
         let ninety = DateInterval(start: now.addingTimeInterval(-90 * 86_400), end: now.addingTimeInterval(1))
         let exercises = engine.exercises(for: group, in: ninety)
 
-        List {
+        GroundedList {
             Section {
                 HStack(spacing: 18) {
                     BodyMapPair(fill: { $0 == group ? color(for: freshness) : MusclePalette.empty }, selected: group, spacing: 4)

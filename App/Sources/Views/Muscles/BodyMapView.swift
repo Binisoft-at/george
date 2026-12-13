@@ -38,16 +38,20 @@ struct BodyFigure: View {
     let fill: (MuscleGroup) -> Color
     var selected: MuscleGroup? = nil
     var onTap: ((MuscleGroup) -> Void)? = nil
+    /// The body's own colour (head, hands, joints); nil: George's for light or dark mode.
+    var base: Color? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Dark mode: solid warm stone, so the figure reads as a body lit from the front – not as the
+    /// negative of the light one.
     private var baseColor: Color {
-        colorScheme == .dark ? Color(white: 0.2) : Color(white: 0.82)
+        base ?? (colorScheme == .dark ? BrandPalette.bodyOnDark : Color(white: 0.82))
     }
 
     private var outlineColor: Color {
-        colorScheme == .dark ? Color.black.opacity(0.55) : Color.white.opacity(0.9)
+        colorScheme == .dark ? Color(hex: "#120E0B").opacity(0.6) : Color.white.opacity(0.9)
     }
 
     var body: some View {
@@ -102,11 +106,12 @@ struct BodyMapPair: View {
     var selected: MuscleGroup? = nil
     var onTap: ((MuscleGroup) -> Void)? = nil
     var spacing: CGFloat = 12
+    var base: Color? = nil
 
     var body: some View {
         HStack(spacing: spacing) {
-            BodyFigure(side: .front, fill: fill, selected: selected, onTap: onTap)
-            BodyFigure(side: .back, fill: fill, selected: selected, onTap: onTap)
+            BodyFigure(side: .front, fill: fill, selected: selected, onTap: onTap, base: base)
+            BodyFigure(side: .back, fill: fill, selected: selected, onTap: onTap, base: base)
         }
     }
 }

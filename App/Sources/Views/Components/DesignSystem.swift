@@ -16,6 +16,9 @@ import GeorgeCore
 //   finger (`.pressable`). Reduce Motion turns movement into a plain fade or nothing.
 // * **Colour** – the brand accent is the action and "done"; a workout's own colour is its identity
 //   (hero wash, icon); status colours keep their meaning (see `Tone`).
+// * **Grounds** – light mode stands on the system's greys; dark mode on George's own warm
+//   "espresso" neutrals (`Ground`) with ember light instead of cold violet – like a room lit by a
+//   lamp, never a photo negative. Lists and forms take them through `GroundedList`/`GroundedForm`.
 
 enum Space {
     static let xxs: CGFloat = 4
@@ -37,6 +40,78 @@ enum Radius {
     static let card: CGFloat = 24
     /// The one hero of a screen.
     static let hero: CGFloat = 30
+}
+
+// MARK: - Grounds
+
+/// The backgrounds George stands on. Light mode: the system's grouped greys. Dark mode: warm
+/// near-blacks with a hint of umber instead of the system's cool blue-black.
+enum Ground {
+    /// The page behind everything (grouped background).
+    static let page = Color.dynamic(light: "#F2F2F7", dark: "#12100E")
+    /// A content card or list row.
+    static let card = Color.dynamic(light: "#FFFFFF", dark: "#1F1B18")
+    /// A tile or control inside a card.
+    static let raised = Color.dynamic(light: "#F2F2F7", dark: "#2A2521")
+}
+
+/// A list on George's grounds: in dark mode on iPhone and iPad its page and rows take the warm
+/// grounds (light mode and the Mac keep the system look). A row's own `.listRowBackground` still wins.
+struct GroundedList<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        List { GroundedRows { content } }
+            .groundedListBackground()
+    }
+}
+
+/// A form on George's grounds (see `GroundedList`).
+struct GroundedForm<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        Form { GroundedRows { content } }
+            .groundedListBackground()
+    }
+}
+
+/// The rows of a list or form on the warm card colour in dark mode – inside `GroundedList`, or
+/// around the content of a list built without it (a selection list).
+struct GroundedRows<Content: View>: View {
+    @ViewBuilder var content: Content
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        #if os(iOS)
+        Group { content }
+            .listRowBackground(colorScheme == .dark ? Ground.card : nil)
+        #else
+        content
+        #endif
+    }
+}
+
+extension View {
+    /// A list's or form's page on the warm ground in dark mode. Apply to the list itself.
+    func groundedListBackground() -> some View {
+        modifier(GroundedListBackgroundModifier())
+    }
+}
+
+private struct GroundedListBackgroundModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        #if os(iOS)
+        let dark = colorScheme == .dark
+        content
+            .scrollContentBackground(dark ? .hidden : .automatic)
+            .background { if dark { Ground.page.ignoresSafeArea() } }
+        #else
+        content
+        #endif
+    }
 }
 
 // MARK: - Surface
@@ -66,7 +141,7 @@ private struct SurfaceModifier: ViewModifier {
             .padding(padding)
             .background {
                 shape
-                    .fill(Color.cardBackground)
+                    .fill(Ground.card)
                     .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.06), radius: 16, x: 0, y: 6)
                     .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.03), radius: 2, x: 0, y: 1)
             }
@@ -88,7 +163,7 @@ private struct HeroSurfaceModifier: ViewModifier {
         content
             .background {
                 ZStack(alignment: .bottomTrailing) {
-                    Color.cardBackground
+                    Ground.card
                     LinearGradient(
                         colors: [tint.opacity(dark ? 0.20 : 0.16), tint.opacity(dark ? 0.05 : 0.04), .clear],
                         startPoint: .topLeading,
@@ -320,28 +395,29 @@ private struct RevealModifier: ViewModifier {
 // MARK: - Backdrops
 
 /// Live mode's background: the workout's colour from the top, the brand accent low on the page and
-/// a breath of violet at the trailing edge, on the system background.
+/// a breath of light at the trailing edge – violet on the light page, ember on the warm dark one.
 struct LiveBackdrop: View {
     let tint: Color
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let dark = colorScheme == .dark
+        let glow = dark ? BrandPalette.ember : BrandPalette.violet
         ZStack {
-            Rectangle().fill(.background)
+            if dark { Ground.page } else { Rectangle().fill(.background) }
             LinearGradient(
-                colors: [tint.opacity(dark ? 0.22 : 0.22), tint.opacity(dark ? 0.06 : 0.06), .clear],
+                colors: [tint.opacity(dark ? 0.20 : 0.22), tint.opacity(dark ? 0.05 : 0.06), .clear],
                 startPoint: .top,
                 endPoint: UnitPoint(x: 0.5, y: 0.55)
             )
             RadialGradient(
-                colors: [BrandPalette.violet.opacity(dark ? 0.20 : 0.09), BrandPalette.violet.opacity(0)],
+                colors: [glow.opacity(dark ? 0.16 : 0.09), glow.opacity(0)],
                 center: UnitPoint(x: 1, y: 0.18),
                 startRadius: 10,
                 endRadius: 340
             )
             LinearGradient(
-                colors: [.clear, Color.accentColor.opacity(dark ? 0.10 : 0.06)],
+                colors: [.clear, Color.accentColor.opacity(dark ? 0.07 : 0.06)],
                 startPoint: UnitPoint(x: 0.5, y: 0.6),
                 endPoint: .bottom
             )
