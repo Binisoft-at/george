@@ -30,6 +30,9 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   "how many reps were left?" in one tap and weight suggestions from it, calm mode for low-energy days,
   automatic rest timer, tutorial playback, keyboard shortcuts on Mac/iPad, mini player while you browse.
   See [docs/COACH.md](docs/COACH.md).
+- **Smart Trainer** — switch it on and every exercise starts with a recommendation: weight, reps, sets
+  and set type for today, from rules the AI that wrote your program sends back, your history, your
+  energy and the load your muscles carry. One tap applies it ([docs/SMART_TRAINER.md](docs/SMART_TRAINER.md)).
 - **Finish & share** — confetti, counting stats, records, muscles worked and a share picture.
 - **Energy** — a one-tap check-in, weekly patterns, a rhythm if you have one, links with workouts,
   sleep and HRV (Apple Health).
@@ -53,6 +56,22 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   design language across every screen: hero cards in the workout's own colour that carries into live
   mode, big rounded numbers, calm cards that lift off the page, springy motion that respects Reduce
   Motion, and Dynamic Type all the way up (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#design-language)).
+
+### New in 1.4
+
+- **Smart Trainer** (Settings → Smart Trainer, off until you switch it on or import rules): George
+  puts together a brief for the AI that wrote your program (its instructions, the program, the last
+  12 weeks of sets, today's energy and muscular load). The AI answers with a coach CSV: per exercise
+  its role, rep range, reps in reserve, progression, set limits, a set type for good days and what to
+  do after a stall, on a low-energy day or in a heavy week. Before each exercise George turns that
+  into today's weight, reps, number of sets and set type, aimed at the most muscle growth you can
+  recover from; one tap applies it ([docs/SMART_TRAINER.md](docs/SMART_TRAINER.md)).
+- **Last time's weights**: the next workout starts at the weights you lifted last time (deload and
+  test weeks keep the plan's), and every working set still to do shows your best weight for its reps.
+- **Warm dark mode**: espresso grounds instead of black, amber and ember light, a dusk finish
+  screen, an Ember share picture and solid body figures.
+- **Thalia 1.12**: training and cardio minutes per day, and free workouts by kind
+  ([docs/THALIA.md](docs/THALIA.md)).
 
 ### New in 1.3
 
