@@ -55,6 +55,8 @@ targets:
         buildPhase: resources
       - path: docs/CSV_FORMAT.md
         buildPhase: resources
+      - path: docs/SMART_TRAINER_PROMPT.md
+        buildPhase: resources
     dependencies:
       - package: GeorgeCore
       - package: BinisoftKit
@@ -89,6 +91,8 @@ targets:
       - path: docs/AI_PROMPT.md
         buildPhase: resources
       - path: docs/CSV_FORMAT.md
+        buildPhase: resources
+      - path: docs/SMART_TRAINER_PROMPT.md
         buildPhase: resources
     dependencies:
       - package: GeorgeCore

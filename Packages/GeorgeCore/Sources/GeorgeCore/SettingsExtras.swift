@@ -103,6 +103,11 @@ public struct SettingsExtras: Codable, Hashable, Sendable {
         public static let idMergeHolder = "merge.ids.holder"
         public static let idMergeSince = "merge.ids.since"
         public static let idMergeRenewed = "merge.ids.renewed"
+        /// Settings → Smart Trainer: on/off (default off), the coach rules your AI wrote
+        /// (George coach CSV v1, as George writes it back) and when they were imported.
+        public static let smartTrainerOn = "smartTrainer.enabled"
+        public static let smartTrainerRules = "smartTrainer.rules"
+        public static let smartTrainerImported = "smartTrainer.importedAt"
     }
 
     /// Who merges records sharing an id, nil while nobody has claimed it.
@@ -131,5 +136,37 @@ public struct SettingsExtras: Codable, Hashable, Sendable {
     public var showsHRGuides: Bool {
         get { bool(Key.cardioHRGuides) ?? true }
         set { self.set(newValue, for: Key.cardioHRGuides) }
+    }
+
+    /// Whether the Smart Trainer gives a recommendation per exercise. Off unless turned on.
+    public var smartTrainerEnabled: Bool {
+        get { bool(Key.smartTrainerOn) ?? false }
+        set { self.set(newValue, for: Key.smartTrainerOn) }
+    }
+
+    /// The coach rules (empty when none were imported or the stored text cannot be read).
+    public var coachRules: CoachRules {
+        get {
+            guard let text = string(Key.smartTrainerRules), !text.isEmpty,
+                  let parsed = try? CoachRulesCSV.parse(text) else { return CoachRules() }
+            return parsed.rules
+        }
+        set {
+            if newValue.isEmpty {
+                remove(Key.smartTrainerRules)
+                remove(Key.smartTrainerImported)
+            } else {
+                self.set(CoachRulesCSV.write(newValue), for: Key.smartTrainerRules)
+            }
+        }
+    }
+
+    /// When the coach rules were imported.
+    public var coachRulesImportedAt: Date? {
+        get { number(Key.smartTrainerImported).map { Date(timeIntervalSinceReferenceDate: $0) } }
+        set {
+            if let newValue { self.set(newValue.timeIntervalSinceReferenceDate, for: Key.smartTrainerImported) }
+            else { remove(Key.smartTrainerImported) }
+        }
     }
 }

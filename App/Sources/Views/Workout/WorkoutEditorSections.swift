@@ -401,6 +401,13 @@ final class PreviousPerformanceCache {
         return index[key]?.first { $0.date < limit && $0.sessionID != sessionID }?.performance
     }
 
+    /// The exercise's sets per performed session, newest first (normal weeks only, like "last time"):
+    /// the Smart Trainer's history.
+    func history(for key: String, store: GeorgeStore, limit: Int = 8) -> [[WorkoutSet]] {
+        refresh(store)
+        return (index[key] ?? []).prefix(limit).map(\.performance.sets)
+    }
+
     /// The heaviest weight this exercise was done with for at least `reps` reps, before the
     /// running workout ("Best for 8 reps: 82.5 kg").
     func best(for key: String, reps: Int, store: GeorgeStore) -> RepRecord? {

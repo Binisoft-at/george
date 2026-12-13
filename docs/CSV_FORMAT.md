@@ -456,3 +456,10 @@ columns empty. The workout columns repeat on every row of that workout.
 | `outcome` | `done`, `stopped` (ended early; its seconds are kept) or `skipped` | `stopped` |
 | `rir` | Reps in reserve you logged | `2` |
 | `stage_week` | The plan week the workout used | `9` |
+
+## Coach rules (Smart Trainer)
+
+The Smart Trainer reads a separate file, the George coach CSV v1: one rule per exercise, written by
+the AI that wrote the program from the training brief George puts together. Its columns and the
+logic behind them are in [SMART_TRAINER.md](SMART_TRAINER.md); the instructions the AI gets are in
+[SMART_TRAINER_PROMPT.md](SMART_TRAINER_PROMPT.md).

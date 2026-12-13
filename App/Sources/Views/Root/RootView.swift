@@ -423,6 +423,15 @@ final class Router {
             demoSheet = .planWeek
         case "log-activity":
             demoSheet = .logActivity
+        case "smart-trainer":
+            store.enableDemoSmartTrainer()
+            demoSheet = .smartTrainer
+        case "live-smart":
+            // The Smart Trainer's card on the first exercise.
+            store.enableDemoSmartTrainer()
+            if let template = store.suggestedTemplate(in: store.activeProgram) {
+                live.start(template: template)
+            }
         case "live-empty":
             live.start(store.makeEmptySession(program: store.activeProgram, start: true))
         case "live-paused":
@@ -487,9 +496,11 @@ enum DemoSheet: Identifiable, Hashable {
     case shareCard(UUID)
     case planWeek
     case logActivity
+    case smartTrainer
     var id: String {
         switch self {
         case .voice: return "voice"
+        case .smartTrainer: return "smart-trainer"
         case .planWeek: return "plan-week"
         case .logActivity: return "log-activity"
         case .share(let id): return "share-\(id)"
@@ -885,6 +896,8 @@ struct RootPresentation: ViewModifier {
                     PlanWeekSheet()
                 case .logActivity:
                     NavigationStack { LogActivitySheet() }
+                case .smartTrainer:
+                    NavigationStack { SmartTrainerView() }
                 }
             }
             // A Start on a plan template whose week needs a choice (behind, review days): its start

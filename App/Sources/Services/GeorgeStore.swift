@@ -951,13 +951,15 @@ final class GeorgeStore {
     /// A readable log for Numbers or Excel (not a backup: it can't be imported back). Days are local
     /// days; activities without sets (tennis, runs) get a row too. Energy is George's estimate –
     /// measured calories stay on the device.
-    func exportLogCSV(sessions: [WorkoutSession]) -> String {
+    /// `withNotes: false` leaves the workouts' own notes out (the Smart Trainer brief).
+    func exportLogCSV(sessions: [WorkoutSession], withNotes: Bool = true) -> String {
         let log = sessions.filter { $0.status.isPerformed }.map { session in
             ProgramCSV.LogSession(
                 date: session.date, title: session.title, program: session.program?.name ?? "",
                 kind: session.kind, durationSeconds: session.durationSeconds,
                 status: session.status.rawValue, content: session.content,
-                startedAt: session.startedAt, effort: session.effort, energyKcal: session.energyKcal, notes: session.notes
+                startedAt: session.startedAt, effort: session.effort, energyKcal: session.energyKcal,
+                notes: withNotes ? session.notes : ""
             )
         }
         return ProgramCSV.exportLog(log, unit: unit, timeZone: calendar.timeZone)

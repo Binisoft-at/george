@@ -203,6 +203,8 @@ final class LiveWorkoutController {
     private(set) var pace = PaceTracker()
     /// How hard the coach pushes today (from the energy check-in, or chosen in the menu).
     private(set) var intensity: CoachIntensity = .normal
+    /// Exercises whose Smart Trainer recommendation was set aside ("Not today") in this workout.
+    var smartTrainerSkipped: Set<UUID> = []
     private(set) var celebration: Celebration?
     private(set) var effortRequest: EffortRequest?
     /// Bumps on every completed set (drives bursts and the muscle pulse).
@@ -836,6 +838,7 @@ final class LiveWorkoutController {
         offPlanTask?.cancel()
         offPlanNotice = nil
         lastOffPlanItemID = nil
+        smartTrainerSkipped = []
         nudgesGiven = 0
         lastCompletedItemID = nil
         lastCompletedSetID = nil

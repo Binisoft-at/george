@@ -768,7 +768,7 @@ struct LiveExerciseCard: View {
             StationChips(item: item)
 
             if item.isExerciseItem {
-                ProgressionChip(item: item)
+                ExerciseAdvice(item: item)
             }
 
             TipView(GeorgeTips.LiveSetTip())
@@ -896,7 +896,7 @@ struct ProgressionChip: View {
                 .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(.plain)
-            .task(id: item.id) { loadStatus = currentLoadStatus() }
+            .task(id: item.id) { loadStatus = analytics.highestLoadStatus(for: item) }
         }
     }
 
@@ -922,14 +922,6 @@ struct ProgressionChip: View {
             ?? suggestion
     }
 
-    /// The highest load status among the exercise's main muscles.
-    private func currentLoadStatus() -> LoadStatus? {
-        let order: [LoadStatus] = [.calibrating, .detraining, .peaking, .maintaining, .productive, .fatigued, .overtraining]
-        let groups = analytics.contributions(for: item).filter { $0.weight >= 1 }.map(\.group)
-        // Kept per muscle and day by the analytics (the chip of every exercise asks).
-        let statuses = groups.map { analytics.loadSummary(group: $0, days: 1).current.status }
-        return statuses.max { (order.firstIndex(of: $0) ?? 0) < (order.firstIndex(of: $1) ?? 0) }
-    }
 
     private func title(for suggestion: ProgressionSuggestion) -> String {
         if let band = suggestion.band {

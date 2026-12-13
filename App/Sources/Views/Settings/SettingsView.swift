@@ -94,6 +94,8 @@ struct SettingsView: View {
 
             CoachSettingsSection()
 
+            SmartTrainerSettingsSection()
+
             ProfileSettingsSection()
 
             StreakSettingsSection()
