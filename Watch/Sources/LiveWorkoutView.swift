@@ -59,10 +59,7 @@ private struct MetricsPage: View {
     @State private var logging: SetLogTarget?
 
     var body: some View {
-        // Anchored to the workout's clock, never `.now`: on the watch a TimelineView's schedule feeds
-        // the Always On frame schedule, and a new schedule on every pass (`.now`) invalidates it,
-        // redraws the page and makes a new one again – an endless loop at full CPU.
-        TimelineView(.periodic(from: live.resumedAt ?? live.startedAt, by: 1)) { context in
+        TimelineView(.periodic(from: .now, by: 1)) { context in
             ScrollView {
                 content(at: context.date)
             }
@@ -78,7 +75,7 @@ private struct MetricsPage: View {
     @ViewBuilder
     private func content(at now: Date) -> some View {
         if let remaining = live.restRemaining(at: now) {
-            RestLayout(live: live, remaining: remaining, date: now)
+            RestLayout(live: live, remaining: remaining)
         } else if let schedule = live.phaseSchedule {
             PhaseLayout(live: live, schedule: schedule, date: now)
         } else if let remaining = live.holdRemaining(at: now) {
@@ -146,12 +143,10 @@ private struct WorkingLayout: View {
     }
 }
 
-/// Clock, heart rate and active energy in one row: the clock and the heart rate at the same size,
-/// so the heart rate reads at a glance on every page. Pages that show the heart rate big leave it out.
+/// Clock, heart rate and active energy in one compact row.
 private struct TopMetricsRow: View {
     let live: WatchLiveState
     let date: Date
-    var showsHeartRate = true
     @Environment(WorkoutManager.self) private var workout
 
     var body: some View {
@@ -169,25 +164,14 @@ private struct TopMetricsRow: View {
             .foregroundStyle(.yellow)
             .opacity(live.isPaused ? 0.7 : 1)
             Spacer(minLength: 2)
-            if showsHeartRate {
-                HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Image(systemName: "heart.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                    Text(Self.whole(workout.heartRate))
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
-                        .monospacedDigit()
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("Heart rate \(Self.whole(workout.heartRate))"))
-            }
+            CompactMetric(symbol: "heart.fill", tint: .red, value: Self.whole(workout.heartRate), label: "Heart rate")
             CompactMetric(symbol: "flame.fill", tint: .orange, value: Self.whole(workout.activeEnergy), label: "Active kilocalories")
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
     }
 
-    static func whole(_ value: Double?) -> String {
+    private static func whole(_ value: Double?) -> String {
         guard let value else { return "--" }
         return String(Int(value.rounded()))
     }
@@ -213,137 +197,36 @@ private struct CompactMetric: View {
     }
 }
 
-/// The live heart rate as the page's hero (cardio). With the phase's guide it turns green inside the
-/// guide, cyan below and orange above, and says so under the number.
-private struct HeartRateHero: View {
-    let guide: IntensityRange?
-    @Environment(WorkoutManager.self) private var workout
-
-    var body: some View {
-        let bpm = workout.heartRate
-        let value = TopMetricsRow.whole(bpm)
-        let position = bpm.flatMap { reading in guide.map { $0.position(of: reading) } }
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: 22, weight: .semibold))
-                    .foregroundStyle(.red)
-                Text(value)
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .foregroundStyle(position?.tint ?? .white)
-                Text("BPM")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.6)
-            if let guide {
-                Text(position.map { "\($0.word) \(guide.text)" } ?? "Guide \(guide.text)")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(position?.tint ?? .secondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(accessibilityText(value: value, position: position)))
-    }
-
-    private func accessibilityText(value: String, position: RangePosition?) -> String {
-        var text = "Heart rate \(value)"
-        if let guide {
-            text += position.map { ", \($0.spoken) \(guide.text)" } ?? ", guide \(guide.text)"
-        }
-        return text
-    }
-}
-
-private extension RangePosition {
-    var tint: Color {
-        switch self {
-        case .below: .cyan
-        case .within: .green
-        case .above: .orange
-        }
-    }
-
-    /// "Below 140–155", "In zone 140–155", "Above 140–155".
-    var word: String {
-        switch self {
-        case .below: "Below"
-        case .within: "In zone"
-        case .above: "Above"
-        }
-    }
-
-    var spoken: String {
-        switch self {
-        case .below: "below the guide"
-        case .within: "inside the guide"
-        case .above: "above the guide"
-        }
-    }
-}
-
-/// A small countdown ring beside its lines: the timer of a rest, hold or phase, without taking the
-/// page from the heart rate and what's next.
-private struct TimerRow<Lines: View>: View {
-    let remaining: TimeInterval
-    let total: Double
-    let tint: Color
-    @ViewBuilder let lines: Lines
-
-    var body: some View {
-        HStack(spacing: 8) {
-            CountdownRing(remaining: remaining, total: total, tint: tint, caption: "", lineWidth: 5, fontSize: 17)
-                .frame(width: 58, height: 58)
-            VStack(alignment: .leading, spacing: 0) {
-                lines
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-/// The small tinted label over a timer's lines ("REST", "HOLD", "SIDE 1 OF 2").
-private struct Eyebrow: View {
-    let text: String
-    let tint: Color
-
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.bold))
-            .foregroundStyle(tint)
-            .lineLimit(1)
-    }
-}
-
-/// Resting: clock, heart rate and kcal on top, a small rest ring beside what's next, the main
-/// button – and any question or check-in under it.
+/// The rest ring with what's next and the main button. With a question or check-in open, the ring
+/// shrinks so the card fits.
 private struct RestLayout: View {
     let live: WatchLiveState
     let remaining: TimeInterval
-    let date: Date
     @Environment(WatchConnector.self) private var connector
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            TopMetricsRow(live: live, date: date)
-            TimerRow(remaining: remaining, total: Double(live.restTotalSeconds ?? 0), tint: live.kind.tint) {
-                Eyebrow(text: "REST", tint: live.kind.tint)
-                UpNext(live: live, alignment: .leading)
+        let total = Double(live.restTotalSeconds ?? 0)
+        VStack(spacing: 6) {
+            if live.hasPrompt {
+                HStack(spacing: 8) {
+                    CountdownRing(remaining: remaining, total: total, tint: live.kind.tint, caption: "", lineWidth: 5, fontSize: 14)
+                        .frame(width: 48, height: 48)
+                    UpNext(live: live, alignment: .leading)
+                    Spacer(minLength: 0)
+                }
+                LivePrompts(live: live)
+            } else {
+                CountdownRing(remaining: remaining, total: total, tint: live.kind.tint, caption: "REST")
+                    .frame(width: 80, height: 80)
+                UpNext(live: live, alignment: .center)
             }
             HStack(spacing: 6) {
                 PrimaryButton(live: live, compact: true)
                 Button("+15s") { connector.perform(.addRest(15)) }
                     .buttonStyle(CapsuleButtonStyle(fill: Color.white.opacity(0.18), foreground: .white))
             }
-            LivePrompts(live: live)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -377,9 +260,8 @@ private struct UpNext: View {
     }
 }
 
-/// A running hold: clock, heart rate and kcal on top, a small green ring with the seconds left beside
-/// the exercise. "30 s each side": the ring counts down the side that's running (the wrist buzzes at
-/// the switch). A cardio phase running without the phone's schedule shows the heart rate big.
+/// A running hold: the rest ring's style in green with the seconds left. "30 s each side": the ring
+/// counts down the side that's running (the wrist buzzes at the switch).
 private struct HoldLayout: View {
     let live: WatchLiveState
     let remaining: TimeInterval
@@ -387,25 +269,21 @@ private struct HoldLayout: View {
 
     var body: some View {
         let side = live.holdSide(at: date)
-        let isPhase = live.due?.exercise.isPhase == true
-        VStack(alignment: .leading, spacing: 6) {
-            TopMetricsRow(live: live, date: date, showsHeartRate: !isPhase)
-            if isPhase {
-                HeartRateHero(guide: nil)
+        VStack(spacing: 6) {
+            if let side {
+                CountdownRing(remaining: side.remaining(at: date), total: side.seconds, tint: .green, caption: "SIDE \(side.number)")
+                    .frame(width: 80, height: 80)
+            } else {
+                CountdownRing(remaining: remaining, total: Double(live.timedSetSeconds ?? 0), tint: .green, caption: caption)
+                    .frame(width: 80, height: 80)
             }
-            TimerRow(remaining: side?.remaining(at: date) ?? remaining,
-                     total: side?.seconds ?? Double(live.timedSetSeconds ?? 0), tint: .green) {
-                if let side {
-                    Eyebrow(text: "SIDE \(side.number) OF \(side.count)", tint: .green)
-                } else if !isPhase {
-                    Eyebrow(text: "HOLD", tint: .green)
-                }
-                if let due = live.due {
+            if let due = live.due {
+                VStack(spacing: 0) {
                     Text(due.exercise.name)
                         .font(.headline)
-                        .lineLimit(2)
+                        .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    Text("Set \(due.number) of \(due.of)")
+                    Text(side.map { "Side \($0.number) of \($0.count) · set \(due.number)/\(due.of)" } ?? "Set \(due.number) of \(due.of)")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -415,14 +293,20 @@ private struct HoldLayout: View {
             PrimaryButton(live: live)
             LivePrompts(live: live)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
+    }
+
+    /// "HOLD", or the phase's title ("HARD") for a cardio phase running without the phone's phase
+    /// schedule (one in a block of exercises, or started here before the phone answered).
+    private var caption: String {
+        guard let due = live.due, due.exercise.isPhase == true else { return "HOLD" }
+        return due.exercise.name.uppercased()
     }
 }
 
-/// A run of cardio phases: the heart rate big (against the phase's guide when the phone sends it),
-/// clock and kcal on top, and a small ring with the phase now, its guide and what comes next – from
-/// the phone's schedule and the clock, so it moves on while the phone sleeps (the wrist buzzes at
-/// each new phase). Skip phase only for a phone that reads it.
+/// A run of cardio phases: the phase now with its countdown, round and guide, and what comes next –
+/// from the phone's schedule and the clock, so it moves on while the phone sleeps (the wrist buzzes
+/// at each new phase). Skip phase only for a phone that reads it.
 private struct PhaseLayout: View {
     let live: WatchLiveState
     let schedule: WatchPhaseSchedule
@@ -431,22 +315,21 @@ private struct PhaseLayout: View {
 
     var body: some View {
         let phase = schedule.current(at: date)
-        VStack(alignment: .leading, spacing: 6) {
-            TopMetricsRow(live: live, date: date, showsHeartRate: false)
-            HeartRateHero(guide: phase?.heartRate)
+        VStack(spacing: 6) {
             if let phase {
-                let detail = phase.detailWithoutHeartRate
-                TimerRow(remaining: schedule.pausedRemaining.map(Double.init) ?? max(0, phase.endsAt.timeIntervalSince(date)),
-                         total: phase.seconds, tint: .green) {
-                    Text(phase.caption)
+                let remaining = schedule.pausedRemaining.map(Double.init) ?? max(0, phase.endsAt.timeIntervalSince(date))
+                CountdownRing(remaining: remaining, total: phase.seconds, tint: .green, caption: phase.caption.uppercased())
+                    .frame(width: 80, height: 80)
+                VStack(spacing: 0) {
+                    Text(phase.title)
                         .font(.headline)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
-                    if !detail.isEmpty {
-                        Text(detail)
+                    if !phase.detail.isEmpty {
+                        Text(phase.detail)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                            .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }
                     if let next = schedule.next(after: phase) {
@@ -470,7 +353,7 @@ private struct PhaseLayout: View {
             }
             LivePrompts(live: live)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 }
 
