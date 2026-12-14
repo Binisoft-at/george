@@ -66,11 +66,21 @@ jobs:
             if [ -n "$pid" ] && ps -p "$pid" >/dev/null 2>&1; then
               echo "$screen: pid $pid alive, cpu $(ps -o %cpu= -p "$pid")" | tee -a "$out/info.txt"
               sample "$pid" 3 -file "$out/$screen-sample.txt" >/dev/null 2>&1 || echo "sample failed" >> "$out/info.txt"
+              echo "::group::$screen top of stack"
+              sed -n '/Sort by top of stack/,/Binary Images/p' "$out/$screen-sample.txt" | head -45 | cut -c1-200
+              echo "::endgroup::"
+              echo "::group::$screen main thread"
+              awk '/Call graph:/{f=1} f&&/^ +[0-9]+ Thread_/{n++} n==2{exit} f' "$out/$screen-sample.txt" \
+                | grep -E "SwiftUI|GeorgeWatch|AttributeGraph|GeorgeCore|Layout|layout|update|Update" | cut -c1-230 | head -150
+              echo "::endgroup::"
             else
               echo "$screen: pid $pid gone" | tee -a "$out/info.txt"
             fi
             xcrun simctl spawn "$udid" log show --start "$started" --style compact \
               --predicate "process == \"$exe\"" > "$out/$screen-log.txt" 2>&1 || true
+            echo "::group::$screen log"
+            grep -iE "fault|error|cycle|loop|warning|AttributeGraph|precondition" "$out/$screen-log.txt" | cut -c1-260 | head -40
+            echo "::endgroup::"
           done
           find ~/Library/Logs/DiagnosticReports -name "*$exe*" -newer "$app/Info.plist" -exec cp {} "$out/" \; 2>/dev/null || true
           ls -la "$out"
