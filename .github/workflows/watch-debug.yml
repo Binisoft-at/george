@@ -79,7 +79,8 @@ jobs:
             xcrun simctl spawn "$udid" log show --start "$started" --style compact \
               --predicate "process == \"$exe\"" > "$out/$screen-log.txt" 2>&1 || true
             echo "::group::$screen log"
-            grep -iE "fault|error|cycle|loop|warning|AttributeGraph|precondition" "$out/$screen-log.txt" | cut -c1-260 | head -40
+            grep -vE "com.apple.watchkit:default|BoardServices|runningboard|xctest" "$out/$screen-log.txt" \
+              | cut -d' ' -f4- | sed -E 's/0x[0-9a-f]+/0x…/g; s/[0-9]+\.[0-9]+/N/g' | sort | uniq -c | sort -rn | cut -c1-300 | head -25
             echo "::endgroup::"
           done
           find ~/Library/Logs/DiagnosticReports -name "*$exe*" -newer "$app/Info.plist" -exec cp {} "$out/" \; 2>/dev/null || true
