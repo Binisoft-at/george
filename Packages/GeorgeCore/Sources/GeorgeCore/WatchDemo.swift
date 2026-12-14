@@ -1,6 +1,6 @@
 import Foundation
 
-/// Made-up running workouts for the watch's demo screens (CI screenshots, `-Demo -DemoScreen <name>`):
+/// Made-up running workouts for the watch's demo screens (the manual "Watch screens" workflow, `-Demo -DemoScreen <name>`):
 /// a cardio phase, a rest, a hold and a set waiting – neutral examples, never anyone's data, with
 /// the heart rate and kcal the watch shows beside them. Each comes as the phone sends it: a snapshot
 /// with the live workout in it.

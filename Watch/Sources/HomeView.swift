@@ -259,7 +259,7 @@ private struct StartRequestRow: View {
                 }
             }
             if request.status == .waitingForPhone {
-                // A fixed anchor, never `.now` (see MetricsPage): the schedule stays the same between passes.
+                // Anchored to the request, so the schedule stays the same from one pass to the next.
                 TimelineView(.periodic(from: request.sentAt, by: 1)) { context in
                     let left = max(0, Int(request.sentAt.addingTimeInterval(WatchConnector.startLifetime).timeIntervalSince(context.date).rounded()))
                     Text(isReachable

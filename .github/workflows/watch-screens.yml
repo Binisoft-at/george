@@ -1,0 +1,77 @@
+name: Watch screens
+
+# Manual check of the watch app's live pages: builds the Debug watch app, launches each demo screen
+# (`-Demo -DemoScreen <name>`, see WatchDemo) in the simulator and keeps a screenshot per screen.
+# A Debug build's first render of the live pages takes well over the 10 s the CI screenshot step
+# waits on a hosted runner, so this waits longer. Each screenshot is also printed, small and
+# base64-encoded, between PNGBEGIN/PNGEND lines, for readers that can't download artifacts.
+
+on:
+  workflow_dispatch:
+    inputs:
+      screens:
+        description: Watch demo screens
+        default: "live-cardio live-rest live-hold live-set live-launch"
+      wait:
+        description: Seconds to wait before each screenshot
+        default: "45"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  watch:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Generate the Xcode project
+        run: scripts/ci/xcodegen.sh generate
+      - name: watchOS platform
+        run: scripts/ci/ensure-watchos.sh
+      - name: Build
+        run: scripts/ci/build.sh ios
+      - name: Screenshots
+        env:
+          SCREENS: ${{ inputs.screens }}
+          WAIT: ${{ inputs.wait }}
+        run: |
+          set +e +o pipefail
+          . scripts/ci/lib.sh
+          out="$LOG_DIR/watch-screens"
+          mkdir -p "$out"
+          app="$DERIVED_DATA/Build/Products/Debug-watchsimulator/$WATCH_SCHEME.app"
+          bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          watches = [d for runtime, items in devices.items() if 'watchOS' in runtime for d in items if d['name'].startswith('Apple Watch')]
+          watches.sort(key=lambda d: ('Series' not in d['name'], 'Ultra' in d['name']))
+          print(watches[0]['udid'] if watches else '')")
+          xcrun simctl boot "$udid" 2>/dev/null
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          for screen in $SCREENS; do
+            xcrun simctl terminate "$udid" "$bundle" 2>/dev/null
+            sleep 2
+            launched=$(xcrun simctl launch "$udid" "$bundle" -Demo -DemoScreen "$screen" 2>&1)
+            pid=$(echo "$launched" | awk -F': ' '{print $NF}' | tr -dc '0-9')
+            sleep "${WAIT:-45}"
+            xcrun simctl io "$udid" screenshot "$out/watch-$screen.png" >/dev/null 2>&1
+            echo "$screen: pid $pid, cpu $(ps -o %cpu= -p "$pid" 2>/dev/null || echo gone)"
+            sips -Z 240 "$out/watch-$screen.png" --out "$out/small-$screen.png" >/dev/null 2>&1
+            echo "PNGBEGIN $screen"; base64 -i "$out/small-$screen.png" | tr -d '\n' | fold -w 2000; echo; echo "PNGEND $screen"
+          done
+      - name: Keep the screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-screens
+          path: ci-logs/watch-screens/
+          if-no-files-found: ignore

@@ -159,7 +159,7 @@ final class WatchConnector: NSObject, WCSessionDelegate {
         session.activate()
     }
 
-    /// A demo screen (CI screenshots): shows a made-up snapshot with its running workout; the phone
+    /// A demo screen (the "Watch screens" workflow): shows a made-up snapshot with its running workout; the phone
     /// link stays off.
     func showDemo(_ snapshot: WatchSnapshot) {
         self.snapshot = snapshot

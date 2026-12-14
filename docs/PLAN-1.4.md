@@ -48,8 +48,10 @@ A short plan, as the Binisoft handbook asks for. What changes, where the logic l
 - Watch: clock, heart rate and kcal on top of every live page; rest, hold and phase rings shrink to
   58 pt beside their lines; cardio phases show the heart rate big, green inside the guide, cyan
   below, orange above. The watch only shows; it writes nothing.
-- Tests: WatchHeartRateTests, WatchDemoTests. CI screenshots: watch `live-cardio`, `live-rest`,
-  `live-hold`, `live-set`.
+- Tests: WatchHeartRateTests, WatchDemoTests. Screens: the manual *Watch screens* workflow
+  (`.github/workflows/watch-screens.yml`) shoots `live-cardio`, `live-rest`, `live-hold`, `live-set`
+  and `live-launch` from `WatchDemo`. A Debug build's first render of the live pages takes longer
+  than the CI screenshot step waits, so the CI watch shot stays the home screen.
 
 ## Check and release
 

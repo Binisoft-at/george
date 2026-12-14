@@ -59,16 +59,15 @@ private struct MetricsPage: View {
     @State private var logging: SetLogTarget?
 
     var body: some View {
-        // Anchored to the workout's clock, never `.now`: on the watch a TimelineView's schedule feeds
-        // the Always On frame schedule, and a new schedule on every pass (`.now`) invalidates it,
-        // redraws the page and makes a new one again – an endless loop at full CPU.
+        // Anchored to the workout's clock: the seconds tick with the workout's own, and the schedule
+        // (which the watch also hands to Always On) stays the same from one pass to the next.
         TimelineView(.periodic(from: live.resumedAt ?? live.startedAt, by: 1)) { context in
             ScrollView {
                 content(at: context.date)
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .background(live.kind.pageBackground.ignoresSafeArea())
+        .containerBackground(live.kind.pageBackground, for: .tabView)
         .sheet(item: $logging) { target in
             SetLogSheet(target: target, unit: unit, kind: live.kind)
                 .environment(connector)
@@ -616,7 +615,7 @@ private struct ExercisesPage: View {
                 scrollToCurrentSet(proxy, animated: true)
             }
         }
-        .background(live.kind.pageBackground.ignoresSafeArea())
+        .containerBackground(live.kind.pageBackground, for: .tabView)
         .confirmationDialog(
             steering?.exerciseName ?? "",
             isPresented: isSteering,
@@ -909,7 +908,7 @@ private struct ControlsPage: View {
         } message: {
             Text("Nothing from this workout will be saved.")
         }
-        .background(live.kind.pageBackground.ignoresSafeArea())
+        .containerBackground(live.kind.pageBackground, for: .tabView)
     }
 
     @ViewBuilder

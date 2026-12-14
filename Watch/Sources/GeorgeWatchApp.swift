@@ -8,7 +8,7 @@ struct GeorgeWatchApp: App {
     @WKApplicationDelegateAdaptor(GeorgeWatchAppDelegate.self) private var appDelegate
 
     init() {
-        // A demo screen of a running workout (CI screenshots) runs without the phone.
+        // A demo screen of a running workout ("Watch screens" workflow) runs without the phone.
         if WatchDemoLaunch.applyAtLaunch() { return }
         // Activate WatchConnectivity as early as possible so a pending context or queued
         // messages from the phone are delivered right away.

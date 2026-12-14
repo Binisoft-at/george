@@ -1,7 +1,7 @@
 import Foundation
 import GeorgeCore
 
-/// `-Demo -DemoScreen <name>` (CI screenshots): a demo screen of a running workout shows the made-up
+/// `-Demo -DemoScreen <name>` (the manual "Watch screens" workflow): a demo screen of a running workout shows the made-up
 /// workout from `WatchDemo` – no phone link, no recording, no Health prompt. It arrives as from the
 /// phone, just after launch; "live-launch" is there before the first frame, as a watch relaunched
 /// mid-workout restores it from its cache. Any other launch, the "home" demo included, runs as always.
