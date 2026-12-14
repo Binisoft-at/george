@@ -127,6 +127,20 @@ public struct IntensityRange: Codable, Hashable, Sendable {
     public var text: String {
         low == high ? Format.number(low) : "\(Format.number(low))–\(Format.number(high))"
     }
+
+    /// Where a reading sits against the range, rounded to whole units first (a heart rate of 139.6
+    /// is inside 140–150). Bounds count as inside.
+    public func position(of value: Double) -> RangePosition {
+        let whole = value.rounded()
+        if whole < low.rounded() { return .below }
+        if whole > high.rounded() { return .above }
+        return .within
+    }
+}
+
+/// A reading below, inside or above an intensity range.
+public enum RangePosition: String, Sendable {
+    case below, within, above
 }
 
 /// One row of the program's zone table (`ProgramPlan.zones`): the guide for a phase kind.

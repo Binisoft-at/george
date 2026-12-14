@@ -3509,6 +3509,12 @@ extension LiveWorkoutController {
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    /// A phase set's heart-rate guide for the watch, only while guides are shown.
+    func phaseHeartRate(setID: UUID) -> IntensityRange? {
+        guard showsHRGuides, let ref = content.locate(setID: setID), let item = content.item(at: ref) else { return nil }
+        return item.phase?.heartRate
+    }
+
     // MARK: Chain
 
     /// Back in the foreground (or woken by the watch): the phases of the running segment that ended
@@ -3755,7 +3761,8 @@ extension LiveWorkoutController {
         guard let end else { return nil }
         let phases = PhaseChain.schedule(content, runningSetID: set.id, endsAt: end).map {
             WatchPhase(setID: $0.setID, title: $0.title, detail: phaseDetail(setID: $0.setID), round: $0.round,
-                       roundCount: $0.roundCount, startsAt: $0.startsAt, endsAt: $0.endsAt)
+                       roundCount: $0.roundCount, startsAt: $0.startsAt, endsAt: $0.endsAt,
+                       heartRate: phaseHeartRate(setID: $0.setID))
         }
         return phases.isEmpty ? nil : WatchPhaseSchedule(phases: phases, pausedRemaining: pausedRemaining)
     }

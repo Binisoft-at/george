@@ -157,8 +157,12 @@ public struct WatchPhase: Codable, Hashable, Identifiable, Sendable {
     public var roundCount: Int?
     public var startsAt: Date
     public var endsAt: Date
+    /// The phase's heart-rate guide in bpm, only while the owner shows heart-rate guides (nil from
+    /// older phones): the watch colours the live heart rate below, inside or above it.
+    public var heartRate: IntensityRange?
 
-    public init(setID: UUID, title: String, detail: String, round: Int? = nil, roundCount: Int? = nil, startsAt: Date, endsAt: Date) {
+    public init(setID: UUID, title: String, detail: String, round: Int? = nil, roundCount: Int? = nil, startsAt: Date, endsAt: Date,
+                heartRate: IntensityRange? = nil) {
         self.setID = setID
         self.title = title
         self.detail = detail
@@ -166,6 +170,7 @@ public struct WatchPhase: Codable, Hashable, Identifiable, Sendable {
         self.roundCount = roundCount
         self.startsAt = startsAt
         self.endsAt = endsAt
+        self.heartRate = heartRate
     }
 
     public var id: UUID { setID }
@@ -177,6 +182,13 @@ public struct WatchPhase: Codable, Hashable, Identifiable, Sendable {
     }
 
     public var seconds: Double { max(0, endsAt.timeIntervalSince(startsAt)) }
+
+    /// The detail without its "HR guide …" part, for a screen that shows the guide beside the live
+    /// heart rate: "Z4 · RPE 7–8 · HR guide 140–155 · Level 6" → "Z4 · RPE 7–8 · Level 6".
+    public var detailWithoutHeartRate: String {
+        guard heartRate != nil else { return detail }
+        return detail.components(separatedBy: " · ").filter { !$0.hasPrefix("HR guide ") }.joined(separator: " · ")
+    }
 }
 
 /// The rest of the running phase segment (at most 12 phases): every phone update replaces it.

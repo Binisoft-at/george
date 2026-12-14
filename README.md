@@ -45,7 +45,7 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   other apps count too.
 - **Apple Health** — workouts with the right activity type, calories, heart rate (via Watch) and effort score.
   See [docs/HEALTH.md](docs/HEALTH.md) for what Bevel can read.
-- **Apple Watch** — start workouts, check sets, rest countdown, heart rate; records the HealthKit workout.
+- **Apple Watch** — start workouts, check sets, rest countdown, heart rate on every live page (big in cardio phases, against the zone's guide); records the HealthKit workout.
 - **CSV import/export** — another AI can write programs in [George's CSV format](docs/CSV_FORMAT.md);
   the app has a "Copy prompt for another AI" button ([docs/AI_PROMPT.md](docs/AI_PROMPT.md)).
 - **Muscles** — freshness per muscle, sets per week, muscular load and a body map ([docs/MUSCLES.md](docs/MUSCLES.md)),
@@ -72,6 +72,9 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   screen, an Ember share picture and solid body figures.
 - **Thalia 1.12**: training and cardio minutes per day, and free workouts by kind
   ([docs/THALIA.md](docs/THALIA.md)).
+- **Heart rate on the watch** (1.4.1): clock, heart rate and kcal on every live page; rest, hold and
+  phase countdowns shrink to a small ring. In cardio phases the heart rate is the big number,
+  coloured against the phase's heart-rate guide.
 
 ### New in 1.3
 

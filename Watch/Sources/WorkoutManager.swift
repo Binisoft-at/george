@@ -159,6 +159,12 @@ final class WorkoutManager: NSObject {
 
     // MARK: Control
 
+    /// A demo screen (CI screenshots): made-up heart rate and kcal, no recording.
+    func showDemoMetrics(heartRate: Double, activeEnergy: Double) {
+        self.heartRate = heartRate
+        self.activeEnergy = activeEnergy
+    }
+
     func pause() {
         guard phase == .running, let session else { return }
         session.pause()

@@ -8,6 +8,8 @@ struct GeorgeWatchApp: App {
     @WKApplicationDelegateAdaptor(GeorgeWatchAppDelegate.self) private var appDelegate
 
     init() {
+        // A demo screen of a running workout (CI screenshots) runs without the phone.
+        if WatchDemoLaunch.apply() { return }
         // Activate WatchConnectivity as early as possible so a pending context or queued
         // messages from the phone are delivered right away.
         WatchConnector.shared.activate()
@@ -51,6 +53,7 @@ enum WatchBackgroundDelivery {
 final class GeorgeWatchAppDelegate: NSObject, WKApplicationDelegate {
     func applicationDidFinishLaunching() {
         MainActor.assumeIsolated {
+            guard !WatchDemoLaunch.isRunning else { return }
             WatchConnector.shared.activate()
         }
     }

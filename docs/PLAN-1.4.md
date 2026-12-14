@@ -37,8 +37,22 @@ A short plan, as the Binisoft handbook asks for. What changes, where the logic l
 - Tests: SmartTrainerTests (parse and write, matching, every progression model, stall, volume, the day, intensifier guards, applying, the brief, settings).
 - Docs: docs/SMART_TRAINER.md.
 
+## 5. Watch: heart rate on every live page (1.4.1)
+
+- The owner's ask: heart rate and the rest visible on the watch during workouts, cardio above all,
+  and no ring filling the screen.
+- GeorgeCore: `WatchPhase.heartRate` (the phase's guide, optional, so older phones and watches still
+  read each other), `IntensityRange.position(of:)` (below, inside, above), `WatchPhase.detailWithoutHeartRate`
+  and `WatchDemo` (made-up running workouts for the watch's demo screens).
+- Phone: `LiveWorkoutController.phaseHeartRate(setID:)` fills the guide while *Show heart-rate guides* is on.
+- Watch: clock, heart rate and kcal on top of every live page; rest, hold and phase rings shrink to
+  58 pt beside their lines; cardio phases show the heart rate big, green inside the guide, cyan
+  below, orange above. The watch only shows; it writes nothing.
+- Tests: WatchHeartRateTests, WatchDemoTests. CI screenshots: watch `live-cardio`, `live-rest`,
+  `live-hold`, `live-set`.
+
 ## Check and release
 
 1. Run the core tests locally (Linux).
 2. Push to main. CI builds macOS and iOS and takes the screenshots.
-3. Version 1.4.0. TestFlight only after the owner says "TestFlight ok".
+3. Version 1.4.0, then 1.4.1 for the watch pages. TestFlight starts once CI is green (the owner's standing OK).

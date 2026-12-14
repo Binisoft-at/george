@@ -137,7 +137,7 @@ since George 1.2, and the last 17 are v2. Also read (not exported): `weight_lb` 
 | `role` | row | `warm_up`, `main`, `cool_down` | Blank = `main`. `warm_up` for the warm-up before lifting |
 | `cardio_phase` (`phase_type`) | row | `warm_up`, `easy`, `zone2`, `tempo`, `hard`, `active_recovery`, `cool_down` | Exercise row: the row is a timed cardio phase. Zone row: the phase kind the guide is for |
 | `zone` (`target_zone`) | zone/phase row | text up to 12 characters | Zone label shown, e.g. `Z2` |
-| `hr_guide` (`heart_rate_guide`) | zone/phase row | `120-135` (bpm) | Heart-rate guide — orientation only, never a target George checks |
+| `hr_guide` (`heart_rate_guide`) | zone/phase row | `120-135` (bpm) | Heart-rate guide — orientation only: the watch colours the live heart rate against it, nothing is checked or logged |
 | `recovery_placement` | group | `after_each_round`, `between_rounds` | Where a group's recovery or rest goes (see Rest below) |
 | `rir` (`reps_in_reserve`, `target_rir`) | strength row | `0`–`10` or a range `2-3` | Target reps in reserve. Never written into `rpe` |
 

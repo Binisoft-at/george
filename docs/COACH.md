@@ -120,7 +120,10 @@ Each set goes **ready → working → resting**:
   for rep sets, reps left). The fatigue scales that exercise's muscular load (50 % neutral, 100 %
   ×1.4) – so freshness reflects how hard it really was.
 - Apple Watch: the same **Start set** button after a rest, the planned rest with the delta, and the
-  running total.
+  running total. Every live page keeps the clock, heart rate and kcal on top; a rest, hold or phase
+  counts down in a small ring beside what's next, never across the whole screen. In cardio phases
+  the heart rate is the big number – green inside the phase's heart-rate guide, cyan below, orange
+  above (the phone sends the guide while *Show heart-rate guides* is on; orientation only, no alerts).
 
 Rest guidelines behind the tips: rests longer than ~60–90 s are at least as good for muscle growth
 as short ones (Singer et al. 2024, Bayesian meta-analysis; Grgic et al. 2017 review), heavy compound
