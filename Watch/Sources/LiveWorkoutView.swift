@@ -184,6 +184,8 @@ private struct TopMetricsRow: View {
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
+        // Clear of the Digital Crown's scroll indicator on pages that scroll.
+        .padding(.trailing, 8)
     }
 
     static func whole(_ value: Double?) -> String {

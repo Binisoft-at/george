@@ -81,10 +81,14 @@ struct CountdownRing: View {
     var body: some View {
         let fraction = min(1, max(0, remaining / max(total, remaining, 1)))
         let clock = Format.clock(Int(remaining.rounded(.up)))
+        // Inset by half the line so the stroke stays inside the frame (a ring at a screen edge is
+        // never clipped).
         ZStack {
             Circle()
+                .inset(by: lineWidth / 2)
                 .stroke(tint.opacity(0.25), lineWidth: lineWidth)
             Circle()
+                .inset(by: lineWidth / 2)
                 .trim(from: 0, to: CGFloat(fraction))
                 .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
                 .rotationEffect(.degrees(-90))
