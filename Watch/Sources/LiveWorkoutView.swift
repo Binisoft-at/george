@@ -68,7 +68,7 @@ private struct MetricsPage: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        .containerBackground(live.kind.pageBackground, for: .tabView)
+        .background(live.kind.pageBackground.ignoresSafeArea())
         .sheet(item: $logging) { target in
             SetLogSheet(target: target, unit: unit, kind: live.kind)
                 .environment(connector)
@@ -616,7 +616,7 @@ private struct ExercisesPage: View {
                 scrollToCurrentSet(proxy, animated: true)
             }
         }
-        .containerBackground(live.kind.pageBackground, for: .tabView)
+        .background(live.kind.pageBackground.ignoresSafeArea())
         .confirmationDialog(
             steering?.exerciseName ?? "",
             isPresented: isSteering,
@@ -909,7 +909,7 @@ private struct ControlsPage: View {
         } message: {
             Text("Nothing from this workout will be saved.")
         }
-        .containerBackground(live.kind.pageBackground, for: .tabView)
+        .background(live.kind.pageBackground.ignoresSafeArea())
     }
 
     @ViewBuilder

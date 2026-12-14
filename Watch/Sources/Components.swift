@@ -45,7 +45,9 @@ extension WorkoutKind {
     /// Readable foreground on top of `tint`.
     var onTint: Color { GeorgeHex.brightness(of: colorHex) > 0.6 ? .black : .white }
 
-    /// Background for the live workout pages.
+    /// Background for the live workout pages – a plain `.background`, never
+    /// `.containerBackground(for: .tabView)`: inside the pushed live pages that bridge re-roots its
+    /// hosting view on every pass and the page loops at full CPU without ever drawing.
     var pageBackground: LinearGradient {
         LinearGradient(colors: [tint.opacity(0.45), Color.black], startPoint: .top, endPoint: .bottom)
     }
