@@ -1,0 +1,83 @@
+name: Watch debug
+
+# Temporary: launches the watch app's demo screens in the simulator and keeps, per screen, a
+# screenshot, the main thread's stack (`sample`), the app's log and any crash report. Removed once
+# the live pages draw in CI.
+
+on:
+  workflow_dispatch:
+    inputs:
+      screens:
+        description: Watch demo screens
+        default: "live-set live-launch home"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  watch:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Select Xcode
+        run: scripts/ci/select-xcode.sh
+      - name: Generate the Xcode project
+        run: scripts/ci/xcodegen.sh generate
+      - name: watchOS platform
+        run: scripts/ci/ensure-watchos.sh
+      - name: Build
+        run: scripts/ci/build.sh ios
+      - name: Launch and sample
+        env:
+          SCREENS: ${{ inputs.screens }}
+        run: |
+          . scripts/ci/lib.sh
+          out="$LOG_DIR/watch-debug"
+          mkdir -p "$out"
+          app="$DERIVED_DATA/Build/Products/Debug-watchsimulator/$WATCH_SCHEME.app"
+          ls "$app" > "$out/app-contents.txt"
+          bundle=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$app/Info.plist")
+          exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$app/Info.plist")
+          echo "bundle=$bundle exe=$exe" | tee "$out/info.txt"
+          udid=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          devices = json.load(sys.stdin)['devices']
+          watches = [d for runtime, items in devices.items() if 'watchOS' in runtime for d in items if d['name'].startswith('Apple Watch')]
+          watches.sort(key=lambda d: ('Series' not in d['name'], 'Ultra' in d['name']))
+          print(watches[0]['udid'] if watches else '')")
+          echo "udid=$udid" | tee -a "$out/info.txt"
+          xcrun simctl boot "$udid" 2>/dev/null || true
+          xcrun simctl bootstatus "$udid" -b
+          xcrun simctl install "$udid" "$app"
+          for screen in $SCREENS; do
+            xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
+            sleep 2
+            started=$(date -u +"%Y-%m-%d %H:%M:%S")
+            launched=$(xcrun simctl launch "$udid" "$bundle" -Demo -DemoScreen "$screen" 2>&1)
+            echo "$screen: $launched" | tee -a "$out/info.txt"
+            pid=$(echo "$launched" | awk -F': ' '{print $NF}' | tr -dc '0-9')
+            sleep 15
+            xcrun simctl io "$udid" screenshot "$out/$screen.png" >/dev/null 2>&1 || true
+            if [ -n "$pid" ] && ps -p "$pid" >/dev/null 2>&1; then
+              echo "$screen: pid $pid alive, cpu $(ps -o %cpu= -p "$pid")" | tee -a "$out/info.txt"
+              sample "$pid" 3 -file "$out/$screen-sample.txt" >/dev/null 2>&1 || echo "sample failed" >> "$out/info.txt"
+            else
+              echo "$screen: pid $pid gone" | tee -a "$out/info.txt"
+            fi
+            xcrun simctl spawn "$udid" log show --start "$started" --style compact \
+              --predicate "process == \"$exe\"" > "$out/$screen-log.txt" 2>&1 || true
+          done
+          find ~/Library/Logs/DiagnosticReports -name "*$exe*" -newer "$app/Info.plist" -exec cp {} "$out/" \; 2>/dev/null || true
+          ls -la "$out"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: watch-debug
+          path: ci-logs/
+          if-no-files-found: ignore
