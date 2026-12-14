@@ -2,26 +2,42 @@ import Foundation
 
 /// Made-up running workouts for the watch's demo screens (CI screenshots, `-Demo -DemoScreen <name>`):
 /// a cardio phase, a rest, a hold and a set waiting – neutral examples, never anyone's data, with
-/// the heart rate and kcal the watch shows beside them.
+/// the heart rate and kcal the watch shows beside them. Each comes as the phone sends it: a snapshot
+/// with the live workout in it.
 public struct WatchDemo: Sendable {
     public var live: WatchLiveState
     /// Beats per minute.
     public var heartRate: Double
     /// Kilocalories.
     public var activeEnergy: Double
+    /// "live-launch": shown before the first frame, as a watch relaunched mid-workout restores its
+    /// cache; every other demo arrives just after launch, as from the phone.
+    public var isRestoredAtLaunch = false
 
     /// The demo screens of a running workout.
-    public static let screens = ["live-cardio", "live-rest", "live-hold", "live-set"]
+    public static let screens = ["live-cardio", "live-launch", "live-rest", "live-hold", "live-set"]
 
     /// The demo for a screen name, its times counted from `now`; nil for any other name.
     public static func screen(_ name: String, now: Date) -> WatchDemo? {
         switch name {
         case "live-cardio": cardio(now: now)
+        case "live-launch": restoredAtLaunch(cardio(now: now))
         case "live-rest": rest(now: now)
         case "live-hold": hold(now: now)
         case "live-set": set(now: now)
         default: nil
         }
+    }
+
+    /// The phone's snapshot carrying the demo workout (no templates, no plan), made at `now`.
+    public func snapshot(at now: Date) -> WatchSnapshot {
+        WatchSnapshot(generatedAt: now, templates: [], upcoming: [], streak: nil, live: live, unit: .kg)
+    }
+
+    private static func restoredAtLaunch(_ demo: WatchDemo) -> WatchDemo {
+        var copy = demo
+        copy.isRestoredAtLaunch = true
+        return copy
     }
 
     /// Intervals: round 2 of 4 of the hard phase, 1:08 in, heart rate inside its guide.

@@ -9,7 +9,7 @@ struct GeorgeWatchApp: App {
 
     init() {
         // A demo screen of a running workout (CI screenshots) runs without the phone.
-        if WatchDemoLaunch.apply() { return }
+        if WatchDemoLaunch.applyAtLaunch() { return }
         // Activate WatchConnectivity as early as possible so a pending context or queued
         // messages from the phone are delivered right away.
         WatchConnector.shared.activate()

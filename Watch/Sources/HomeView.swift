@@ -61,7 +61,10 @@ struct HomeView: View {
             if phase == .active { connector.refresh() }
         }
         .task {
-            guard !WatchDemoLaunch.isRunning else { return }
+            guard !WatchDemoLaunch.isRunning else {
+                await WatchDemoLaunch.applyAfterLaunch()
+                return
+            }
             await workout.requestAuthorization()
         }
     }

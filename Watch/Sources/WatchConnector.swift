@@ -159,9 +159,11 @@ final class WatchConnector: NSObject, WCSessionDelegate {
         session.activate()
     }
 
-    /// A demo screen (CI screenshots): shows a made-up running workout; the phone link stays off.
-    func showDemo(_ live: WatchLiveState) {
-        self.live = live
+    /// A demo screen (CI screenshots): shows a made-up snapshot with its running workout; the phone
+    /// link stays off.
+    func showDemo(_ snapshot: WatchSnapshot) {
+        self.snapshot = snapshot
+        live = snapshot.live
     }
 
     /// Asks the phone for a fresh snapshot (throttled unless `force`).

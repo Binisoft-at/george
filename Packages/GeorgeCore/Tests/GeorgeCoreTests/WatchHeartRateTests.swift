@@ -55,8 +55,14 @@ final class WatchDemoTests: XCTestCase {
             XCTAssertGreaterThan(demo.heartRate, 0, name)
             let decoded = try WatchWire.decoder.decode(WatchLiveState.self, from: WatchWire.encoder.encode(demo.live))
             XCTAssertEqual(decoded, demo.live, name)
+            let snapshot = demo.snapshot(at: now)
+            XCTAssertEqual(snapshot.live, demo.live, name)
+            XCTAssertEqual(snapshot.generatedAt, now, name)
+            XCTAssertEqual(demo.isRestoredAtLaunch, name == "live-launch", name)
         }
         XCTAssertNil(WatchDemo.screen("home", now: now))
+        XCTAssertEqual(WatchDemo.screen("live-launch", now: now)?.live.phaseSchedule?.phases.count,
+                       WatchDemo.screen("live-cardio", now: now)?.live.phaseSchedule?.phases.count)
     }
 
     func testTheCardioDemoRunsTheSecondHardPhaseInsideItsGuide() throws {
