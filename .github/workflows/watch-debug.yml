@@ -63,6 +63,8 @@ jobs:
             pid=$(echo "$launched" | awk -F': ' '{print $NF}' | tr -dc '0-9')
             sleep 15
             xcrun simctl io "$udid" screenshot "$out/$screen.png" >/dev/null 2>&1 || true
+            sips -Z 240 "$out/$screen.png" --out "$out/$screen-small.png" >/dev/null 2>&1 || true
+            echo "PNGBEGIN $screen"; base64 -i "$out/$screen-small.png" | tr -d '\n' | fold -w 2000; echo; echo "PNGEND $screen"
             if [ -n "$pid" ] && ps -p "$pid" >/dev/null 2>&1; then
               echo "$screen: pid $pid alive, cpu $(ps -o %cpu= -p "$pid")" | tee -a "$out/info.txt"
               sample "$pid" 3 -file "$out/$screen-sample.txt" >/dev/null 2>&1 || echo "sample failed" >> "$out/info.txt"
