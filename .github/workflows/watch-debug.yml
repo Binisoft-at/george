@@ -36,6 +36,7 @@ jobs:
         env:
           SCREENS: ${{ inputs.screens }}
         run: |
+          set +e +o pipefail
           . scripts/ci/lib.sh
           out="$LOG_DIR/watch-debug"
           mkdir -p "$out"
