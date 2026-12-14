@@ -59,7 +59,10 @@ private struct MetricsPage: View {
     @State private var logging: SetLogTarget?
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
+        // Anchored to the workout's clock, never `.now`: on the watch a TimelineView's schedule feeds
+        // the Always On frame schedule, and a new schedule on every pass (`.now`) invalidates it,
+        // redraws the page and makes a new one again – an endless loop at full CPU.
+        TimelineView(.periodic(from: live.resumedAt ?? live.startedAt, by: 1)) { context in
             ScrollView {
                 content(at: context.date)
             }

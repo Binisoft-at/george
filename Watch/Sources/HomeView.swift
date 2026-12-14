@@ -259,7 +259,8 @@ private struct StartRequestRow: View {
                 }
             }
             if request.status == .waitingForPhone {
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+                // A fixed anchor, never `.now` (see MetricsPage): the schedule stays the same between passes.
+                TimelineView(.periodic(from: request.sentAt, by: 1)) { context in
                     let left = max(0, Int(request.sentAt.addingTimeInterval(WatchConnector.startLifetime).timeIntervalSince(context.date).rounded()))
                     Text(isReachable
                          ? "Sending… gives up in \(Format.clock(left))."
@@ -311,7 +312,7 @@ private struct ResumeRow: View {
                     Text(live.title)
                         .font(.caption2)
                         .lineLimit(1)
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                    TimelineView(.periodic(from: live.resumedAt ?? live.startedAt, by: 1)) { context in
                         Text(Format.clock(Int(live.elapsed(at: context.date))))
                             .font(.caption.monospacedDigit())
                     }
