@@ -51,6 +51,53 @@ struct LiveWorkoutView: View {
                 }
                 .tabViewStyle(.verticalPage)
             }
+        case "f":
+            if let live = connector.live {
+                TabView(selection: $page) {
+                    MetricsPage(live: live, unit: .kg) {}.tag(Page.metrics)
+                    ExercisesPage(live: live, unit: .kg).tag(Page.exercises)
+                    ControlsPage(live: live) {}.tag(Page.controls)
+                }
+                .tabViewStyle(.verticalPage)
+            }
+        case "g":
+            if let live = connector.live {
+                TabView(selection: $page) {
+                    MetricsPage(live: live, unit: .kg) {}.tag(Page.metrics)
+                    ExercisesPage(live: live, unit: .kg).tag(Page.exercises)
+                }
+                .tabViewStyle(.verticalPage)
+            }
+        case "h":
+            if let live = connector.live {
+                TabView(selection: $page) {
+                    MetricsPage(live: live, unit: .kg) {}.tag(Page.metrics)
+                    ControlsPage(live: live) {}.tag(Page.controls)
+                }
+                .tabViewStyle(.verticalPage)
+            }
+        case "i":
+            VStack {
+                Text("Variant I")
+                Button("Primary") {}
+                    .handGestureShortcut(.primaryAction)
+            }
+        case "j":
+            if let live = connector.live {
+                TabView(selection: $page) {
+                    MetricsPage(live: live, unit: .kg) {}.tag(Page.metrics)
+                }
+                .tabViewStyle(.verticalPage)
+                .navigationTitle(live.title)
+            }
+        case "k":
+            if let live = connector.live {
+                TabView(selection: $page) {
+                    MetricsPage(live: live, unit: .kg) {}.tag(Page.metrics)
+                }
+                .tabViewStyle(.verticalPage)
+                .sheet(isPresented: $showingEnd) { Text("Sheet") }
+            }
         default:
             full
         }
