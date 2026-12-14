@@ -13,7 +13,51 @@ struct LiveWorkoutView: View {
     @State private var showingEnd = false
     @State private var pendingFinish: PendingFinish?
 
+    /// Experiment only: which part of the page to build.
+    private static let variant: String = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard let index = arguments.firstIndex(of: "-DemoVariant"), index + 1 < arguments.count else { return "" }
+        return arguments[index + 1]
+    }()
+
     var body: some View {
+        switch Self.variant {
+        case "a":
+            Text("Variant A")
+        case "b":
+            TabView(selection: $page) {
+                Text("Page 1").tag(Page.metrics)
+                Text("Page 2").tag(Page.exercises)
+                Text("Page 3").tag(Page.controls)
+            }
+            .tabViewStyle(.verticalPage)
+        case "c":
+            if let live = connector.live {
+                TabView(selection: $page) {
+                    MetricsPage(live: live, unit: .kg) {}
+                        .tag(Page.metrics)
+                }
+                .tabViewStyle(.verticalPage)
+            }
+        case "d":
+            if let live = connector.live {
+                MetricsPage(live: live, unit: .kg) {}
+            }
+        case "e":
+            if let live = connector.live {
+                TabView(selection: $page) {
+                    ExercisesPage(live: live, unit: .kg).tag(Page.exercises)
+                    ControlsPage(live: live) {}.tag(Page.controls)
+                }
+                .tabViewStyle(.verticalPage)
+            }
+        default:
+            full
+        }
+    }
+
+    @ViewBuilder
+    private var full: some View {
         if let live = connector.live {
             let unit = connector.snapshot?.unit ?? .kg
             TabView(selection: $page) {

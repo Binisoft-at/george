@@ -58,7 +58,8 @@ jobs:
             xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
             sleep 2
             started=$(date -u +"%Y-%m-%d %H:%M:%S")
-            launched=$(xcrun simctl launch "$udid" "$bundle" -Demo -DemoScreen "$screen" 2>&1)
+            name=${screen%%+*}; variant=""; [ "$name" != "$screen" ] && variant=${screen#*+}
+            launched=$(xcrun simctl launch "$udid" "$bundle" -Demo -DemoScreen "$name" -DemoVariant "${variant:-none}" 2>&1)
             echo "$screen: $launched" | tee -a "$out/info.txt"
             pid=$(echo "$launched" | awk -F': ' '{print $NF}' | tr -dc '0-9')
             sleep 15
