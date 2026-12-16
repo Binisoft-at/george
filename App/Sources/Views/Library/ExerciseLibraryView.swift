@@ -234,7 +234,7 @@ struct ExerciseDetailView: View {
                             if let url = URL(string: link), let thumb = TutorialLinks.youtubeThumbnail(for: url) {
                                 AsyncImage(url: thumb) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.1) }
                                     .frame(width: 80, height: 45)
-                                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             }
                             Text(link).font(.caption).lineLimit(2).foregroundStyle(.primary)
                             Spacer()
@@ -501,7 +501,7 @@ struct ExerciseProgressChart: View {
                                 .font(.caption.weight(.semibold))
                         }
                         .padding(6)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
             }
         }

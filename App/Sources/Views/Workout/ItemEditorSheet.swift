@@ -286,7 +286,7 @@ struct ItemEditorSheet: View {
                             Color.secondary.opacity(0.1)
                         }
                         .frame(width: 64, height: 36)
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
                     Text(link)
                         .font(.caption)

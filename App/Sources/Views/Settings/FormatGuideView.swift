@@ -187,7 +187,7 @@ struct MarkdownBlocksView: View {
                     .font(.caption.monospaced())
                     .padding(10)
             }
-            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         case .table(let header, let rows):
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {

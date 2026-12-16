@@ -124,6 +124,9 @@ Each set goes **ready → working → resting**:
   counts down in a small ring beside what's next, never across the whole screen. In cardio phases
   the heart rate is the big number – green inside the phase's heart-rate guide, cyan below, orange
   above (the phone sends the guide while *Show heart-rate guides* is on; orientation only, no alerts).
+- iPhone, while the watch records: its heart rate beside the live clock (gone after 20 s without a
+  new reading), and in cardio phases big on a capsule against the phase's guide – blue below, green
+  inside, orange above. Pace & Controls also shows the watch's kcal.
 
 Rest guidelines behind the tips: rests longer than ~60–90 s are at least as good for muscle growth
 as short ones (Singer et al. 2024, Bayesian meta-analysis; Grgic et al. 2017 review), heavy compound

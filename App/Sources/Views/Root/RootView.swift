@@ -443,6 +443,31 @@ final class Router {
                     live.pause()
                 }
             }
+        case "live-cardio":
+            // Intervals with the watch recording: round 2 of 4 running, its heart rate inside the guide.
+            var content = WorkoutContent(blocks: LiveCardioDemo.blocks())
+            let steps = Array(content.phaseSteps().prefix(3))
+            let ran = steps.reduce(0) { $0 + $1.seconds }
+            var clock = Date().addingTimeInterval(-Double(ran) - 20)
+            let began = clock
+            for step in steps {
+                let start = clock
+                clock = clock.addingTimeInterval(Double(step.seconds))
+                content.updateSet(id: step.setID) { set in
+                    set.startedAt = start
+                    set.seconds = step.seconds
+                    set.isDone = true
+                    set.doneAt = clock
+                }
+            }
+            let session = store.makeEmptySession(program: nil, kind: .cardio, title: LiveCardioDemo.title, start: true, date: began)
+            session.content = content
+            live.start(session)
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 1_400_000_000)
+                live.startSet()
+                live.showDemoHeartRate(LiveCardioDemo.heartRate)
+            }
         case "live-flow":
             // A stretch routine: a per-side hold running (side 1 of 2).
             if let routine = RoutineLibrary.all.first(where: { $0.id == "hip-openers" }) {

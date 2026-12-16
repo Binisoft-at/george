@@ -99,6 +99,8 @@ final class LiveWorkoutController {
     private(set) var restEndsAt: Date?
     private(set) var restTotal = 0
     private(set) var heartRate: Double?
+    /// When `heartRate` came (`liveHeartRate(at:)` shows it only while readings keep coming).
+    private(set) var heartRateAt: Date?
     private(set) var watchAverageHeartRate: Double?
     private(set) var watchEnergy: Double?
     private(set) var watchIsRecording = false
@@ -727,6 +729,7 @@ final class LiveWorkoutController {
         // The watch's numbers of a workout before don't carry over (Continue Here, Undo, a relaunch):
         // the panel and Finish wait for this one's.
         heartRate = nil
+        heartRateAt = nil
         watchAverageHeartRate = nil
         watchEnergy = nil
         watchStopNotice = nil
@@ -1058,6 +1061,7 @@ final class LiveWorkoutController {
         preStart = before
         if let before { before.save(for: newSession.id) }
         heartRate = nil
+        heartRateAt = nil
         watchAverageHeartRate = nil
         watchEnergy = nil
         watchIsRecording = false
@@ -3080,7 +3084,10 @@ extension LiveWorkoutController {
 
     /// The watch's recording of the workout that runs here.
     private func receiveForRunningWorkout(_ metrics: WatchMetrics) {
-        if let hr = metrics.heartRate { heartRate = hr }
+        if let hr = metrics.heartRate, hr > 0 {
+            heartRate = hr
+            heartRateAt = Date()
+        }
         if let avg = metrics.averageHeartRate { watchAverageHeartRate = avg }
         if let energy = metrics.activeEnergy { watchEnergy = energy }
         guard metrics.isFinal else {
@@ -3507,6 +3514,22 @@ extension LiveWorkoutController {
         var parts = [phase.intensityText(showHeartRate: showsHRGuides)]
         if let load = content.set(at: ref)?.effectiveLoad, !load.isEmpty { parts.append(load) }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The watch's heart rate now: while it records this workout and its readings keep coming – a
+    /// watch taken off, out of range or stopped shows nothing rather than an old number.
+    func liveHeartRate(at date: Date) -> LiveHeartRate? {
+        guard watchIsRecording, let heartRateAt, let reading = LiveHeartRate(bpm: heartRate, receivedAt: heartRateAt),
+              reading.isFresh(at: date) else { return nil }
+        return reading
+    }
+
+    /// Screenshots (`-DemoScreen live-cardio`): the watch records and its heart rate comes in. Stamped
+    /// a minute ahead, so the reading is still current when the screenshot is taken.
+    func showDemoHeartRate(_ bpm: Double) {
+        heartRate = bpm
+        heartRateAt = Date().addingTimeInterval(60)
+        watchIsRecording = true
     }
 
     /// A phase set's heart-rate guide for the watch, only while guides are shown.

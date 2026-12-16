@@ -293,7 +293,7 @@ struct LoadHistoryChart: View {
                                 .font(.caption.weight(.semibold))
                         }
                         .padding(6)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8))
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
             }
         }

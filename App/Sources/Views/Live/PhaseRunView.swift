@@ -19,9 +19,14 @@ struct PhaseRunView: View {
         let shown = steps.first { $0.setID == currentID } ?? open.first
         VStack(spacing: 20) {
             if let shown {
-                header(shown)
+                header(shown, isHere: isHere)
                 TimelineView(.periodic(from: .now, by: 0.5)) { context in
                     VStack(spacing: 10) {
+                        if isHere, live.watchIsRecording {
+                            PhaseHeartRateCapsule(reading: live.liveHeartRate(at: context.date), guide: guide(of: shown))
+                                .padding(.bottom, Space.xxs)
+                                .transition(.scale(scale: 0.9).combined(with: .opacity))
+                        }
                         if isHere {
                             PhaseRing(date: context.date, lineWidth: 14, large: true)
                                 .frame(width: 220, height: 220)
@@ -62,7 +67,12 @@ struct PhaseRunView: View {
 
     // MARK: Parts
 
-    private func header(_ step: PhaseStep) -> some View {
+    /// The phase's heart-rate guide, while guides are shown.
+    private func guide(of step: PhaseStep) -> IntensityRange? {
+        live.showsHRGuides ? live.content.item(at: step.ref)?.phase?.heartRate : nil
+    }
+
+    private func header(_ step: PhaseStep, isHere: Bool) -> some View {
         let item = live.content.item(at: step.ref)
         let set = live.content.set(at: step.ref)
         return VStack(spacing: 4) {
@@ -78,7 +88,8 @@ struct PhaseRunView: View {
                     .foregroundStyle(.secondary)
             }
             if let phase = item?.phase {
-                let guide = phase.intensityText(showHeartRate: live.showsHRGuides)
+                // While the watch records, the heart-rate guide sits beside its number instead.
+                let guide = phase.intensityText(showHeartRate: live.showsHRGuides && !(isHere && live.watchIsRecording))
                 if !guide.isEmpty {
                     Text(guide)
                         .font(.subheadline.weight(.semibold))

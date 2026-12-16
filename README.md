@@ -75,6 +75,9 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
 - **Heart rate on the watch** (1.4.1): clock, heart rate and kcal on every live page; rest, hold and
   phase countdowns shrink to a small ring. In cardio phases the heart rate is the big number,
   coloured against the phase's heart-rate guide.
+- **Heart rate on the iPhone** (1.4.2): while the watch records, live mode shows its heart rate
+  beside the clock, and big against the guide in cardio phases. The set list got calmer: last
+  time's numbers on the set that's due, one check per done set, "BW" for body-weight exercises.
 
 ### New in 1.3
 

@@ -242,19 +242,20 @@ struct LiveWorkoutView: View {
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }
+                    let pageHasHeartRate = pageShowsHeartRate
                     TimelineView(.periodic(from: .now, by: 1)) { context in
-                        HStack(spacing: 8) {
+                        let reading = pageHasHeartRate ? nil : live.liveHeartRate(at: context.date)
+                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
                             Text(Format.clock(Int(live.elapsed(at: context.date))))
                                 .font(.metric(.title2))
                                 .monospacedDigit()
                                 .foregroundStyle(live.isPaused ? Color.secondary : Color.primary)
-                            if let hr = live.heartRate {
-                                Label("\(Int(hr))", systemImage: "heart.fill")
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.pink)
-                                    .symbolEffect(.pulse)
+                            if let reading {
+                                TopBarHeartRate(reading: reading)
+                                    .transition(.scale(scale: 0.85).combined(with: .opacity))
                             }
                         }
+                        .animation(.snappy, value: reading == nil)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -506,6 +507,13 @@ struct LiveWorkoutView: View {
               let position = live.content.roundPosition(of: ref),
               let rounds = CoachScript.roundText(position.round, of: position.count) else { return nil }
         return "\(rounds) · \(row.detail)"
+    }
+
+    /// The page in view runs the cardio phase that's on: it shows the heart rate big against the
+    /// phase's guide, so the top bar doesn't repeat it.
+    private var pageShowsHeartRate: Bool {
+        guard let page = focusedPage, page.segment.isPhases, let current = live.currentSet?.id else { return false }
+        return live.content.phaseSteps(of: page.segment).contains { $0.setID == current }
     }
 
     /// The page of the exercise being looked at (the first page when there's none).
@@ -839,30 +847,55 @@ struct TutorialRow: View {
     /// The exercise's own link, else the one saved in the library for this exercise.
     private var link: String? { item.links.first ?? userLinks.first }
 
+    @State private var showsSteps = false
+
     var body: some View {
-        HStack(spacing: 10) {
-            Button {
-                if let link, let url = URL(string: link) {
-                    actions.tutorial(url)
-                } else if let url = TutorialLinks.youtubeSearch(for: item.name, kind: item.kind ?? live.session?.kind) {
-                    actions.tutorial(url)
+        // Stretches, yoga and mobility show their steps above (HowToCard).
+        let steps = library.exercise(for: item).flatMap { $0.steps.isEmpty || $0.needsGuidance ? nil : $0.steps } ?? []
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(spacing: 10) {
+                Button {
+                    if let link, let url = URL(string: link) {
+                        actions.tutorial(url)
+                    } else if let url = TutorialLinks.youtubeSearch(for: item.name, kind: item.kind ?? live.session?.kind) {
+                        actions.tutorial(url)
+                    }
+                } label: {
+                    Label(link == nil ? "Find Tutorial" : "Watch Tutorial", systemImage: "play.rectangle.fill")
                 }
-            } label: {
-                Label(link == nil ? "Find Tutorial" : "Watch Tutorial", systemImage: "play.rectangle.fill")
+                .buttonStyle(.glass)
+                .tint(.red)
+                if !steps.isEmpty {
+                    Button {
+                        withAnimation(.snappy) { showsSteps.toggle() }
+                    } label: {
+                        Label("How to", systemImage: showsSteps ? "chevron.up" : "list.number")
+                            .contentTransition(.symbolEffect(.replace))
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityHint(showsSteps ? "Hides the steps" : "Shows the steps")
+                }
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.glass)
-            .tint(.red)
-            // Stretches, yoga and mobility show their steps above (HowToCard).
-            if let exercise = library.exercise(for: item), !exercise.steps.isEmpty, !exercise.needsGuidance {
-                DisclosureGroup("How to") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(Array(exercise.steps.enumerated()), id: \.offset) { index, step in
-                            Text("\(index + 1). \(step)").font(.callout)
+            .font(.subheadline.weight(.semibold))
+            if showsSteps {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                        HStack(alignment: .firstTextBaseline, spacing: 10) {
+                            Text("\(index + 1)")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(minWidth: 18)
+                            Text(step)
+                                .font(.callout)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
-                    .padding(.top, 4)
                 }
-                .font(.subheadline.weight(.semibold))
+                .padding(Space.s)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
@@ -1007,7 +1040,9 @@ struct LiveSetRow: View {
                             .font(.caption.weight(.semibold))
                             .foregroundStyle(set.outcome == .stopped ? Color.orange : Color.secondary)
                     }
-                    if let previous {
+                    // Last time sits on the set that's due (the sets after it start from last
+                    // time's numbers already); the best for the reps stays on every set still to do.
+                    if let previous, showsHistory {
                         Button {
                             actions.history(item.exerciseKey, item.name)
                         } label: {
@@ -1094,6 +1129,8 @@ struct LiveSetRow: View {
         .animation(.snappy, value: isCurrent)
     }
 
+    private var showsHistory: Bool { isCurrent && !set.isDone }
+
     /// "Skipped", "Stopped 2:10" for a set closed without being done.
     private var closedText: String? {
         guard !set.isDone else { return nil }
@@ -1140,7 +1177,8 @@ struct LiveSetRow: View {
     }
 }
 
-/// Number circle: filled with a check when done, ringed when current, plain when open.
+/// Number circle: ringed when current, a soft accent when done, plain when open. The row's tick on
+/// the right is its one "done" mark, so the number stays – no second checkmark.
 struct SetStateBadge: View {
     let index: String
     let isDone: Bool
@@ -1149,16 +1187,11 @@ struct SetStateBadge: View {
     var body: some View {
         ZStack {
             Circle()
-                .fill(isDone ? Color.accentColor : (isCurrent ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12)))
-            if isDone {
-                Image(systemName: "checkmark")
-                    .font(.system(size: 14, weight: .heavy))
-                    .foregroundStyle(.white)
-            } else {
-                Text(index)
-                    .font(.headline)
-                    .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary)
-            }
+                .fill(isDone ? Color.accentColor.opacity(0.14) : (isCurrent ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12)))
+            Text(index)
+                .font(.headline)
+                .monospacedDigit()
+                .foregroundStyle(isDone || isCurrent ? Color.accentColor : Color.secondary)
         }
         .frame(width: 34, height: 34)
         .overlay {
@@ -1309,14 +1342,24 @@ struct ValueTiles: View {
 
     private func text(for field: SetField) -> String {
         if field == .weight && usesBand { return band?.label ?? set.effectiveLoad ?? "–" }
+        if field == .weight && isBodyWeight { return "BW" }
         guard let value = set.value(field, inSession: true) else { return "–" }
         return field == .weight ? Format.number(live.unit.fromKilograms(value)) : Format.number(value)
+    }
+
+    /// A body-weight exercise without added weight: its weight is the body ("BW"), not a gap; + adds
+    /// weight on top.
+    private var isBodyWeight: Bool {
+        guard (set.value(.weight, inSession: true) ?? 0) == 0 else { return false }
+        let equipment = (item.equipment ?? "").lowercased()
+        return equipment == "body only" || equipment.contains("bodyweight") || equipment.contains("body weight")
+            || live.session?.kind == .bodyweight
     }
 
     private func caption(for field: SetField) -> String {
         switch field {
         case .reps: return "reps"
-        case .weight: return usesBand ? "band" : live.unit.rawValue
+        case .weight: return usesBand ? "band" : (isBodyWeight ? "body weight" : live.unit.rawValue)
         case .seconds: return "sec"
         case .meters: return "m"
         case .rpe: return "RPE"
@@ -1326,7 +1369,7 @@ struct ValueTiles: View {
     private func accessibilityName(for field: SetField) -> String {
         switch field {
         case .reps: return "Reps"
-        case .weight: return usesBand ? "Band" : "Weight in \(live.unit == .kg ? "kilograms" : "pounds")"
+        case .weight: return usesBand ? "Band" : (isBodyWeight ? "Added weight" : "Weight in \(live.unit == .kg ? "kilograms" : "pounds")")
         case .seconds: return "Seconds"
         case .meters: return "Meters"
         case .rpe: return "RPE"

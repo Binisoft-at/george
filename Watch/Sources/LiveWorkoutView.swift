@@ -240,7 +240,7 @@ private struct HeartRateHero: View {
             .lineLimit(1)
             .minimumScaleFactor(0.6)
             if let guide {
-                Text(position.map { "\($0.word) \(guide.text)" } ?? "Guide \(guide.text)")
+                Text(LiveHeartRate.guideLine(guide, position: position))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(position?.tint ?? .secondary)
                     .monospacedDigit()
@@ -250,15 +250,7 @@ private struct HeartRateHero: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(accessibilityText(value: value, position: position)))
-    }
-
-    private func accessibilityText(value: String, position: RangePosition?) -> String {
-        var text = "Heart rate \(value)"
-        if let guide {
-            text += position.map { ", \($0.spoken) \(guide.text)" } ?? ", guide \(guide.text)"
-        }
-        return text
+        .accessibilityLabel(Text(LiveHeartRate.spoken(bpm: bpm.map { Int($0.rounded()) }, guide: guide, position: position)))
     }
 }
 
@@ -268,23 +260,6 @@ private extension RangePosition {
         case .below: .cyan
         case .within: .green
         case .above: .orange
-        }
-    }
-
-    /// "Below 140–155", "In zone 140–155", "Above 140–155".
-    var word: String {
-        switch self {
-        case .below: "Below"
-        case .within: "In zone"
-        case .above: "Above"
-        }
-    }
-
-    var spoken: String {
-        switch self {
-        case .below: "below the guide"
-        case .within: "inside the guide"
-        case .above: "above the guide"
         }
     }
 }

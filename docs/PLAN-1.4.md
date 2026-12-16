@@ -53,8 +53,25 @@ A short plan, as the Binisoft handbook asks for. What changes, where the logic l
   and `live-launch` from `WatchDemo`. A Debug build's first render of the live pages takes longer
   than the CI screenshot step waits, so the CI watch shot stays the home screen.
 
+## 6. iPhone: the watch's heart rate in live mode, and a calmer set list (1.4.2)
+
+- The owner's ask: the heart rate on the iPhone's live screen too while the watch records, and a
+  pass over the screens so nothing feels crowded.
+- GeorgeCore: `LiveHeartRate` (the watch's latest reading and when it came; gone after 20 s without
+  a new one, so a watch taken off never leaves an old number), the shared wording ("In zone
+  140–155", VoiceOver) for watch and phone, and `LiveCardioDemo` (a neutral interval workout for
+  the `live-cardio` screenshot).
+- Phone: the top bar shows ♥ and bpm beside the clock; a page of cardio phases shows the heart rate
+  big on a capsule coloured against the phase's guide (George's status colours: blue below, green
+  inside, orange above) and the top bar doesn't repeat it. Pace & Controls adds the watch's kcal.
+- Calmer live sets: "Last" only on the set that's due (the best for the reps stays on every set
+  still to do); a done set's number keeps its place and the tick on the right is its one check;
+  body-weight exercises show "BW" instead of an empty "–"; Tutorial and How to are two equal
+  buttons with the steps full width under them. The last square corners became continuous.
+- Tests: LiveHeartRateTests. Screens: `live-cardio` joins the CI screenshots.
+
 ## Check and release
 
 1. Run the core tests locally (Linux).
 2. Push to main. CI builds macOS and iOS and takes the screenshots.
-3. Version 1.4.0, then 1.4.1 for the watch pages. TestFlight starts once CI is green (the owner's standing OK).
+3. Version 1.4.0, then 1.4.1 for the watch pages, 1.4.2 for the phone's heart rate. TestFlight starts once CI is green (the owner's standing OK).
