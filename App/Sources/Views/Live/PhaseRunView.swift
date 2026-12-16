@@ -24,7 +24,6 @@ struct PhaseRunView: View {
                     VStack(spacing: 10) {
                         if isHere, live.watchIsRecording {
                             PhaseHeartRateCapsule(reading: live.liveHeartRate(at: context.date), guide: guide(of: shown))
-                                .padding(.bottom, Space.xxs)
                                 .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
                         if isHere {
@@ -45,7 +44,8 @@ struct PhaseRunView: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-                if let next = open.first(where: { $0.offset > shown.offset }) {
+                // While the phase runs here the bar at the bottom says what's next – said once.
+                if !(isHere && live.isPhaseRunning && !live.isPaused), let next = open.first(where: { $0.offset > shown.offset }) {
                     Label("Next: \(next.title) \(Format.clock(next.seconds))", systemImage: "arrow.turn.down.right")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(.secondary)
