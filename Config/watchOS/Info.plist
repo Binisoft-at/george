@@ -28,6 +28,8 @@
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>$(APP_BUNDLE_ID)</string>
+	<key>WKSupportsLiveActivityLaunchAttributeTypes</key>
+	<array/>
 	<key>WKBackgroundModes</key>
 	<array>
 		<string>workout-processing</string>

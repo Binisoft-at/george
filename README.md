@@ -139,7 +139,8 @@ and can't start them live.
 - **Hands-free**: Live Activity on the Lock Screen and in the Dynamic Island (what's due, the rest
   countdown, Start/Done, +15 s, skip rest), Siri and Shortcuts ("Start my workout in George",
   "Next set in George"), the Action Button, a Control Center control, Home/Lock Screen widgets
-  (next workout, streak) and a watch complication.
+  (next workout, streak) and a watch complication. On Apple Watch the Live Activity is a small
+  card of its own (set, exercise, countdown); tapping it opens George on the watch (1.4.3).
 - **Apple Watch as a remote**: log the reps and weight you really did, lower the weight, do another
   exercise now, skip, mute, answer the coach's questions, energy check-in, a summary after saving;
   the set is the hero, Double Tap for Start/Done (Resume while paused), wrist taps for 3-2-1 and a

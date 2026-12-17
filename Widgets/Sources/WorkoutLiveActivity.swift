@@ -6,11 +6,14 @@ import WidgetKit
 /// The running workout on the Lock Screen and in the Dynamic Island: what's due now, set n of m,
 /// the rest or hold countdown, and the buttons (Start/Done, +15 s, Skip rest). The buttons run
 /// their intents in the app (LiveActivityIntent), which updates the activity.
+///
+/// On Apple Watch (Smart Stack) and in CarPlay it's the small card instead; tapping it on the watch
+/// opens George there (`WKSupportsLiveActivityLaunchAttributeTypes` in the watch app's Info.plist).
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
             let shown = context.state.shown(isStale: context.isStale)
-            WorkoutLockScreenView(attributes: context.attributes, state: shown.state, isStale: shown.isStale)
+            WorkoutActivityContent(attributes: context.attributes, state: shown.state, isStale: shown.isStale)
                 .activitySystemActionForegroundColor(WidgetStyle.accent)
         } dynamicIsland: { context in
             // A cardio phase that ran out while the app slept: the next one, which started by itself.
@@ -58,6 +61,24 @@ struct WorkoutLiveActivity: Widget {
                 LiveMinimal(state: state, symbol: attributes.symbol, isStale: isStale)
             }
             .keylineTint(WidgetStyle.accent)
+        }
+        .supplementalActivityFamilies([.small])
+    }
+}
+
+/// The Lock Screen card on iPhone, the small card on Apple Watch and in CarPlay.
+struct WorkoutActivityContent: View {
+    @Environment(\.activityFamily) private var family
+    let attributes: WorkoutActivityAttributes
+    let state: WorkoutActivityAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        switch family {
+        case .small:
+            WorkoutSmallView(attributes: attributes, state: state, isStale: isStale)
+        default:
+            WorkoutLockScreenView(attributes: attributes, state: state, isStale: isStale)
         }
     }
 }
@@ -107,6 +128,107 @@ struct WorkoutLockScreenView: View {
             LiveActions(state: state, isStale: isStale)
         }
         .padding(16)
+    }
+}
+
+// MARK: - Apple Watch (Smart Stack) and CarPlay
+
+/// The small card, about 150–200 × 70–80 pt on the watch: where you are, what's due, and the
+/// countdown, big enough to read at a glance. No buttons – a tap opens George on the watch, which
+/// logs the set (in CarPlay buttons wouldn't work anyway).
+struct WorkoutSmallView: View {
+    let attributes: WorkoutActivityAttributes
+    let state: WorkoutActivityAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 6) {
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: 4) {
+                    Image(systemName: state.isPaused ? "pause.fill" : attributes.symbol)
+                        .foregroundStyle(WidgetStyle.accent)
+                    Text(position)
+                        .foregroundStyle(.secondary)
+                }
+                .font(.caption2.weight(.semibold))
+                .lineLimit(1)
+                Text(state.allSetsDone ? "All sets done" : state.exercise)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if !detail.isEmpty {
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            SmallCountdown(state: state, isStale: isStale)
+        }
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// "Set 2 of 4", the cardio phase ("Hard 2/4"), or the workout's name.
+    private var position: String {
+        if state.allSetsDone { return attributes.title }
+        if state.isPaused { return "Paused" }
+        if let caption = state.caption { return caption }
+        return state.setPosition.isEmpty ? attributes.title : state.setPosition
+    }
+
+    /// "8 × 60 kg", "Next: Active recovery 3:00" in a cardio phase, or the sets done at the end.
+    private var detail: String {
+        if state.allSetsDone { return "\(state.completedSets) of \(state.totalSets) sets" }
+        if state.caption != nil, let next = state.nextLine { return next }
+        return state.setLine
+    }
+}
+
+/// The small card's trailing number: the rest or hold countdown, "Go" once a rest ran out, else
+/// the sets done.
+private struct SmallCountdown: View {
+    let state: WorkoutActivityAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            if let label {
+                Text(label)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            value
+                .font(.title3.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(WidgetStyle.accent)
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private var value: some View {
+        if let countdown = state.countdown, !isStale, !state.isPaused {
+            Text(timerInterval: countdown.interval, countsDown: true)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 60, alignment: .trailing)
+        } else if isStale, state.restEndsAt != nil, !state.isPaused {
+            Text("Go")
+        } else {
+            Text("\(state.completedSets)/\(state.totalSets)")
+        }
+    }
+
+    /// "Rest", "Hold", "Side 1 of 2", "Sets" – none for a cardio phase, whose name is on the left.
+    private var label: String? {
+        if let countdown = state.countdown, !isStale, !state.isPaused {
+            if countdown.isRest { return "Rest" }
+            return state.caption == nil ? state.holdCaption : nil
+        }
+        if isStale, state.restEndsAt != nil, !state.isPaused { return "Rest over" }
+        return "Sets"
     }
 }
 

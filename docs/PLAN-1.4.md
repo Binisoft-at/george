@@ -70,8 +70,23 @@ A short plan, as the Binisoft handbook asks for. What changes, where the logic l
   buttons with the steps full width under them. The last square corners became continuous.
 - Tests: LiveHeartRateTests. Screens: `live-cardio` joins the CI screenshots.
 
+## 7. Watch: the iPhone's Live Activity opens George (1.4.3)
+
+- The owner's report: a workout started on the iPhone showed only a card on the watch (the kind's
+  symbol and "7/27") whose tap offered "Open on iPhone". That card is watchOS's copy of the
+  iPhone's Live Activity, built from the Dynamic Island's two compact views.
+- The watch app now declares `WKSupportsLiveActivityLaunchAttributeTypes` (empty: every George
+  Live Activity), so a tap opens George on the watch; it goes straight to the running workout
+  (`NSUserActivityTypeLiveActivity`), also when the live pages were closed before.
+- The Live Activity has its own small card (`.supplementalActivityFamilies([.small])`) for the
+  Smart Stack and CarPlay: set n of m or the cardio phase, the exercise, the set or what's next,
+  and the countdown big on the right. No buttons: a tap opens George on the watch.
+- The iPhone logs when it couldn't start George on the watch (watch locked or off the wrist,
+  Health access not granted there) instead of dropping the reason.
+- Checked on the device only: the Smart Stack card and the launch can't be drawn in CI.
+
 ## Check and release
 
 1. Run the core tests locally (Linux).
 2. Push to main. CI builds macOS and iOS and takes the screenshots.
-3. Version 1.4.0, then 1.4.1 for the watch pages, 1.4.2 for the phone's heart rate. TestFlight starts once CI is green (the owner's standing OK).
+3. Version 1.4.0, then 1.4.1 for the watch pages, 1.4.2 for the phone's heart rate, 1.4.3 for the watch's Live Activity. TestFlight starts once CI is green (the owner's standing OK).

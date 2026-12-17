@@ -533,9 +533,17 @@ final class HealthKitManager {
     }
 
     /// Launch the watch app with a workout configuration so it starts recording heart rate.
+    /// A refusal (watch locked or off the wrist, Health access not granted on the watch) goes to the
+    /// log; the iPhone workout runs either way, and the watch's Live Activity still opens George there.
     func startWatchWorkout(kind: WorkoutKind) {
         guard isAvailable else { return }
-        healthStore.startWatchApp(with: kind.healthConfiguration()) { _, _ in }
+        healthStore.startWatchApp(with: kind.healthConfiguration()) { started, error in
+            guard !started else { return }
+            let reason = error?.localizedDescription ?? "no reason given"
+            Task { @MainActor in
+                AppLog.warning("Apple Watch: George didn't start there – \(reason)", category: "health")
+            }
+        }
     }
     #endif
 }

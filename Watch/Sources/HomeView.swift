@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 import GeorgeCore
 
 struct HomeView: View {
@@ -59,6 +60,15 @@ struct HomeView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { connector.refresh() }
+        }
+        // Opened from the iPhone's Live Activity in the Smart Stack: straight to the running workout
+        // (also when the live pages were closed before). Without one yet, the phone's next live state
+        // opens them.
+        .onContinueUserActivity(NSUserActivityTypeLiveActivity) { _ in
+            connector.refresh()
+            guard connector.live != nil else { return }
+            shownSummary = nil
+            showingLive = true
         }
         .task {
             guard !WatchDemoLaunch.isRunning else {
