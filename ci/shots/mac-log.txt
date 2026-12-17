@@ -1,0 +1,772 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-17 21:39:28.778 A  George[58758:2686b] (libsystem_info.dylib) Retrieve User by ID
+2026-12-17 21:39:28.779 A  George[58758:2686b] (libsystem_info.dylib) Resolve user group list
+2026-12-17 21:39:28.780 A  George[58758:2686b] (libsystem_info.dylib) Membership API: translate identifier
+2026-12-17 21:39:29.545 A  George[58758:2686e] (libsystem_info.dylib) Retrieve User by ID
+2026-12-17 21:39:29.554 Df George[58758:2686e] [com.apple.xpc:connection] [0x10366d0a0] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-12-17 21:39:29.554 Df George[58758:26885] [com.apple.xpc:connection] [0x10366d680] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.agent
+2026-12-17 21:39:29.595 Df George[58758:2686e] (libMobileGestalt.dylib) No persisted cache on this platform.
+2026-12-17 21:39:29.604 Df George[58758:2686e] [com.apple.UserNotifications:Connections] [at.binisoft.george] Creating a user notification center
+2026-12-17 21:39:29.604 Df George[58758:26885] [com.apple.TipKit:TipKit • Log] Tips configuring shared environment
+2026-12-17 21:39:29.604 Df George[58758:26885] [com.apple.TipKit:TipKit • Log] Tips configuring shared datastore
+2026-12-17 21:39:29.611 Df George[58758:26886] [com.apple.xpc:connection] [0x103671b40] activating connection: mach=true listener=false peer=false name=com.apple.usernotifications.listener
+2026-12-17 21:39:29.768 A  George[58758:2686e] (libsystem_info.dylib) Membership API: translate identifier
+2026-12-17 21:39:29.817 Df George[58758:26887] [com.apple.TipKit:TipKit • Datastore] <private>
+2026-12-17 21:39:30.555 Df George[58758:2686e] [com.apple.UserNotifications:Connections] [at.binisoft.george] Setting 1 notification categories
+2026-12-17 21:39:30.561 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5d680] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:30.575 Df George[58758:26886] [com.apple.xpc:connection] [0xb04d5d680] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:30.579 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5d7c0] activating connection: mach=true listener=false peer=false name=com.apple.coreservices.launchservicesd
+2026-12-17 21:39:30.584 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5d900] activating connection: mach=true listener=false peer=false name=com.apple.pasteboard.1
+2026-12-17 21:39:30.587 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5da40] activating connection: mach=true listener=false peer=false name=com.apple.distributed_notifications@Uv3
+2026-12-17 21:39:30.594 E  George[58758:26886] [com.apple.appintents:General] Failed to connect to linkd to request update AppShortcut parameters, error: <private>
+2026-12-17 21:39:30.599 Df George[58758:2686e] [com.apple.AppKit:AutomaticTermination] void _NSDisableAutomaticTerminationAndLog(NSString *) No windows open yet
+2026-12-17 21:39:30.606 A  George[58758:2686e] (TCC) TCCAccessRequest() IPC
+2026-12-17 21:39:30.606 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5db80] activating connection: mach=true listener=false peer=false name=com.apple.tccd.system
+2026-12-17 21:39:30.618 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5db80] invalidated after the last release of the connection object
+2026-12-17 21:39:30.619 Df George[58758:2686e] [com.apple.SkyLight:default] server port 0x0000430b, session port 0x0000430b
+2026-12-17 21:39:30.632 Df George[58758:2686e] [com.apple.SkyLight:default] New connection 0x41d03 main
+2026-12-17 21:39:30.636 Df George[58758:2686e] [com.apple.processmanager:front-35286506] CHECKIN: pid=58758
+2026-12-17 21:39:30.648 Df George[58758:2686e] [com.apple.processmanager:front-35286506] CHECKEDIN: pid=58758 asn=0x0-0x33033 foreground=1
+2026-12-17 21:39:30.649 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5db80] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:39:30.649 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5db80] Connection returned listener port: 0x4a03
+2026-12-17 21:39:30.651 Df George[58758:2686e] [com.apple.processmanager:front-35286506] FRONTLOGGING: version 1
+2026-12-17 21:39:30.651 Df George[58758:2686e] [com.apple.processmanager:front-35286506] Registered, pid=58758 ASN=0x0,0x33033
+2026-12-17 21:39:30.652 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5dcc0] activating connection: mach=true listener=false peer=false name=com.apple.analyticsd
+2026-12-17 21:39:30.655 Df George[58758:26886] [com.apple.xpc:connection] [0xb04e2c600] activating connection: mach=false listener=false peer=true name=com.apple.xpc.anonymous.0xb04d5db80.peer[127].0xb04e2c600
+2026-12-17 21:39:30.658 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5db80] Connection returned listener port: 0x4a03
+2026-12-17 21:39:30.658 Df George[58758:2686e] [com.apple.processmanager:front-35286506] BringForward: pid=58758 asn=0x0-0x33033 bringForward=1 foreground=1 uiElement=0 launchedByLS=1 modifiersCount=1 allDisabled=1
+2026-12-17 21:39:30.658 Df George[58758:2686e] [com.apple.processmanager:front-35286506] BringFrontModifier: pid=58758 asn=0x0-0x33033 Modifier 0 hideAfter=0 hideOthers=0 dontMakeFrontmost=0 mouseDown=0/0 seed=0/0
+2026-12-17 21:39:30.658 Df George[58758:2686e] [com.apple.processmanager:front-35286506] BringForward: pid=58758 asn=0x0-0x33033
+2026-12-17 21:39:30.658 Df George[58758:2686e] [com.apple.processmanager:front-35286506] SetFrontProcess: asn=0x0-0x33033 options=0
+2026-12-17 21:39:30.659 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5de00] activating connection: mach=true listener=false peer=false name=com.apple.lsd.mapdb
+2026-12-17 21:39:30.744 Df George[58758:2686e] [com.apple.AppKit:Appearance] Current system appearance, (HLTB: 1), (SLS: 0)
+2026-12-17 21:39:30.761 Df George[58758:2686e] (libMobileGestalt.dylib) Could not get size of EAN data (IOConnectCallScalarMethod kAppleNVMeEANGetSize returned 0xE00002E2)
+2026-12-17 21:39:30.761 Df George[58758:2686e] (libMobileGestalt.dylib) Failed to copy 'aptk' from EAN
+2026-12-17 21:39:30.761 Df George[58758:2686e] (libMobileGestalt.dylib) Failed to copy APTicket properties. Falling back to default policy.
+2026-12-17 21:39:30.761 Df George[58758:2686e] (libMobileGestalt.dylib) Creating default MGSysConfigPolicy
+2026-12-17 21:39:30.762 Df George[58758:2686e] (libMobileGestalt.dylib) CFDictionaryRef copySyscfgDictionary(void) enumeration of <private> failed.
+2026-12-17 21:39:30.762 Df George[58758:2686e] (libMobileGestalt.dylib) Failed to find key <private>
+2026-12-17 21:39:30.781 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5db80] Connection returned listener port: 0x4a03
+2026-12-17 21:39:30.824 Df George[58758:2686e] [com.apple.AppKit:Appearance] Current system appearance, (HLTB: 1), (SLS: 0)
+2026-12-17 21:39:30.826 Df George[58758:2686e] [com.apple.AppKit:Appearance] Post-registration system appearance: (HLTB: 1)
+2026-12-17 21:39:30.858 Df George[58758:2686e] [com.apple.FrontBoard:Common] FBSWorkspace: endpoint monitoring is disabled.
+2026-12-17 21:39:30.858 Df George[58758:2686e] [com.apple.FrontBoard:Common] FBSWorkspace: default shell endpoint is disabled.
+2026-12-17 21:39:30.860 Df George[58758:2686e] [com.apple.runningboard:connection] Initializing connection
+2026-12-17 21:39:30.860 Df George[58758:2686e] [com.apple.runningboard:process] Removing all cached process handles
+2026-12-17 21:39:30.861 Df George[58758:26886] [com.apple.runningboard:connection] Sending handshake request attempt #1 to server
+2026-12-17 21:39:30.861 Df George[58758:26886] [com.apple.runningboard:connection] Creating connection to com.apple.runningboard
+2026-12-17 21:39:30.861 Df George[58758:26886] [com.apple.xpc:connection] [0xb04d5e1c0] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-17 21:39:30.861 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5db80] Connection returned listener port: 0x4a03
+2026-12-17 21:39:30.869 A  George[58758:268a0] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:39:30.872 Df George[58758:26886] [com.apple.runningboard:connection] Handshake succeeded
+2026-12-17 21:39:30.872 Df George[58758:26886] [com.apple.runningboard:connection] Identity resolved as app<application.at.binisoft.george.3111155.3120676(501)>
+2026-12-17 21:39:30.997 A  George[58758:26887] (AppIntents) appintents:register process
+2026-12-17 21:39:30.998 Df George[58758:26887] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:30.998 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5e300] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:30.998 Df George[58758:26887] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:39:30.998 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5e440] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:39:31.001 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5e440] Connection returned listener port: 0x8403
+2026-12-17 21:39:31.002 Df George[58758:26886] [com.apple.xpc:connection] [0xb04d5e300] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:31.002 Df George[58758:26886] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:39:31.002 Df George[58758:26886] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:31.002 A  George[58758:26886] (AppIntents) appintents:register process
+2026-12-17 21:39:31.002 Df George[58758:26886] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:31.002 Df George[58758:26886] [com.apple.xpc:connection] [0xb04d5e6c0] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:31.004 E  George[58758:26887] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:31.004 Df George[58758:26886] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:39:31.004 Df George[58758:26886] [com.apple.xpc:connection] [0xb04d5e440] Connection returned listener port: 0x8403
+2026-12-17 21:39:31.004 E  George[58758:26887] [com.apple.AppKit:Application] Error registering app with intents framework: Error Domain=NSCocoaErrorDomain Code=4097 UserInfo={NSDebugDescription=<private>}
+2026-12-17 21:39:31.006 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5e6c0] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:31.006 Df George[58758:26887] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:39:31.006 E  George[58758:26886] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:31.006 E  George[58758:26886] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:31.006 Df George[58758:26887] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:31.006 A  George[58758:26887] (AppIntents) appintents:register process
+2026-12-17 21:39:31.006 Df George[58758:26887] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:31.006 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5e940] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:31.007 Df George[58758:26887] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:39:31.007 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5e440] Connection returned listener port: 0x8403
+2026-12-17 21:39:31.008 Df George[58758:26886] [com.apple.xpc:connection] [0xb04d5e940] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:31.008 Df George[58758:26886] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:39:31.009 Df George[58758:26886] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:31.009 A  George[58758:26886] (AppIntents) appintents:register process
+2026-12-17 21:39:31.009 Df George[58758:26886] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:31.009 Df George[58758:26886] [com.apple.xpc:connection] [0xb04d5ebc0] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:31.009 E  George[58758:26887] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:31.009 E  George[58758:26887] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:31.009 Df George[58758:26886] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:39:31.009 Df George[58758:26886] [com.apple.xpc:connection] [0xb04d5e440] Connection returned listener port: 0x8403
+2026-12-17 21:39:31.011 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5ebc0] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:31.011 Df George[58758:26887] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:39:31.011 E  George[58758:26887] [com.apple.appintents:Connection] Will NOT re-try to establish the connection
+2026-12-17 21:39:31.011 E  George[58758:26886] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:31.011 E  George[58758:26886] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:31.054 A  George[58758:26887] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:31.056 Df George[58758:2686e] [com.apple.dt.xctest:Default] Registering for test daemon availability notify post.
+2026-12-17 21:39:31.057 Df George[58758:2686e] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:39:31.057 Df George[58758:2686e] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:39:31.058 Df George[58758:2686e] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:39:31.816 A  George[58758:2686e] (CoreFoundation) Loading Preferences From System CFPrefsD
+2026-12-17 21:39:31.826 Df George[58758:2686e] (libMobileGestalt.dylib) couldn't load support library
+2026-12-17 21:39:31.826 Df George[58758:2686e] (libMobileGestalt.dylib) called dummy function!
+2026-12-17 21:39:31.829 Df George[58758:2686e] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.gms.availability.notification
+2026-12-17 21:39:31.829 Df George[58758:2686e] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.os-eligibility-domain.change.greymatter
+2026-12-17 21:39:31.829 Df George[58758:2686e] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.language.changed
+2026-12-17 21:39:31.830 Df George[58758:2686e] [com.apple.WritingTools:Default] isAvailable value changed: isMDMAllowed = true, gmAvailable (current) = false
+2026-12-17 21:39:31.833 A  George[58758:2686e] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:31.911 Df George[58758:2686e] [com.apple.AppKit:Appearance] NSApp cache appearance:
+-NSRequiresAquaSystemAppearance: 0
+-appearance: (null)
+-effectiveAppearance: <NSCompositeAppearance: 0xb04c4d860
+ (
+    "<NSAquaAppearance: 0xb04c4d7c0>",
+    "<NSSystemAppearance: 0xb04c4d720>"
+)>
+2026-12-17 21:39:31.959 A  George[58758:2686e] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:31.959 A  George[58758:2686e] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:32.043 Df George[58758:26886] [com.apple.xpc:connection] [0xb04d5f0c0] activating connection: mach=true listener=false peer=false name=com.apple.dock.fullscreen
+2026-12-17 21:39:32.072 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f200] activating connection: mach=true listener=false peer=false name=com.apple.fonts
+2026-12-17 21:39:32.276 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f340] activating connection: mach=true listener=false peer=false name=com.apple.appkit.restoration_storage
+2026-12-17 21:39:32.279 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f480] activating connection: mach=true listener=false peer=false name=com.apple.coreservices.appleevents
+2026-12-17 21:39:32.280 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5db80] Connection returned listener port: 0x4a03
+2026-12-17 21:39:32.281 Df George[58758:2686e] [com.apple.processmanager:front-35286506] SignalReady: pid=58758 asn=0x0-0x33033
+2026-12-17 21:39:32.282 Df George[58758:2686e] [com.apple.processmanager:front-35286506] SIGNAL: pid=58758 asn=0x0x-0x33033
+2026-12-17 21:39:32.286 A  George[58758:2686e] (CoreFoundation) Loading Preferences From System CFPrefsD
+2026-12-17 21:39:32.302 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f840] activating connection: mach=false listener=false peer=false name=com.apple.ViewBridgeAuxiliary
+2026-12-17 21:39:32.327 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f700] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-17 21:39:32.328 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f5c0] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:39:32.328 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f5c0] Connection returned listener port: 0xeb03
+2026-12-17 21:39:32.335 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f840] invalidated after the last release of the connection object
+2026-12-17 21:39:32.337 Df George[58758:2686e] [com.apple.AppKit:AutomaticTermination] void _NSDisableAutomaticTerminationAndLog(NSString *) Restoring windows
+2026-12-17 21:39:32.345 Df George[58758:2686e] [com.apple.AppKit:StateRestoration] -[NSApplication _reopenWindowsAsNecessaryIncludingRestorableState:withFullFidelity:completionHandler:] shouldRestoreState=1 hasPersistentStateToRestore=0 shouldStillRestoreStateAfterPrompting=0
+2026-12-17 21:39:32.345 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f840] activating connection: mach=true listener=false peer=false name=com.apple.window_proxies
+2026-12-17 21:39:32.346 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5f840] invalidated because the current process cancelled the connection by calling xpc_connection_cancel()
+2026-12-17 21:39:32.347 Df George[58758:2686e] [com.apple.AppKit:AutomaticTermination] void _NSEnableAutomaticTerminationAndLog(NSString *) Restoring windows
+2026-12-17 21:39:32.383 Df George[58758:26887] [com.apple.corespotlight:index] (<private>) deleteSearchableItemsWithDomainIdentifiers, protectionClass:(null), domainIdentifiers number:1
+2026-12-17 21:39:32.385 A  George[58758:26887] (CoreSpotlight) delete-domains
+2026-12-17 21:39:32.386 Df George[58758:26887] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:32.386 Df George[58758:26887] (CoreSpotlight) sConnectionName: com.apple.spotlight.IndexAgent
+2026-12-17 21:39:32.386 Df George[58758:26887] (CoreSpotlight) Start service name com.apple.spotlight.IndexAgent
+2026-12-17 21:39:32.386 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5f840] activating connection: mach=true listener=false peer=false name=com.apple.spotlight.IndexAgent
+2026-12-17 21:39:32.454 Df George[58758:26887] [com.apple.BoardServices:XPCErrors] [C:1] Alloc <private>
+2026-12-17 21:39:32.454 Df George[58758:26887] [com.apple.xpc:connection] [0xb04d5f980] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-17 21:39:32.617 Df George[58758:2686e] [com.apple.AppKit:Screen] NSApplication._react(to:) dock
+2026-12-17 21:39:32.617 Df George[58758:2686e] [com.apple.AppKit:Screen] NSApplication._react(to:) reactions=83
+2026-12-17 21:39:32.657 Df George[58758:2686e] [com.apple.xpc:connection] [0xb04d5fc00] activating connection: mach=false listener=false peer=false name=com.apple.hiservices-xpcservice
+2026-12-17 21:39:32.929 A  George[58758:2689f] (CoreSpotlight) end-index-batch
+2026-12-17 21:39:32.965 Df George[58758:2689f] [com.apple.corespotlight:index] *warn* MailCS ======%%% _setMailMessageAttributes skip:1
+2026-12-17 21:39:32.966 A  George[58758:2689f] (CoreSpotlight) index-items
+2026-12-17 21:39:32.991 Df George[58758:2689f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:33.007 Df George[58758:2689f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:34.030 Df George[58758:2686e] [at.binisoft.george:app] launch: No window after launch – sending a reopen event
+2026-12-17 21:39:34.135 A  George[58758:2686e] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:34.530 A  George[58758:2686e] (CoreFoundation) Updating Key-Value Observers Of Preferences
+2026-12-17 21:39:34.679 A  George[58758:2686e] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:35.341 Df George[58758:2686e] [com.apple.AppKit:AutomaticTermination] void _NSEnableAutomaticTerminationAndLog(NSString *) No windows open yet
+2026-12-17 21:39:35.356 Df George[58758:2689f] [com.apple.UIIntelligenceSupport:xpc] establishing connection to agent
+2026-12-17 21:39:35.357 Df George[58758:2689f] [com.apple.xpc:session] [0xb04166030] Session created.
+2026-12-17 21:39:35.357 Df George[58758:2689f] [com.apple.xpc:session] [0xb04166030] Session created from connection [0xb045ef340]
+2026-12-17 21:39:35.357 Df George[58758:2689f] [com.apple.xpc:connection] [0xb045ef340] activating connection: mach=true listener=false peer=false name=com.apple.uiintelligencesupport.agent
+2026-12-17 21:39:35.357 Df George[58758:2689f] [com.apple.xpc:session] [0xb04166030] Session activated
+2026-12-17 21:39:36.900 A  George[58758:2689f] (CoreSpotlight) end-index-batch
+2026-12-17 21:39:36.907 A  George[58758:2689f] (CoreSpotlight) index-items
+2026-12-17 21:39:36.907 Df George[58758:2689f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:36.909 Df George[58758:2689f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:36.975 Df George[58758:26885] [com.apple.TipKit:TipKit • Core] <private>
+2026-12-17 21:39:36.975 Df George[58758:26885] [com.apple.TipKit:TipKit • Core] <private>
+2026-12-17 21:39:36.977 Df George[58758:26885] [com.apple.TipKit:TipKit • Core] <private>
+2026-12-17 21:39:37.363 Df George[58758:2686e] [com.apple.AppKit:AutomaticTermination] void _updateToReflectAutomaticTerminationState(void) Setting _kLSApplicationWouldBeTerminatedByTALKey=0
+2026-12-17 21:39:37.537 A  George[58758:268a0] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:39:37.947 A  George[58758:2689e] (CoreSpotlight) end-index-batch
+2026-12-17 21:39:37.947 A  George[58758:2689e] (CoreSpotlight) index-items
+2026-12-17 21:39:37.947 Df George[58758:2689e] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:37.948 Df George[58758:2689f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:40.011 Df George[58758:2689e] [com.apple.launchservices:db] NotifyToken::RegisterDispatch(user.uid.501.com.apple.LaunchServices.database) fired for session key <private>
+2026-12-17 21:39:42.420 Df George[58758:2689e] [com.apple.CoreAnalytics:client] Received configuration update from daemon (initial)
+2026-12-17 21:39:43.113 Df George[58758:2689e] [com.apple.launchservices:default] LSExceptions shared instance invalidated for timeout.
+2026-12-17 21:39:49.098 A  George[59401:26ecb] (libsystem_info.dylib) Retrieve User by ID
+2026-12-17 21:39:49.098 A  George[59401:26ecb] (libsystem_info.dylib) Resolve user group list
+2026-12-17 21:39:49.099 A  George[59401:26ecb] (libsystem_info.dylib) Membership API: translate identifier
+2026-12-17 21:39:49.229 A  George[59401:26ecc] (libsystem_info.dylib) Retrieve User by ID
+2026-12-17 21:39:49.255 Df George[59401:26ecc] [com.apple.xpc:connection] [0x10229f610] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-12-17 21:39:49.255 Df George[59401:26ed1] [com.apple.xpc:connection] [0x10229fbf0] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.agent
+2026-12-17 21:39:49.263 Df George[59401:26ecc] (libMobileGestalt.dylib) No persisted cache on this platform.
+2026-12-17 21:39:49.264 Df George[59401:26ed2] [com.apple.TipKit:TipKit • Log] Tips configuring shared environment
+2026-12-17 21:39:49.264 Df George[59401:26ed2] [com.apple.TipKit:TipKit • Log] Tips configuring shared datastore
+2026-12-17 21:39:49.264 Df George[59401:26ecc] [com.apple.UserNotifications:Connections] [at.binisoft.george] Creating a user notification center
+2026-12-17 21:39:49.266 Df George[59401:26ed1] [com.apple.xpc:connection] [0x1022a1890] activating connection: mach=true listener=false peer=false name=com.apple.usernotifications.listener
+2026-12-17 21:39:49.286 A  George[59401:26ed2] (libsystem_info.dylib) Membership API: translate identifier
+2026-12-17 21:39:49.299 Df George[59401:26ed1] [com.apple.TipKit:TipKit • Datastore] <private>
+2026-12-17 21:39:49.620 Df George[59401:26ecc] [com.apple.UserNotifications:Connections] [at.binisoft.george] Setting 1 notification categories
+2026-12-17 21:39:49.622 Df George[59401:26ed1] [com.apple.xpc:connection] [0x700d61680] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:49.630 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d617c0] activating connection: mach=true listener=false peer=false name=com.apple.coreservices.launchservicesd
+2026-12-17 21:39:49.631 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61900] activating connection: mach=true listener=false peer=false name=com.apple.pasteboard.1
+2026-12-17 21:39:49.633 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61a40] activating connection: mach=true listener=false peer=false name=com.apple.distributed_notifications@Uv3
+2026-12-17 21:39:49.640 Df George[59401:26ecc] [com.apple.AppKit:AutomaticTermination] void _NSDisableAutomaticTerminationAndLog(NSString *) No windows open yet
+2026-12-17 21:39:49.641 A  George[59401:26ecc] (TCC) TCCAccessRequest() IPC
+2026-12-17 21:39:49.642 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61b80] activating connection: mach=true listener=false peer=false name=com.apple.tccd.system
+2026-12-17 21:39:49.643 Df George[59401:26ed1] [com.apple.xpc:connection] [0x700d61680] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:49.647 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61b80] invalidated after the last release of the connection object
+2026-12-17 21:39:49.648 Df George[59401:26ecc] [com.apple.SkyLight:default] server port 0x00004f03, session port 0x00004f03
+2026-12-17 21:39:49.648 E  George[59401:26ed1] [com.apple.appintents:General] Failed to connect to linkd to request update AppShortcut parameters, error: <private>
+2026-12-17 21:39:49.656 Df George[59401:26ecc] [com.apple.SkyLight:default] New connection 0x2e213 main
+2026-12-17 21:39:49.660 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] CHECKIN: pid=59401
+2026-12-17 21:39:49.665 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] CHECKEDIN: pid=59401 asn=0x0-0x34034 foreground=1
+2026-12-17 21:39:49.666 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61b80] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:39:49.666 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61b80] Connection returned listener port: 0x4703
+2026-12-17 21:39:49.667 Df George[59401:26ed1] [com.apple.xpc:connection] [0x700dd0480] activating connection: mach=false listener=false peer=true name=com.apple.xpc.anonymous.0x700d61b80.peer[127].0x700dd0480
+2026-12-17 21:39:49.668 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] FRONTLOGGING: version 1
+2026-12-17 21:39:49.668 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] Registered, pid=59401 ASN=0x0,0x34034
+2026-12-17 21:39:49.668 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61cc0] activating connection: mach=true listener=false peer=false name=com.apple.analyticsd
+2026-12-17 21:39:49.669 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61b80] Connection returned listener port: 0x4703
+2026-12-17 21:39:49.670 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] BringForward: pid=59401 asn=0x0-0x34034 bringForward=1 foreground=1 uiElement=0 launchedByLS=1 modifiersCount=1 allDisabled=1
+2026-12-17 21:39:49.670 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] BringFrontModifier: pid=59401 asn=0x0-0x34034 Modifier 0 hideAfter=0 hideOthers=0 dontMakeFrontmost=0 mouseDown=0/0 seed=0/0
+2026-12-17 21:39:49.670 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] BringForward: pid=59401 asn=0x0-0x34034
+2026-12-17 21:39:49.670 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] SetFrontProcess: asn=0x0-0x34034 options=0
+2026-12-17 21:39:49.679 Df George[59401:26ecc] [com.apple.AppKit:Appearance] Current system appearance, (HLTB: 1), (SLS: 0)
+2026-12-17 21:39:49.687 Df George[59401:26ecc] (libMobileGestalt.dylib) Could not get size of EAN data (IOConnectCallScalarMethod kAppleNVMeEANGetSize returned 0xE00002E2)
+2026-12-17 21:39:49.687 Df George[59401:26ecc] (libMobileGestalt.dylib) Failed to copy 'aptk' from EAN
+2026-12-17 21:39:49.687 Df George[59401:26ecc] (libMobileGestalt.dylib) Failed to copy APTicket properties. Falling back to default policy.
+2026-12-17 21:39:49.687 Df George[59401:26ecc] (libMobileGestalt.dylib) Creating default MGSysConfigPolicy
+2026-12-17 21:39:49.687 Df George[59401:26ecc] (libMobileGestalt.dylib) CFDictionaryRef copySyscfgDictionary(void) enumeration of <private> failed.
+2026-12-17 21:39:49.687 Df George[59401:26ecc] (libMobileGestalt.dylib) Failed to find key <private>
+2026-12-17 21:39:49.693 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61b80] Connection returned listener port: 0x4703
+2026-12-17 21:39:49.698 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d62080] activating connection: mach=true listener=false peer=false name=com.apple.lsd.mapdb
+2026-12-17 21:39:49.702 Df George[59401:26ecc] [com.apple.AppKit:Appearance] Current system appearance, (HLTB: 1), (SLS: 0)
+2026-12-17 21:39:49.704 Df George[59401:26ecc] [com.apple.AppKit:Appearance] Post-registration system appearance: (HLTB: 1)
+2026-12-17 21:39:49.707 Df George[59401:26ecc] [com.apple.FrontBoard:Common] FBSWorkspace: endpoint monitoring is disabled.
+2026-12-17 21:39:49.707 Df George[59401:26ecc] [com.apple.FrontBoard:Common] FBSWorkspace: default shell endpoint is disabled.
+2026-12-17 21:39:49.707 Df George[59401:26ecc] [com.apple.runningboard:connection] Initializing connection
+2026-12-17 21:39:49.707 Df George[59401:26ecc] [com.apple.runningboard:process] Removing all cached process handles
+2026-12-17 21:39:49.707 Df George[59401:26ed2] [com.apple.runningboard:connection] Sending handshake request attempt #1 to server
+2026-12-17 21:39:49.707 Df George[59401:26ed2] [com.apple.runningboard:connection] Creating connection to com.apple.runningboard
+2026-12-17 21:39:49.707 Df George[59401:26ed2] [com.apple.xpc:connection] [0x700d621c0] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-17 21:39:49.707 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61b80] Connection returned listener port: 0x4703
+2026-12-17 21:39:49.708 A  George[59401:26ee7] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:39:49.709 Df George[59401:26ed2] [com.apple.runningboard:connection] Handshake succeeded
+2026-12-17 21:39:49.709 Df George[59401:26ed2] [com.apple.runningboard:connection] Identity resolved as app<application.at.binisoft.george.3111155.3120676(501)>
+2026-12-17 21:39:49.743 A  George[59401:26ee8] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:49.748 Df George[59401:26ecc] [com.apple.dt.xctest:Default] Registering for test daemon availability notify post.
+2026-12-17 21:39:49.748 Df George[59401:26ecc] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:39:49.748 Df George[59401:26ecc] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:39:49.748 Df George[59401:26ecc] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:39:49.759 A  George[59401:26ed3] (AppIntents) appintents:register process
+2026-12-17 21:39:49.759 Df George[59401:26ed3] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:49.759 Df George[59401:26ed3] [com.apple.xpc:connection] [0x700d62440] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:49.760 Df George[59401:26ed3] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:39:49.760 Df George[59401:26ed3] [com.apple.xpc:connection] [0x700d62580] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:39:49.761 Df George[59401:26ed3] [com.apple.xpc:connection] [0x700d62580] Connection returned listener port: 0xa003
+2026-12-17 21:39:49.762 Df George[59401:26ee9] [com.apple.xpc:connection] [0x700d62440] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:49.762 Df George[59401:26ee9] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:39:49.763 Df George[59401:26ee9] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:49.763 A  George[59401:26ee9] (AppIntents) appintents:register process
+2026-12-17 21:39:49.763 E  George[59401:26ed3] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:49.763 E  George[59401:26ed3] [com.apple.AppKit:Application] Error registering app with intents framework: Error Domain=NSCocoaErrorDomain Code=4097 UserInfo={NSDebugDescription=<private>}
+2026-12-17 21:39:49.763 Df George[59401:26ee9] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:49.763 Df George[59401:26ee9] [com.apple.xpc:connection] [0x700d62800] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:49.763 Df George[59401:26ee9] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:39:49.763 Df George[59401:26ee9] [com.apple.xpc:connection] [0x700d62580] Connection returned listener port: 0xa003
+2026-12-17 21:39:49.766 Df George[59401:26ee8] [com.apple.xpc:connection] [0x700d62800] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:49.766 Df George[59401:26ee8] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:39:49.766 Df George[59401:26ee8] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:49.766 A  George[59401:26ee8] (AppIntents) appintents:register process
+2026-12-17 21:39:49.766 Df George[59401:26ee8] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:49.766 Df George[59401:26ee8] [com.apple.xpc:connection] [0x700d62a80] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:49.767 E  George[59401:26ee9] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:49.767 E  George[59401:26ee9] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:49.767 Df George[59401:26ee8] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:39:49.767 Df George[59401:26ee8] [com.apple.xpc:connection] [0x700d62580] Connection returned listener port: 0xa003
+2026-12-17 21:39:49.767 Df George[59401:26ee7] [com.apple.xpc:connection] [0x700d62a80] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:49.767 Df George[59401:26ee7] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:39:49.768 Df George[59401:26ee7] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:49.768 A  George[59401:26ee7] (AppIntents) appintents:register process
+2026-12-17 21:39:49.768 Df George[59401:26ee7] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:39:49.768 Df George[59401:26ee7] [com.apple.xpc:connection] [0x700d62d00] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:39:49.768 Df George[59401:26ee7] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:39:49.768 Df George[59401:26ee7] [com.apple.xpc:connection] [0x700d62580] Connection returned listener port: 0xa003
+2026-12-17 21:39:49.768 E  George[59401:26ee8] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:49.768 E  George[59401:26ee8] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:49.768 Df George[59401:26ee8] [com.apple.xpc:connection] [0x700d62d00] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:39:49.768 Df George[59401:26ee8] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:39:49.768 E  George[59401:26ee8] [com.apple.appintents:Connection] Will NOT re-try to establish the connection
+2026-12-17 21:39:49.769 E  George[59401:26ee7] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:49.769 E  George[59401:26ee7] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:39:49.779 A  George[59401:26ee7] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:39:49.921 A  George[59401:26ecc] (CoreFoundation) Loading Preferences From System CFPrefsD
+2026-12-17 21:39:49.925 Df George[59401:26ecc] (libMobileGestalt.dylib) couldn't load support library
+2026-12-17 21:39:49.925 Df George[59401:26ecc] (libMobileGestalt.dylib) called dummy function!
+2026-12-17 21:39:49.927 Df George[59401:26ecc] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.gms.availability.notification
+2026-12-17 21:39:49.927 Df George[59401:26ecc] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.os-eligibility-domain.change.greymatter
+2026-12-17 21:39:49.927 Df George[59401:26ecc] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.language.changed
+2026-12-17 21:39:49.927 Df George[59401:26ecc] [com.apple.WritingTools:Default] isAvailable value changed: isMDMAllowed = true, gmAvailable (current) = false
+2026-12-17 21:39:49.934 A  George[59401:26ecc] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:49.945 Df George[59401:26ecc] [com.apple.AppKit:Appearance] NSApp cache appearance:
+-NSRequiresAquaSystemAppearance: 0
+-appearance: (null)
+-effectiveAppearance: <NSCompositeAppearance: 0x700c810e0
+ (
+    "<NSAquaAppearance: 0x700c81a40>",
+    "<NSSystemAppearance: 0x700c81680>"
+)>
+2026-12-17 21:39:49.952 A  George[59401:26ecc] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:49.953 A  George[59401:26ecc] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:49.987 Df George[59401:26ee9] [com.apple.xpc:connection] [0x700d630c0] activating connection: mach=true listener=false peer=false name=com.apple.dock.fullscreen
+2026-12-17 21:39:49.995 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63200] activating connection: mach=true listener=false peer=false name=com.apple.fonts
+2026-12-17 21:39:50.012 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63340] activating connection: mach=true listener=false peer=false name=com.apple.appkit.restoration_storage
+2026-12-17 21:39:50.014 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63480] activating connection: mach=true listener=false peer=false name=com.apple.coreservices.appleevents
+2026-12-17 21:39:50.015 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d61b80] Connection returned listener port: 0x4703
+2026-12-17 21:39:50.015 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] SignalReady: pid=59401 asn=0x0-0x34034
+2026-12-17 21:39:50.016 Df George[59401:26ecc] [com.apple.processmanager:front-35286506] SIGNAL: pid=59401 asn=0x0x-0x34034
+2026-12-17 21:39:50.018 A  George[59401:26ecc] (CoreFoundation) Loading Preferences From System CFPrefsD
+2026-12-17 21:39:50.034 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63700] activating connection: mach=false listener=false peer=false name=com.apple.ViewBridgeAuxiliary
+2026-12-17 21:39:50.062 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d635c0] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-17 21:39:50.062 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63840] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:39:50.062 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63840] Connection returned listener port: 0xbc03
+2026-12-17 21:39:50.062 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63700] invalidated after the last release of the connection object
+2026-12-17 21:39:50.064 Df George[59401:26ecc] [com.apple.AppKit:AutomaticTermination] void _NSDisableAutomaticTerminationAndLog(NSString *) Restoring windows
+2026-12-17 21:39:50.066 Df George[59401:26ecc] [com.apple.AppKit:StateRestoration] -[NSApplication _reopenWindowsAsNecessaryIncludingRestorableState:withFullFidelity:completionHandler:] shouldRestoreState=1 hasPersistentStateToRestore=0 shouldStillRestoreStateAfterPrompting=0
+2026-12-17 21:39:50.067 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63700] activating connection: mach=true listener=false peer=false name=com.apple.window_proxies
+2026-12-17 21:39:50.068 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63700] invalidated because the current process cancelled the connection by calling xpc_connection_cancel()
+2026-12-17 21:39:50.072 Df George[59401:26ecc] [com.apple.AppKit:AutomaticTermination] void _NSEnableAutomaticTerminationAndLog(NSString *) Restoring windows
+2026-12-17 21:39:50.079 Df George[59401:26ee8] [com.apple.corespotlight:index] (<private>) deleteSearchableItemsWithDomainIdentifiers, protectionClass:(null), domainIdentifiers number:1
+2026-12-17 21:39:50.079 A  George[59401:26ee8] (CoreSpotlight) delete-domains
+2026-12-17 21:39:50.079 Df George[59401:26ee8] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:50.079 Df George[59401:26ee8] (CoreSpotlight) sConnectionName: com.apple.spotlight.IndexAgent
+2026-12-17 21:39:50.079 Df George[59401:26ee8] (CoreSpotlight) Start service name com.apple.spotlight.IndexAgent
+2026-12-17 21:39:50.079 Df George[59401:26ee8] [com.apple.xpc:connection] [0x700d63700] activating connection: mach=true listener=false peer=false name=com.apple.spotlight.IndexAgent
+2026-12-17 21:39:50.094 Df George[59401:26ee8] [com.apple.BoardServices:XPCErrors] [C:1] Alloc <private>
+2026-12-17 21:39:50.094 Df George[59401:26ee8] [com.apple.xpc:connection] [0x700d63980] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-17 21:39:50.230 A  George[59401:26ee8] (CoreSpotlight) end-index-batch
+2026-12-17 21:39:50.232 Df George[59401:26ee8] [com.apple.corespotlight:index] *warn* MailCS ======%%% _setMailMessageAttributes skip:1
+2026-12-17 21:39:50.232 A  George[59401:26ee8] (CoreSpotlight) index-items
+2026-12-17 21:39:50.232 Df George[59401:26ee8] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:50.233 Df George[59401:26ee9] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:50.331 Df George[59401:26ecc] [com.apple.xpc:connection] [0x700d63ac0] activating connection: mach=false listener=false peer=false name=com.apple.hiservices-xpcservice
+2026-12-17 21:39:50.571 Df George[59401:26ecc] [com.apple.AppKit:Screen] NSApplication._react(to:) dock
+2026-12-17 21:39:50.571 Df George[59401:26ecc] [com.apple.AppKit:Screen] NSApplication._react(to:) reactions=83
+2026-12-17 21:39:51.664 Df George[59401:26ecc] [at.binisoft.george:app] launch: No window after launch – sending a reopen event
+2026-12-17 21:39:51.684 A  George[59401:26ecc] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:51.786 A  George[59401:26ecc] (CoreFoundation) Updating Key-Value Observers Of Preferences
+2026-12-17 21:39:51.829 A  George[59401:26ecc] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:39:52.160 Df George[59401:26ecc] [com.apple.AppKit:AutomaticTermination] void _NSEnableAutomaticTerminationAndLog(NSString *) No windows open yet
+2026-12-17 21:39:52.162 Df George[59401:26ee9] [com.apple.UIIntelligenceSupport:xpc] establishing connection to agent
+2026-12-17 21:39:52.162 Df George[59401:26ee9] [com.apple.xpc:session] [0x700122990] Session created.
+2026-12-17 21:39:52.162 Df George[59401:26ee9] [com.apple.xpc:session] [0x700122990] Session created from connection [0x7005f7340]
+2026-12-17 21:39:52.162 Df George[59401:26ee9] [com.apple.xpc:connection] [0x7005f7340] activating connection: mach=true listener=false peer=false name=com.apple.uiintelligencesupport.agent
+2026-12-17 21:39:52.162 Df George[59401:26ee9] [com.apple.xpc:session] [0x700122990] Session activated
+2026-12-17 21:39:53.608 A  George[59401:26ee9] (CoreSpotlight) end-index-batch
+2026-12-17 21:39:53.610 A  George[59401:26ee9] (CoreSpotlight) index-items
+2026-12-17 21:39:53.610 Df George[59401:26ee9] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:53.612 Df George[59401:26ed2] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:54.194 A  George[59401:26ee9] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:39:54.310 Df George[59401:26ed2] [com.apple.TipKit:TipKit • Core] <private>
+2026-12-17 21:39:54.560 A  George[59401:26ed3] (CoreSpotlight) end-index-batch
+2026-12-17 21:39:54.560 A  George[59401:26ed3] (CoreSpotlight) index-items
+2026-12-17 21:39:54.561 Df George[59401:26ed3] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:54.562 Df George[59401:26ed2] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:55.068 Df George[59401:26ecc] [com.apple.AppKit:AutomaticTermination] void _updateToReflectAutomaticTerminationState(void) Setting _kLSApplicationWouldBeTerminatedByTALKey=0
+2026-12-17 21:39:55.080 A  George[59401:26ed3] (CoreSpotlight) end-index-batch
+2026-12-17 21:39:55.080 A  George[59401:26ed3] (CoreSpotlight) index-items
+2026-12-17 21:39:55.080 Df George[59401:26ed3] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:55.081 Df George[59401:26f67] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:39:58.732 Df George[59401:26ee8] [com.apple.CoreAnalytics:client] Received configuration update from daemon (initial)
+2026-12-17 21:40:01.303 Df George[59401:26ee9] [com.apple.launchservices:default] LSExceptions shared instance invalidated for timeout.
+2026-12-17 21:40:04.160 Df George[59401:26ee9] [com.apple.CoreAnalytics:client] Entering exit handler.
+2026-12-17 21:40:05.515 A  George[59811:27356] (libsystem_info.dylib) Retrieve User by ID
+2026-12-17 21:40:05.525 Df George[59811:27356] [com.apple.xpc:connection] [0x100f135b0] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-12-17 21:40:05.525 Df George[59811:2735d] [com.apple.xpc:connection] [0x100f13b90] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.agent
+2026-12-17 21:40:05.531 Df George[59811:27356] (libMobileGestalt.dylib) No persisted cache on this platform.
+2026-12-17 21:40:05.531 Df George[59811:2735d] [com.apple.TipKit:TipKit • Log] Tips configuring shared environment
+2026-12-17 21:40:05.531 Df George[59811:2735d] [com.apple.TipKit:TipKit • Log] Tips configuring shared datastore
+2026-12-17 21:40:05.531 Df George[59811:27356] [com.apple.UserNotifications:Connections] [at.binisoft.george] Creating a user notification center
+2026-12-17 21:40:05.533 Df George[59811:2735e] [com.apple.xpc:connection] [0x100f15970] activating connection: mach=true listener=false peer=false name=com.apple.usernotifications.listener
+2026-12-17 21:40:05.553 A  George[59811:2735d] (libsystem_info.dylib) Membership API: translate identifier
+2026-12-17 21:40:05.559 Df George[59811:2735d] [com.apple.TipKit:TipKit • Datastore] <private>
+2026-12-17 21:40:05.811 Df George[59811:27356] [com.apple.UserNotifications:Connections] [at.binisoft.george] Setting 1 notification categories
+2026-12-17 21:40:05.819 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59680] activating connection: mach=true listener=false peer=false name=com.apple.coreservices.launchservicesd
+2026-12-17 21:40:05.820 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d597c0] activating connection: mach=true listener=false peer=false name=com.apple.pasteboard.1
+2026-12-17 21:40:05.821 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59900] activating connection: mach=true listener=false peer=false name=com.apple.distributed_notifications@Uv3
+2026-12-17 21:40:05.829 Df George[59811:2735e] [com.apple.xpc:connection] [0xb98d59a40] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:05.832 Df George[59811:27356] [com.apple.AppKit:AutomaticTermination] void _NSDisableAutomaticTerminationAndLog(NSString *) No windows open yet
+2026-12-17 21:40:05.832 A  George[59811:27356] (TCC) TCCAccessRequest() IPC
+2026-12-17 21:40:05.832 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59b80] activating connection: mach=true listener=false peer=false name=com.apple.tccd.system
+2026-12-17 21:40:05.833 Df George[59811:2735f] [com.apple.xpc:connection] [0xb98d59a40] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:05.838 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59b80] invalidated after the last release of the connection object
+2026-12-17 21:40:05.840 Df George[59811:27356] [com.apple.SkyLight:default] server port 0x00004403, session port 0x00004403
+2026-12-17 21:40:05.841 E  George[59811:2735f] [com.apple.appintents:General] Failed to connect to linkd to request update AppShortcut parameters, error: <private>
+2026-12-17 21:40:05.858 Df George[59811:27356] [com.apple.SkyLight:default] New connection 0x51873 main
+2026-12-17 21:40:05.860 Df George[59811:27356] [com.apple.processmanager:front-35286506] CHECKIN: pid=59811
+2026-12-17 21:40:05.873 Df George[59811:27356] [com.apple.processmanager:front-35286506] CHECKEDIN: pid=59811 asn=0x0-0x35035 foreground=1
+2026-12-17 21:40:05.874 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59b80] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:40:05.874 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59b80] Connection returned listener port: 0x4b03
+2026-12-17 21:40:05.875 Df George[59811:2735d] [com.apple.xpc:connection] [0xb98d9c480] activating connection: mach=false listener=false peer=true name=com.apple.xpc.anonymous.0xb98d59b80.peer[127].0xb98d9c480
+2026-12-17 21:40:05.875 Df George[59811:27356] [com.apple.processmanager:front-35286506] FRONTLOGGING: version 1
+2026-12-17 21:40:05.875 Df George[59811:27356] [com.apple.processmanager:front-35286506] Registered, pid=59811 ASN=0x0,0x35035
+2026-12-17 21:40:05.876 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59cc0] activating connection: mach=true listener=false peer=false name=com.apple.analyticsd
+2026-12-17 21:40:05.878 Df George[59811:2735e] [com.apple.xpc:connection] [0xb98d59e00] activating connection: mach=true listener=false peer=false name=com.apple.lsd.mapdb
+2026-12-17 21:40:05.879 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59b80] Connection returned listener port: 0x4b03
+2026-12-17 21:40:05.879 Df George[59811:27356] [com.apple.processmanager:front-35286506] BringForward: pid=59811 asn=0x0-0x35035 bringForward=1 foreground=1 uiElement=0 launchedByLS=1 modifiersCount=1 allDisabled=1
+2026-12-17 21:40:05.879 Df George[59811:27356] [com.apple.processmanager:front-35286506] BringFrontModifier: pid=59811 asn=0x0-0x35035 Modifier 0 hideAfter=0 hideOthers=0 dontMakeFrontmost=0 mouseDown=0/0 seed=0/0
+2026-12-17 21:40:05.879 Df George[59811:27356] [com.apple.processmanager:front-35286506] BringForward: pid=59811 asn=0x0-0x35035
+2026-12-17 21:40:05.879 Df George[59811:27356] [com.apple.processmanager:front-35286506] SetFrontProcess: asn=0x0-0x35035 options=0
+2026-12-17 21:40:05.890 Df George[59811:27356] [com.apple.AppKit:Appearance] Current system appearance, (HLTB: 1), (SLS: 0)
+2026-12-17 21:40:05.896 Df George[59811:27356] (libMobileGestalt.dylib) Could not get size of EAN data (IOConnectCallScalarMethod kAppleNVMeEANGetSize returned 0xE00002E2)
+2026-12-17 21:40:05.896 Df George[59811:27356] (libMobileGestalt.dylib) Failed to copy 'aptk' from EAN
+2026-12-17 21:40:05.896 Df George[59811:27356] (libMobileGestalt.dylib) Failed to copy APTicket properties. Falling back to default policy.
+2026-12-17 21:40:05.896 Df George[59811:27356] (libMobileGestalt.dylib) Creating default MGSysConfigPolicy
+2026-12-17 21:40:05.896 Df George[59811:27356] (libMobileGestalt.dylib) CFDictionaryRef copySyscfgDictionary(void) enumeration of <private> failed.
+2026-12-17 21:40:05.896 Df George[59811:27356] (libMobileGestalt.dylib) Failed to find key <private>
+2026-12-17 21:40:05.909 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59b80] Connection returned listener port: 0x4b03
+2026-12-17 21:40:05.913 Df George[59811:27356] [com.apple.AppKit:Appearance] Current system appearance, (HLTB: 1), (SLS: 0)
+2026-12-17 21:40:05.916 Df George[59811:27356] [com.apple.AppKit:Appearance] Post-registration system appearance: (HLTB: 1)
+2026-12-17 21:40:05.920 Df George[59811:27356] [com.apple.FrontBoard:Common] FBSWorkspace: endpoint monitoring is disabled.
+2026-12-17 21:40:05.920 Df George[59811:27356] [com.apple.FrontBoard:Common] FBSWorkspace: default shell endpoint is disabled.
+2026-12-17 21:40:05.921 Df George[59811:27356] [com.apple.runningboard:connection] Initializing connection
+2026-12-17 21:40:05.921 Df George[59811:27356] [com.apple.runningboard:process] Removing all cached process handles
+2026-12-17 21:40:05.921 Df George[59811:2735e] [com.apple.runningboard:connection] Sending handshake request attempt #1 to server
+2026-12-17 21:40:05.921 Df George[59811:2735e] [com.apple.runningboard:connection] Creating connection to com.apple.runningboard
+2026-12-17 21:40:05.921 Df George[59811:2735e] [com.apple.xpc:connection] [0xb98d5a1c0] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-17 21:40:05.921 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59b80] Connection returned listener port: 0x4b03
+2026-12-17 21:40:05.922 A  George[59811:2735f] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:40:05.923 Df George[59811:2735e] [com.apple.runningboard:connection] Handshake succeeded
+2026-12-17 21:40:05.923 Df George[59811:2735e] [com.apple.runningboard:connection] Identity resolved as app<application.at.binisoft.george.3111155.3120676(501)>
+2026-12-17 21:40:05.924 A  George[59811:2735e] (AppIntents) appintents:register process
+2026-12-17 21:40:05.924 Df George[59811:2735e] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:05.924 Df George[59811:2735e] [com.apple.xpc:connection] [0xb98d5a300] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:05.925 Df George[59811:2735e] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:40:05.926 Df George[59811:2735e] [com.apple.xpc:connection] [0xb98d5a440] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:40:05.945 A  George[59811:2735d] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:05.946 Df George[59811:27356] [com.apple.dt.xctest:Default] Registering for test daemon availability notify post.
+2026-12-17 21:40:05.947 Df George[59811:27356] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:40:05.947 Df George[59811:27356] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:40:05.947 Df George[59811:27356] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:40:05.981 A  George[59811:2735d] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:40:06.020 Df George[59811:2735e] [com.apple.xpc:connection] [0xb98d5a440] Connection returned listener port: 0x8203
+2026-12-17 21:40:06.024 Df George[59811:2735f] [com.apple.xpc:connection] [0xb98d5a300] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:06.024 Df George[59811:2735f] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:40:06.024 Df George[59811:2735f] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:06.024 A  George[59811:2735f] (AppIntents) appintents:register process
+2026-12-17 21:40:06.025 E  George[59811:2735e] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:06.025 E  George[59811:2735e] [com.apple.AppKit:Application] Error registering app with intents framework: Error Domain=NSCocoaErrorDomain Code=4097 UserInfo={NSDebugDescription=<private>}
+2026-12-17 21:40:06.025 Df George[59811:2735f] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:06.025 Df George[59811:2735f] [com.apple.xpc:connection] [0xb98d5aa80] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:06.025 Df George[59811:2735f] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:40:06.025 Df George[59811:2735f] [com.apple.xpc:connection] [0xb98d5a440] Connection returned listener port: 0x8203
+2026-12-17 21:40:06.027 Df George[59811:2735e] [com.apple.xpc:connection] [0xb98d5aa80] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:06.027 Df George[59811:2735e] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:40:06.027 Df George[59811:2735e] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:06.027 A  George[59811:2735e] (AppIntents) appintents:register process
+2026-12-17 21:40:06.027 Df George[59811:2735e] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:06.027 Df George[59811:2735e] [com.apple.xpc:connection] [0xb98d5ad00] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:06.028 E  George[59811:2735f] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:06.028 E  George[59811:2735f] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:06.028 Df George[59811:2735e] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:40:06.028 Df George[59811:2735e] [com.apple.xpc:connection] [0xb98d5a440] Connection returned listener port: 0x8203
+2026-12-17 21:40:06.029 Df George[59811:2735f] [com.apple.xpc:connection] [0xb98d5ad00] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:06.029 Df George[59811:2735f] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:40:06.029 Df George[59811:2735d] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:06.029 A  George[59811:2735d] (AppIntents) appintents:register process
+2026-12-17 21:40:06.030 Df George[59811:2735d] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:06.030 Df George[59811:2735d] [com.apple.xpc:connection] [0xb98d5a800] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:06.030 E  George[59811:2735e] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:06.030 E  George[59811:2735e] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:06.030 Df George[59811:2735d] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:40:06.030 Df George[59811:2735d] [com.apple.xpc:connection] [0xb98d5a440] Connection returned listener port: 0x8203
+2026-12-17 21:40:06.031 Df George[59811:2735f] [com.apple.xpc:connection] [0xb98d5a800] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:06.031 Df George[59811:2735f] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:40:06.031 E  George[59811:2735f] [com.apple.appintents:Connection] Will NOT re-try to establish the connection
+2026-12-17 21:40:06.031 E  George[59811:2735d] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:06.031 E  George[59811:2735d] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:06.069 A  George[59811:27356] (CoreFoundation) Loading Preferences From System CFPrefsD
+2026-12-17 21:40:06.073 Df George[59811:27356] (libMobileGestalt.dylib) couldn't load support library
+2026-12-17 21:40:06.073 Df George[59811:27356] (libMobileGestalt.dylib) called dummy function!
+2026-12-17 21:40:06.074 Df George[59811:27356] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.gms.availability.notification
+2026-12-17 21:40:06.074 Df George[59811:27356] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.os-eligibility-domain.change.greymatter
+2026-12-17 21:40:06.074 Df George[59811:27356] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.language.changed
+2026-12-17 21:40:06.074 Df George[59811:27356] [com.apple.WritingTools:Default] isAvailable value changed: isMDMAllowed = true, gmAvailable (current) = false
+2026-12-17 21:40:06.078 A  George[59811:27356] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:06.089 Df George[59811:27356] [com.apple.AppKit:Appearance] NSApp cache appearance:
+-NSRequiresAquaSystemAppearance: 0
+-appearance: (null)
+-effectiveAppearance: <NSCompositeAppearance: 0xb98c81a40
+ (
+    "<NSAquaAppearance: 0xb98c81ae0>",
+    "<NSSystemAppearance: 0xb98c815e0>"
+)>
+2026-12-17 21:40:06.096 A  George[59811:27356] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:06.098 A  George[59811:27356] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:06.126 Df George[59811:2735d] [com.apple.xpc:connection] [0xb98d5b0c0] activating connection: mach=true listener=false peer=false name=com.apple.dock.fullscreen
+2026-12-17 21:40:06.131 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b200] activating connection: mach=true listener=false peer=false name=com.apple.fonts
+2026-12-17 21:40:06.151 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b340] activating connection: mach=true listener=false peer=false name=com.apple.appkit.restoration_storage
+2026-12-17 21:40:06.152 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b480] activating connection: mach=true listener=false peer=false name=com.apple.coreservices.appleevents
+2026-12-17 21:40:06.153 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d59b80] Connection returned listener port: 0x4b03
+2026-12-17 21:40:06.153 Df George[59811:27356] [com.apple.processmanager:front-35286506] SignalReady: pid=59811 asn=0x0-0x35035
+2026-12-17 21:40:06.154 Df George[59811:27356] [com.apple.processmanager:front-35286506] SIGNAL: pid=59811 asn=0x0x-0x35035
+2026-12-17 21:40:06.156 A  George[59811:27356] (CoreFoundation) Loading Preferences From System CFPrefsD
+2026-12-17 21:40:06.177 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b700] activating connection: mach=false listener=false peer=false name=com.apple.ViewBridgeAuxiliary
+2026-12-17 21:40:06.202 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b5c0] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-17 21:40:06.203 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b840] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:40:06.203 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b840] Connection returned listener port: 0xb703
+2026-12-17 21:40:06.203 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b700] invalidated after the last release of the connection object
+2026-12-17 21:40:06.219 Df George[59811:27356] [com.apple.AppKit:Screen] NSApplication._react(to:) dock
+2026-12-17 21:40:06.219 Df George[59811:27356] [com.apple.AppKit:Screen] NSApplication._react(to:) reactions=83
+2026-12-17 21:40:06.220 Df George[59811:27356] [com.apple.AppKit:AutomaticTermination] void _NSDisableAutomaticTerminationAndLog(NSString *) Restoring windows
+2026-12-17 21:40:06.222 Df George[59811:27356] [com.apple.AppKit:StateRestoration] -[NSApplication _reopenWindowsAsNecessaryIncludingRestorableState:withFullFidelity:completionHandler:] shouldRestoreState=1 hasPersistentStateToRestore=0 shouldStillRestoreStateAfterPrompting=0
+2026-12-17 21:40:06.222 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b980] activating connection: mach=true listener=false peer=false name=com.apple.window_proxies
+2026-12-17 21:40:06.222 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5b980] invalidated because the current process cancelled the connection by calling xpc_connection_cancel()
+2026-12-17 21:40:06.224 Df George[59811:27356] [com.apple.AppKit:AutomaticTermination] void _NSEnableAutomaticTerminationAndLog(NSString *) Restoring windows
+2026-12-17 21:40:06.228 Df George[59811:27375] [com.apple.corespotlight:index] (<private>) deleteSearchableItemsWithDomainIdentifiers, protectionClass:(null), domainIdentifiers number:1
+2026-12-17 21:40:06.228 A  George[59811:27375] (CoreSpotlight) delete-domains
+2026-12-17 21:40:06.228 Df George[59811:2735f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:06.228 Df George[59811:2735f] (CoreSpotlight) sConnectionName: com.apple.spotlight.IndexAgent
+2026-12-17 21:40:06.228 Df George[59811:2735f] (CoreSpotlight) Start service name com.apple.spotlight.IndexAgent
+2026-12-17 21:40:06.228 Df George[59811:2735f] [com.apple.xpc:connection] [0xb98d5b980] activating connection: mach=true listener=false peer=false name=com.apple.spotlight.IndexAgent
+2026-12-17 21:40:06.242 Df George[59811:2735d] [com.apple.BoardServices:XPCErrors] [C:1] Alloc <private>
+2026-12-17 21:40:06.242 Df George[59811:2735d] [com.apple.xpc:connection] [0xb98d5bac0] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-17 21:40:06.339 A  George[59811:2735d] (CoreSpotlight) end-index-batch
+2026-12-17 21:40:06.339 Df George[59811:2735d] [com.apple.corespotlight:index] *warn* MailCS ======%%% _setMailMessageAttributes skip:1
+2026-12-17 21:40:06.339 A  George[59811:2735d] (CoreSpotlight) index-items
+2026-12-17 21:40:06.339 Df George[59811:2735d] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:06.340 Df George[59811:2735d] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:06.480 Df George[59811:27356] [com.apple.xpc:connection] [0xb98d5bc00] activating connection: mach=false listener=false peer=false name=com.apple.hiservices-xpcservice
+2026-12-17 21:40:07.795 Df George[59811:27356] [at.binisoft.george:app] launch: No window after launch – sending a reopen event
+2026-12-17 21:40:07.805 A  George[59811:27356] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:07.870 A  George[59811:27356] (CoreFoundation) Updating Key-Value Observers Of Preferences
+2026-12-17 21:40:07.903 A  George[59811:27356] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:08.126 Df George[59811:27356] [com.apple.AppKit:AutomaticTermination] void _NSEnableAutomaticTerminationAndLog(NSString *) No windows open yet
+2026-12-17 21:40:08.129 Df George[59811:27375] [com.apple.UIIntelligenceSupport:xpc] establishing connection to agent
+2026-12-17 21:40:08.129 Df George[59811:27375] [com.apple.xpc:session] [0xb9816a850] Session created.
+2026-12-17 21:40:08.129 Df George[59811:27375] [com.apple.xpc:session] [0xb9816a850] Session created from connection [0xb985ef340]
+2026-12-17 21:40:08.129 Df George[59811:27375] [com.apple.xpc:connection] [0xb985ef340] activating connection: mach=true listener=false peer=false name=com.apple.uiintelligencesupport.agent
+2026-12-17 21:40:08.129 Df George[59811:27375] [com.apple.xpc:session] [0xb9816a850] Session activated
+2026-12-17 21:40:08.890 A  George[59811:2735f] (CoreSpotlight) end-index-batch
+2026-12-17 21:40:08.891 A  George[59811:2735f] (CoreSpotlight) index-items
+2026-12-17 21:40:08.891 Df George[59811:2735f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:08.892 Df George[59811:2735f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:08.938 A  George[59811:2735f] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:40:08.960 Df George[59811:2735f] [com.apple.TipKit:TipKit • Core] <private>
+2026-12-17 21:40:09.242 Df George[59811:27375] [com.apple.CoreAnalytics:client] Received configuration update from daemon (initial)
+2026-12-17 21:40:09.528 E  George[59811:27375] (Metal) unable to find air64_v27 slice or a compatible one in binary archive '<private>' 
+ available slices: <private>
+2026-12-17 21:40:09.533 E  George[59811:27356] (libCoreFSCache.dylib) fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-17 21:40:09.533 Df George[59811:27356] (libCoreFSCache.dylib) Invalidating cache
+2026-12-17 21:40:09.533 Df George[59811:27356] [com.apple.xpc:connection] [0xb976bc8c0] activating connection: mach=false listener=false peer=false name=com.apple.MTLCompilerService
+2026-12-17 21:40:09.533 Df George[59811:27356] [com.apple.xpc:connection] [0xb976bca00] activating connection: mach=false listener=false peer=false name=com.apple.MTLCompilerService
+2026-12-17 21:40:09.533 A  George[59811:27375] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.878 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.884 E  George[59811:27356] (libCoreFSCache.dylib) fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-17 21:40:09.884 Df George[59811:27356] (libCoreFSCache.dylib) Invalidating cache
+2026-12-17 21:40:09.885 A  George[59811:27375] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.913 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.918 A  George[59811:27375] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.927 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.929 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.934 A  George[59811:27375] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.947 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.949 A  George[59811:27375] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.962 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:09.969 A  George[59811:27375] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.141 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.147 A  George[59811:27375] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.149 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.155 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.159 A  George[59811:2735f] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.161 A  George[59811:2735f] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.166 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.169 A  George[59811:2735f] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.174 A  George[59811:2735f] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.187 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.189 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.191 A  George[59811:2735f] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.208 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.211 A  George[59811:2735f] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.230 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.233 A  George[59811:2735f] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.236 A  George[59811:2735d] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.267 A  George[59811:2735f] (Metal) Metal Compiling Shader
+2026-12-17 21:40:10.283 A  George[59811:2735f] (CoreSpotlight) end-index-batch
+2026-12-17 21:40:10.283 A  George[59811:2735f] (CoreSpotlight) index-items
+2026-12-17 21:40:10.284 Df George[59811:2735f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:10.284 Df George[59811:2735f] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:11.128 Df George[59811:27356] [com.apple.AppKit:AutomaticTermination] void _updateToReflectAutomaticTerminationState(void) Setting _kLSApplicationWouldBeTerminatedByTALKey=0
+2026-12-17 21:40:16.565 Df George[59811:27375] [com.apple.launchservices:default] LSExceptions shared instance invalidated for timeout.
+2026-12-17 21:40:20.073 A  George[60612:27b7c] (libsystem_info.dylib) Retrieve User by ID
+2026-12-17 21:40:20.078 Df George[60612:27b7c] [com.apple.xpc:connection] [0x1009fb870] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.daemon
+2026-12-17 21:40:20.078 Df George[60612:27b86] [com.apple.xpc:connection] [0x1009fbe50] activating connection: mach=true listener=false peer=false name=com.apple.cfprefsd.agent
+2026-12-17 21:40:20.081 Df George[60612:27b7c] (libMobileGestalt.dylib) No persisted cache on this platform.
+2026-12-17 21:40:20.081 Df George[60612:27b86] [com.apple.TipKit:TipKit • Log] Tips configuring shared environment
+2026-12-17 21:40:20.081 Df George[60612:27b86] [com.apple.TipKit:TipKit • Log] Tips configuring shared datastore
+2026-12-17 21:40:20.081 Df George[60612:27b7c] [com.apple.UserNotifications:Connections] [at.binisoft.george] Creating a user notification center
+2026-12-17 21:40:20.082 Df George[60612:27b87] [com.apple.xpc:connection] [0x1009fd2f0] activating connection: mach=true listener=false peer=false name=com.apple.usernotifications.listener
+2026-12-17 21:40:20.102 A  George[60612:27b86] (libsystem_info.dylib) Membership API: translate identifier
+2026-12-17 21:40:20.109 Df George[60612:27b88] [com.apple.TipKit:TipKit • Datastore] <private>
+2026-12-17 21:40:20.355 Df George[60612:27b7c] [com.apple.UserNotifications:Connections] [at.binisoft.george] Setting 1 notification categories
+2026-12-17 21:40:20.357 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d717c0] activating connection: mach=true listener=false peer=false name=com.apple.coreservices.launchservicesd
+2026-12-17 21:40:20.357 Df George[60612:27b88] [com.apple.xpc:connection] [0x774d71680] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:20.358 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71900] activating connection: mach=true listener=false peer=false name=com.apple.pasteboard.1
+2026-12-17 21:40:20.358 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71a40] activating connection: mach=true listener=false peer=false name=com.apple.distributed_notifications@Uv3
+2026-12-17 21:40:20.361 Df George[60612:27b86] [com.apple.xpc:connection] [0x774d71680] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:20.362 E  George[60612:27b86] [com.apple.appintents:General] Failed to connect to linkd to request update AppShortcut parameters, error: <private>
+2026-12-17 21:40:20.363 Df George[60612:27b7c] [com.apple.AppKit:AutomaticTermination] void _NSDisableAutomaticTerminationAndLog(NSString *) No windows open yet
+2026-12-17 21:40:20.363 A  George[60612:27b7c] (TCC) TCCAccessRequest() IPC
+2026-12-17 21:40:20.364 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71b80] activating connection: mach=true listener=false peer=false name=com.apple.tccd.system
+2026-12-17 21:40:20.367 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71b80] invalidated after the last release of the connection object
+2026-12-17 21:40:20.367 Df George[60612:27b7c] [com.apple.SkyLight:default] server port 0x0000340b, session port 0x0000340b
+2026-12-17 21:40:20.373 Df George[60612:27b7c] [com.apple.SkyLight:default] New connection 0x51993 main
+2026-12-17 21:40:20.376 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] CHECKIN: pid=60612
+2026-12-17 21:40:20.379 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] CHECKEDIN: pid=60612 asn=0x0-0x36036 foreground=1
+2026-12-17 21:40:20.379 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71b80] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:40:20.379 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71b80] Connection returned listener port: 0x5003
+2026-12-17 21:40:20.379 Df George[60612:27b88] [com.apple.xpc:connection] [0x774dac600] activating connection: mach=false listener=false peer=true name=com.apple.xpc.anonymous.0x774d71b80.peer[127].0x774dac600
+2026-12-17 21:40:20.380 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] FRONTLOGGING: version 1
+2026-12-17 21:40:20.380 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] Registered, pid=60612 ASN=0x0,0x36036
+2026-12-17 21:40:20.380 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71cc0] activating connection: mach=true listener=false peer=false name=com.apple.analyticsd
+2026-12-17 21:40:20.381 Df George[60612:27b86] [com.apple.xpc:connection] [0x774d71f40] activating connection: mach=true listener=false peer=false name=com.apple.lsd.mapdb
+2026-12-17 21:40:20.382 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71b80] Connection returned listener port: 0x5003
+2026-12-17 21:40:20.382 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] BringForward: pid=60612 asn=0x0-0x36036 bringForward=1 foreground=1 uiElement=0 launchedByLS=1 modifiersCount=1 allDisabled=1
+2026-12-17 21:40:20.382 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] BringFrontModifier: pid=60612 asn=0x0-0x36036 Modifier 0 hideAfter=0 hideOthers=0 dontMakeFrontmost=0 mouseDown=0/0 seed=0/0
+2026-12-17 21:40:20.382 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] BringForward: pid=60612 asn=0x0-0x36036
+2026-12-17 21:40:20.382 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] SetFrontProcess: asn=0x0-0x36036 options=0
+2026-12-17 21:40:20.394 Df George[60612:27b7c] [com.apple.AppKit:Appearance] Current system appearance, (HLTB: 1), (SLS: 0)
+2026-12-17 21:40:20.399 Df George[60612:27b7c] (libMobileGestalt.dylib) Could not get size of EAN data (IOConnectCallScalarMethod kAppleNVMeEANGetSize returned 0xE00002E2)
+2026-12-17 21:40:20.399 Df George[60612:27b7c] (libMobileGestalt.dylib) Failed to copy 'aptk' from EAN
+2026-12-17 21:40:20.399 Df George[60612:27b7c] (libMobileGestalt.dylib) Failed to copy APTicket properties. Falling back to default policy.
+2026-12-17 21:40:20.399 Df George[60612:27b7c] (libMobileGestalt.dylib) Creating default MGSysConfigPolicy
+2026-12-17 21:40:20.399 Df George[60612:27b7c] (libMobileGestalt.dylib) CFDictionaryRef copySyscfgDictionary(void) enumeration of <private> failed.
+2026-12-17 21:40:20.399 Df George[60612:27b7c] (libMobileGestalt.dylib) Failed to find key <private>
+2026-12-17 21:40:20.402 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71b80] Connection returned listener port: 0x5003
+2026-12-17 21:40:20.406 Df George[60612:27b7c] [com.apple.AppKit:Appearance] Current system appearance, (HLTB: 1), (SLS: 0)
+2026-12-17 21:40:20.409 Df George[60612:27b7c] [com.apple.AppKit:Appearance] Post-registration system appearance: (HLTB: 1)
+2026-12-17 21:40:20.412 Df George[60612:27b7c] [com.apple.FrontBoard:Common] FBSWorkspace: endpoint monitoring is disabled.
+2026-12-17 21:40:20.412 Df George[60612:27b7c] [com.apple.FrontBoard:Common] FBSWorkspace: default shell endpoint is disabled.
+2026-12-17 21:40:20.413 Df George[60612:27b7c] [com.apple.runningboard:connection] Initializing connection
+2026-12-17 21:40:20.413 Df George[60612:27b7c] [com.apple.runningboard:process] Removing all cached process handles
+2026-12-17 21:40:20.413 Df George[60612:27b88] [com.apple.runningboard:connection] Sending handshake request attempt #1 to server
+2026-12-17 21:40:20.413 Df George[60612:27b88] [com.apple.runningboard:connection] Creating connection to com.apple.runningboard
+2026-12-17 21:40:20.413 Df George[60612:27b88] [com.apple.xpc:connection] [0x774d72080] activating connection: mach=true listener=false peer=false name=com.apple.runningboard
+2026-12-17 21:40:20.413 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71b80] Connection returned listener port: 0x5003
+2026-12-17 21:40:20.413 A  George[60612:27b87] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:40:20.414 Df George[60612:27b88] [com.apple.runningboard:connection] Handshake succeeded
+2026-12-17 21:40:20.414 Df George[60612:27b88] [com.apple.runningboard:connection] Identity resolved as app<application.at.binisoft.george.3111155.3120676(501)>
+2026-12-17 21:40:20.414 A  George[60612:27b88] (AppIntents) appintents:register process
+2026-12-17 21:40:20.414 Df George[60612:27b88] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:20.414 Df George[60612:27b88] [com.apple.xpc:connection] [0x774d72300] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:20.414 Df George[60612:27b88] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:40:20.414 Df George[60612:27b88] [com.apple.xpc:connection] [0x774d72440] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:40:20.415 Df George[60612:27b88] [com.apple.xpc:connection] [0x774d72440] Connection returned listener port: 0xa903
+2026-12-17 21:40:20.416 Df George[60612:27b87] [com.apple.xpc:connection] [0x774d72300] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:20.416 Df George[60612:27b87] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:40:20.416 E  George[60612:27b88] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:20.416 E  George[60612:27b88] [com.apple.AppKit:Application] Error registering app with intents framework: Error Domain=NSCocoaErrorDomain Code=4097 UserInfo={NSDebugDescription=<private>}
+2026-12-17 21:40:20.416 Df George[60612:27b87] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:20.416 A  George[60612:27b87] (AppIntents) appintents:register process
+2026-12-17 21:40:20.416 Df George[60612:27b87] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:20.416 Df George[60612:27b87] [com.apple.xpc:connection] [0x774d726c0] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:20.416 Df George[60612:27b87] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:40:20.416 Df George[60612:27b87] [com.apple.xpc:connection] [0x774d72440] Connection returned listener port: 0xa903
+2026-12-17 21:40:20.416 Df George[60612:27bb3] [com.apple.xpc:connection] [0x774d726c0] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:20.416 Df George[60612:27bb3] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:40:20.416 E  George[60612:27b87] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:20.416 E  George[60612:27b87] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:20.416 Df George[60612:27bb3] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:20.416 A  George[60612:27bb3] (AppIntents) appintents:register process
+2026-12-17 21:40:20.416 Df George[60612:27bb3] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:20.416 Df George[60612:27bb3] [com.apple.xpc:connection] [0x774d72940] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:20.416 Df George[60612:27bb3] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:40:20.416 Df George[60612:27bb3] [com.apple.xpc:connection] [0x774d72440] Connection returned listener port: 0xa903
+2026-12-17 21:40:20.417 Df George[60612:27b87] [com.apple.xpc:connection] [0x774d72940] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:20.417 Df George[60612:27b87] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:40:20.417 E  George[60612:27bb3] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:20.417 E  George[60612:27bb3] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:20.417 Df George[60612:27b87] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:20.417 A  George[60612:27b87] (AppIntents) appintents:register process
+2026-12-17 21:40:20.417 Df George[60612:27b87] [com.apple.appintents:Connection] Created a new Process Instance Registry XPC connection (inactive)
+2026-12-17 21:40:20.417 Df George[60612:27b87] [com.apple.xpc:connection] [0x774d72bc0] activating connection: mach=true listener=false peer=false name=com.apple.linkd.autoShortcut
+2026-12-17 21:40:20.417 Df George[60612:27b87] [com.apple.appintents:Connection] Activated connection to linkd (ApplicationService)
+2026-12-17 21:40:20.417 Df George[60612:27b87] [com.apple.xpc:connection] [0x774d72440] Connection returned listener port: 0xa903
+2026-12-17 21:40:20.417 Df George[60612:27bb3] [com.apple.xpc:connection] [0x774d72bc0] Re-initialization successful; calling out to event handler with XPC_ERROR_CONNECTION_INTERRUPTED
+2026-12-17 21:40:20.417 Df George[60612:27bb3] [com.apple.appintents:Connection] Process Instance Registry XPC connection has been interrupted
+2026-12-17 21:40:20.417 E  George[60612:27bb3] [com.apple.appintents:Connection] Will NOT re-try to establish the connection
+2026-12-17 21:40:20.417 E  George[60612:27b87] [com.apple.appintents:Connection] Unable to get synchronousRemoteObjectProxy, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:20.417 E  George[60612:27b87] [com.apple.appintents:Connection] Unable to re-register with Process Instance Registry, error: Error Domain=NSCocoaErrorDomain Code=4097 "connection to service named com.apple.linkd.autoShortcut" UserInfo={NSDebugDescription=connection to service named com.apple.linkd.autoShortcut}
+2026-12-17 21:40:20.429 A  George[60612:27b88] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:20.429 Df George[60612:27b7c] [com.apple.dt.xctest:Default] Registering for test daemon availability notify post.
+2026-12-17 21:40:20.429 Df George[60612:27b7c] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:40:20.429 Df George[60612:27b7c] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:40:20.429 Df George[60612:27b7c] [com.apple.dt.xctest:Default] notify_get_state check indicated test daemon not ready.
+2026-12-17 21:40:20.490 A  George[60612:27bb3] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:40:20.527 A  George[60612:27b7c] (CoreFoundation) Loading Preferences From System CFPrefsD
+2026-12-17 21:40:20.528 Df George[60612:27b7c] (libMobileGestalt.dylib) couldn't load support library
+2026-12-17 21:40:20.528 Df George[60612:27b7c] (libMobileGestalt.dylib) called dummy function!
+2026-12-17 21:40:20.530 Df George[60612:27b7c] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.gms.availability.notification
+2026-12-17 21:40:20.530 Df George[60612:27b7c] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.os-eligibility-domain.change.greymatter
+2026-12-17 21:40:20.530 Df George[60612:27b7c] [com.apple.GenerativeModels:availability] registering darwin observer for name: com.apple.language.changed
+2026-12-17 21:40:20.530 Df George[60612:27b7c] [com.apple.WritingTools:Default] isAvailable value changed: isMDMAllowed = true, gmAvailable (current) = false
+2026-12-17 21:40:20.533 A  George[60612:27b7c] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:20.549 Df George[60612:27b7c] [com.apple.AppKit:Appearance] NSApp cache appearance:
+-NSRequiresAquaSystemAppearance: 0
+-appearance: (null)
+-effectiveAppearance: <NSCompositeAppearance: 0x774c91a40
+ (
+    "<NSAquaAppearance: 0x774c91ae0>",
+    "<NSSystemAppearance: 0x774c91900>"
+)>
+2026-12-17 21:40:20.554 A  George[60612:27b7c] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:20.554 A  George[60612:27b7c] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:20.570 Df George[60612:27b86] [com.apple.xpc:connection] [0x774d730c0] activating connection: mach=true listener=false peer=false name=com.apple.dock.fullscreen
+2026-12-17 21:40:20.572 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73200] activating connection: mach=true listener=false peer=false name=com.apple.fonts
+2026-12-17 21:40:20.605 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73340] activating connection: mach=true listener=false peer=false name=com.apple.appkit.restoration_storage
+2026-12-17 21:40:20.608 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73480] activating connection: mach=true listener=false peer=false name=com.apple.coreservices.appleevents
+2026-12-17 21:40:20.609 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d71b80] Connection returned listener port: 0x5003
+2026-12-17 21:40:20.610 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] SignalReady: pid=60612 asn=0x0-0x36036
+2026-12-17 21:40:20.610 Df George[60612:27b7c] [com.apple.processmanager:front-35286506] SIGNAL: pid=60612 asn=0x0x-0x36036
+2026-12-17 21:40:20.613 A  George[60612:27b7c] (CoreFoundation) Loading Preferences From System CFPrefsD
+2026-12-17 21:40:20.624 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73700] activating connection: mach=false listener=false peer=false name=com.apple.ViewBridgeAuxiliary
+2026-12-17 21:40:20.653 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d735c0] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-17 21:40:20.654 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73840] activating connection: mach=false listener=true peer=false name=(anonymous)
+2026-12-17 21:40:20.654 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73840] Connection returned listener port: 0xbb03
+2026-12-17 21:40:20.656 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73700] invalidated after the last release of the connection object
+2026-12-17 21:40:20.658 Df George[60612:27b7c] [com.apple.AppKit:AutomaticTermination] void _NSDisableAutomaticTerminationAndLog(NSString *) Restoring windows
+2026-12-17 21:40:20.662 Df George[60612:27b7c] [com.apple.AppKit:StateRestoration] -[NSApplication _reopenWindowsAsNecessaryIncludingRestorableState:withFullFidelity:completionHandler:] shouldRestoreState=1 hasPersistentStateToRestore=0 shouldStillRestoreStateAfterPrompting=0
+2026-12-17 21:40:20.662 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73700] activating connection: mach=true listener=false peer=false name=com.apple.window_proxies
+2026-12-17 21:40:20.662 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73700] invalidated because the current process cancelled the connection by calling xpc_connection_cancel()
+2026-12-17 21:40:20.663 Df George[60612:27b7c] [com.apple.AppKit:AutomaticTermination] void _NSEnableAutomaticTerminationAndLog(NSString *) Restoring windows
+2026-12-17 21:40:20.676 Df George[60612:27b86] [com.apple.corespotlight:index] (<private>) deleteSearchableItemsWithDomainIdentifiers, protectionClass:(null), domainIdentifiers number:1
+2026-12-17 21:40:20.676 A  George[60612:27b86] (CoreSpotlight) delete-domains
+2026-12-17 21:40:20.676 Df George[60612:27bb3] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:20.676 Df George[60612:27bb3] (CoreSpotlight) sConnectionName: com.apple.spotlight.IndexAgent
+2026-12-17 21:40:20.676 Df George[60612:27bb3] (CoreSpotlight) Start service name com.apple.spotlight.IndexAgent
+2026-12-17 21:40:20.676 Df George[60612:27bb3] [com.apple.xpc:connection] [0x774d73700] activating connection: mach=true listener=false peer=false name=com.apple.spotlight.IndexAgent
+2026-12-17 21:40:20.701 Df George[60612:27b86] [com.apple.BoardServices:XPCErrors] [C:1] Alloc <private>
+2026-12-17 21:40:20.701 Df George[60612:27b86] [com.apple.xpc:connection] [0x774d73980] activating connection: mach=false listener=false peer=false name=(anonymous)
+2026-12-17 21:40:20.771 Df George[60612:27b7c] [com.apple.AppKit:Screen] NSApplication._react(to:) dock
+2026-12-17 21:40:20.771 Df George[60612:27b7c] [com.apple.AppKit:Screen] NSApplication._react(to:) reactions=83
+2026-12-17 21:40:20.868 A  George[60612:27bb3] (CoreSpotlight) end-index-batch
+2026-12-17 21:40:20.868 Df George[60612:27bb3] [com.apple.corespotlight:index] *warn* MailCS ======%%% _setMailMessageAttributes skip:1
+2026-12-17 21:40:20.868 A  George[60612:27bb3] (CoreSpotlight) index-items
+2026-12-17 21:40:20.868 Df George[60612:27bb3] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:20.869 Df George[60612:27b88] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:20.928 Df George[60612:27b7c] [com.apple.xpc:connection] [0x774d73c00] activating connection: mach=false listener=false peer=false name=com.apple.hiservices-xpcservice
+2026-12-17 21:40:21.215 Df George[60612:27b88] [com.apple.CoreAnalytics:client] Received configuration update from daemon (initial)
+2026-12-17 21:40:22.253 Df George[60612:27b7c] [at.binisoft.george:app] launch: No window after launch – sending a reopen event
+2026-12-17 21:40:22.262 A  George[60612:27b7c] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:22.306 A  George[60612:27b7c] (CoreFoundation) Updating Key-Value Observers Of Preferences
+2026-12-17 21:40:22.329 A  George[60612:27b7c] (CoreFoundation) Loading Preferences From User CFPrefsD
+2026-12-17 21:40:22.515 Df George[60612:27b7c] [com.apple.AppKit:AutomaticTermination] void _NSEnableAutomaticTerminationAndLog(NSString *) No windows open yet
+2026-12-17 21:40:22.517 Df George[60612:27b88] [com.apple.UIIntelligenceSupport:xpc] establishing connection to agent
+2026-12-17 21:40:22.517 Df George[60612:27b88] [com.apple.xpc:session] [0x774152710] Session created.
+2026-12-17 21:40:22.517 Df George[60612:27b88] [com.apple.xpc:session] [0x774152710] Session created from connection [0x774603340]
+2026-12-17 21:40:22.517 Df George[60612:27b88] [com.apple.xpc:connection] [0x774603340] activating connection: mach=true listener=false peer=false name=com.apple.uiintelligencesupport.agent
+2026-12-17 21:40:22.517 Df George[60612:27b88] [com.apple.xpc:session] [0x774152710] Session activated
+2026-12-17 21:40:23.354 A  George[60612:27bb3] (CoreSpotlight) end-index-batch
+2026-12-17 21:40:23.355 A  George[60612:27bb3] (CoreSpotlight) index-items
+2026-12-17 21:40:23.355 Df George[60612:27b86] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:23.356 Df George[60612:27bb3] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:23.374 Df George[60612:27bb3] [com.apple.TipKit:TipKit • Core] <private>
+2026-12-17 21:40:24.107 A  George[60612:27b87] (RunningBoardServices) didChangeInheritances
+2026-12-17 21:40:24.162 A  George[60612:27bb3] (CoreSpotlight) end-index-batch
+2026-12-17 21:40:24.162 A  George[60612:27bb3] (CoreSpotlight) index-items
+2026-12-17 21:40:24.163 Df George[60612:27bb3] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:24.164 Df George[60612:27b87] [com.apple.corespotlight:index] CSInlineDonation:<private>: Skipping donation (feature flag disabled)
+2026-12-17 21:40:25.571 Df George[60612:27b7c] [com.apple.AppKit:AutomaticTermination] void _updateToReflectAutomaticTerminationState(void) Setting _kLSApplicationWouldBeTerminatedByTALKey=0
+2026-12-17 21:40:31.572 Df George[60612:27b87] [com.apple.launchservices:default] LSExceptions shared instance invalidated for timeout.
