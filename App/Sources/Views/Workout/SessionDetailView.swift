@@ -1008,7 +1008,8 @@ struct TagEditor: View {
             TextField("+ tag", text: $draft)
                 .font(.caption)
                 // As tall as a tag's target, so the flow's rows line up.
-                .frame(width: 80, minHeight: 44)
+                .frame(width: 80)
+                .frame(minHeight: 44)
                 .onSubmit {
                     let cleaned = draft.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "").replacingOccurrences(of: ",", with: "")
                     if !cleaned.isEmpty && !tags.contains(cleaned) { tags.append(cleaned) }
