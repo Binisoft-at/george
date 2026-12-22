@@ -31,39 +31,33 @@ struct LiveWorkoutView: View {
     /// The end sheet (effort, Save) – opened by Finish after the last set and by End on the controls page.
     @State private var showingEnd = false
     @State private var pendingFinish: PendingFinish?
-    /// Where content starts below the navigation bar (back button, title), on screen.
-    @State private var contentTop: CGFloat = 0
 
     var body: some View {
         if let live = connector.live {
             let unit = connector.snapshot?.unit ?? .kg
-            ZStack {
-                // Fills the area below the navigation bar: its top is where the pages' content belongs.
-                Color.clear
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { contentTop = $0 }
-                TabView(selection: $pane) {
-                    ControlsPage(live: live, onEnd: { showingEnd = true }, onDone: showWorkout)
-                        .belowNavigationBar(contentTop)
-                        .tag(LivePane.controls)
-                    TabView(selection: $page) {
-                        MetricsPage(live: live, unit: unit) {
-                            showingEnd = true
-                        }
-                        .tag(Page.metrics)
-                        ExercisesPage(live: live, unit: unit) {
-                            showingEnd = true
-                        }
-                        .tag(Page.exercises)
+            TabView(selection: $pane) {
+                ControlsPage(live: live, onEnd: { showingEnd = true }, onDone: showWorkout)
+                    .tag(LivePane.controls)
+                TabView(selection: $page) {
+                    MetricsPage(live: live, unit: unit) {
+                        showingEnd = true
                     }
-                    .tabViewStyle(.verticalPage)
-                    .belowNavigationBar(contentTop)
-                    .tag(LivePane.workout)
-                    NowPlayingView()
-                        .tag(LivePane.nowPlaying)
+                    .tag(Page.metrics)
+                    ExercisesPage(live: live, unit: unit) {
+                        showingEnd = true
+                    }
+                    .tag(Page.exercises)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .automatic))
+                .tabViewStyle(.verticalPage)
+                .tag(LivePane.workout)
+                NowPlayingView()
+                    .tag(LivePane.nowPlaying)
             }
+            .tabViewStyle(.page(indexDisplayMode: .automatic))
             .navigationTitle(live.title)
+            // As in the Workout app: no back button or title over the pages, only the clock. End and
+            // Finish close them; Home has the Resume row while the workout runs.
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingEnd, onDismiss: commitFinish) {
                 EndWorkoutSheet(live: live) { effort in
                     pendingFinish = PendingFinish(effort: effort)
@@ -101,26 +95,13 @@ struct LiveWorkoutView: View {
     }
 }
 
-// MARK: - Below the navigation bar
+// MARK: - Below the clock
 
-/// The horizontal pager lays its pages out full-screen, so their top rows would sit under the back
-/// button and the title. A page adds the top inset it lacks: the gap between where content belongs
-/// (`top`, measured outside the pager) and where the page starts – none where it already starts there.
-private struct BelowNavigationBar: ViewModifier {
-    let top: CGFloat
-    @State private var pageTop: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .safeAreaPadding(.top, max(0, top - pageTop))
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { pageTop = $0 }
-    }
-}
-
-private extension View {
-    func belowNavigationBar(_ top: CGFloat) -> some View {
-        modifier(BelowNavigationBar(top: top))
-    }
+/// The pages run full height with the navigation bar hidden; the system clock stays top right. The
+/// workout pages start their content just below it (the vertical pager ignores insets set outside
+/// it, so each scroll view adds its own); scrolled content passes under the clock as in the system.
+private enum LiveClock {
+    static let clearance: CGFloat = 26
 }
 
 // MARK: - Timeline
@@ -272,6 +253,7 @@ private struct MetricsPage: View {
                     .padding(.bottom, LiveActionBar.clearance)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .safeAreaPadding(.top, LiveClock.clearance)
             .toolbar {
                 LiveActionBar(live: live, date: date, usesDoubleTap: true, onEdit: editDue, onFinish: onFinish)
             }
@@ -980,6 +962,7 @@ private struct ExercisesPage: View {
                     }
                     .padding(.bottom, LiveActionBar.clearance)
                 }
+                .safeAreaPadding(.top, LiveClock.clearance)
                 .onAppear { scrollToCurrentSet(proxy, animated: false) }
                 .onChange(of: live.currentSetID) { _, _ in
                     scrollToCurrentSet(proxy, animated: true)

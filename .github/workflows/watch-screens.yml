@@ -3,7 +3,7 @@ name: Watch screens
 # Manual check of the watch app's live pages: builds the Debug watch app, launches each demo screen
 # (`-Demo -DemoScreen <name>`, see WatchDemo) in the simulator and keeps a screenshot per screen.
 # A Debug build's first render of the live pages takes well over the 10 s the CI screenshot step
-# waits on a hosted runner, so this waits longer. Each screenshot is also printed, small and
+# waits on a hosted runner, so this warms the simulator up once and waits longer. Each screenshot is also printed, small and
 # base64-encoded, between PNGBEGIN/PNGEND lines, for readers that can't download artifacts.
 
 on:
@@ -57,6 +57,10 @@ jobs:
           xcrun simctl boot "$udid" 2>/dev/null
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$app"
+          # The first launch after install runs the simulator's cold start (well over a minute of
+          # full CPU on a hosted runner) and would leave the first screen on an empty Home.
+          xcrun simctl launch "$udid" "$bundle" -Demo -DemoScreen home >/dev/null 2>&1
+          sleep 90
           for screen in $SCREENS; do
             xcrun simctl terminate "$udid" "$bundle" 2>/dev/null
             sleep 2
