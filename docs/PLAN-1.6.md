@@ -101,8 +101,8 @@ issues. 57 held up against the code and are fixed:
   words; "Plates: 20 per side"; calmer off-plan choice; shorter coach lines.
 - **Watch**: buttons at least 44 pt; Home after a restart opens the live pages once it is on screen (no offset
   pages); the action bar keeps the last row clear; WCAG-based label colour on kind fills; Previous/Next spelled
-  out on the controls page; the paused workout dims only its numbers.
-- **Copy and formats**: Today without the repeated "Today"; volume, durations and dates in one format across
+  out on the controls page ("Previous exercise"); a paused workout dims its numbers, not the PAUSED label.
+- **Copy and formats**: volume, durations and dates in one format across
   finish, history, details and the share picture; "Appearance & George" in Settings.
 - **CI**: the first iPhone screenshot launch (Today, light) is taken twice, as the first launch after install is
   still starting.
