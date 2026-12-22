@@ -87,13 +87,16 @@ struct FlameBadge: View {
     /// One caption-sized line (live mode's progress row).
     var compact = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// One more for each set on time while on fire: the flame breathes twice, then rests – no
+    /// endless animation redrawing live mode.
+    @State private var onFireStreakID = 0
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: pace.level == .slow ? "flame" : "flame.fill")
                 .font((compact ? Font.caption : (pace.level == .onFire ? Font.title3 : Font.body)).weight(.bold))
                 .foregroundStyle(style)
-                .symbolEffect(.breathe, isActive: pace.level == .onFire && !reduceMotion)
+                .symbolEffect(.breathe, options: .repeat(.periodic(2)), value: onFireStreakID)
                 .symbolEffect(.bounce, value: reduceMotion ? 0 : pulse)
                 .contentTransition(.symbolEffect(.replace))
             Text(text)
@@ -105,6 +108,9 @@ struct FlameBadge: View {
         .padding(.vertical, compact ? 2 : 3)
         .background((pace.level == .onFire ? Color.orange : Color.secondary).opacity(0.14), in: Capsule())
         .animation(.snappy, value: pace.level)
+        .onChange(of: pace.onTimeStreak) {
+            if pace.level == .onFire && !reduceMotion { onFireStreakID += 1 }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Momentum: \(text)")
     }

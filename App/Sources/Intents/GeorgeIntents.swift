@@ -1,6 +1,7 @@
 import Foundation
 import AppIntents
 import BinisoftKit
+import CoreSpotlight
 import GeorgeCore
 
 /// Where App Intents (Siri, Shortcuts, the Action Button, Control Center, Live Activity and widget
@@ -21,7 +22,7 @@ enum GeorgeIntents {
     }
 
     /// The controller, with a workout that was running when the app was closed attached again.
-    private static func liveController() throws -> (LiveWorkoutController, GeorgeStore) {
+    static func liveController() throws -> (LiveWorkoutController, GeorgeStore) {
         guard let store, let live else { throw GeorgeIntentError.notReady }
         if !live.isActive { live.restore() }
         // Woken from the Lock Screen while cardio phases ran: they are caught up before the action
@@ -52,6 +53,9 @@ enum GeorgeIntents {
             let week = live.startWeek(of: target)
             live.requestStart(target, askStage: false)
             return startingLine(next.title, week: week)
+
+        case .startTemplate(let id):
+            return try startTemplate(id: id, live: live, store: store)
 
         case .primary:
             guard live.isActive else { throw GeorgeIntentError.noWorkout }
@@ -94,6 +98,24 @@ enum GeorgeIntents {
         }
     }
 
+    /// Starts one template – "Start <template> in George" and the Workout widget's Start. Another
+    /// workout running isn't replaced: George asks what to do with it.
+    static func startTemplate(id: UUID?) throws -> String {
+        let (live, store) = try liveController()
+        return try startTemplate(id: id, live: live, store: store)
+    }
+
+    private static func startTemplate(id: UUID?, live: LiveWorkoutController, store: GeorgeStore) throws -> String {
+        guard let found = store.template(id: id) else { throw GeorgeIntentError.templateNotFound }
+        let wasActive = live.isActive
+        let target = store.startTarget(for: found)
+        let week = live.startWeek(of: target)
+        // The default week (said in the dialog): Siri and the widget don't open the start options.
+        live.requestStart(target, askStage: false)
+        if wasActive { return "Another workout is running. Choose in George what to do with it." }
+        return startingLine(found.name, week: week)
+    }
+
     /// "Starting FULL BODY C, week 9." – the week only for a plan workout.
     static func startingLine(_ name: String, week: Int?) -> String {
         guard let week else { return "Starting \(name)." }
@@ -117,7 +139,8 @@ enum GeorgeIntents {
 
 // MARK: - Templates
 
-/// A workout template, for "Start <template> in George" and the Shortcuts app.
+/// A workout template, for "Start <template> in George", the Shortcuts app and Spotlight (which
+/// opens it with OpenTemplateIntent).
 struct TemplateEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "Workout"
     static let defaultQuery = TemplateQuery()
@@ -125,6 +148,16 @@ struct TemplateEntity: AppEntity {
     var id: UUID
     var name: String
     var detail: String
+    /// "Gym" – Shortcuts can filter by it, Spotlight finds it.
+    @Property(title: "Kind")
+    var kind: String
+    /// The program the template belongs to; nil for one on its own.
+    @Property(title: "Program")
+    var program: String?
+    /// Spotlight's line and keywords, from the stored names (the content isn't decoded).
+    var exerciseNames: [String]
+    var exerciseCount: Int
+    var minutes: Int
 
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(title: "\(name)", subtitle: "\(detail)")
@@ -135,6 +168,21 @@ struct TemplateEntity: AppEntity {
         id = template.id
         name = template.name
         detail = TemplateEntity.detail(exercises: template.exerciseCount, minutes: template.estimatedMinutes, program: template.program?.name)
+        exerciseNames = template.exerciseNames.components(separatedBy: " · ").filter { !$0.isEmpty }
+        exerciseCount = template.exerciseCount
+        minutes = template.estimatedMinutes
+        kind = template.kind.displayName
+        let programName = template.program?.name ?? ""
+        program = programName.isEmpty ? nil : programName
+    }
+
+    /// "Gym · 6 exercises · ~55 min" (Spotlight); without the kind, the Workout widget's line.
+    static func summary(kind: String?, exercises: Int, minutes: Int) -> String {
+        var parts: [String] = []
+        if let kind, !kind.isEmpty { parts.append(kind) }
+        if exercises > 0 { parts.append("\(exercises) exercise\(exercises == 1 ? "" : "s")") }
+        if minutes > 0 { parts.append("~\(minutes) min") }
+        return parts.joined(separator: " · ")
     }
 
     /// "Week 9 · 6 exercises · 110 min · Program".
@@ -148,6 +196,18 @@ struct TemplateEntity: AppEntity {
     }
 }
 
+/// Spotlight lists every template (WidgetBridge.write indexes them when one changes): the name,
+/// "Gym · 6 exercises · ~55 min", and its exercises, program and kind as keywords.
+extension TemplateEntity: IndexedEntity {
+    var attributeSet: CSSearchableItemAttributeSet {
+        let attributes = defaultAttributeSet
+        attributes.title = name
+        attributes.contentDescription = TemplateEntity.summary(kind: kind, exercises: exerciseCount, minutes: minutes)
+        attributes.keywords = exerciseNames + [program, kind].compactMap { $0 }
+        return attributes
+    }
+}
+
 struct TemplateQuery: EntityStringQuery {
     init() {}
 
@@ -157,9 +217,19 @@ struct TemplateQuery: EntityStringQuery {
         }
     }
 
+    /// Every template, not only the suggested 30: by name or program, ignoring case and accents
+    /// ("cafe" finds "Café").
     func entities(matching string: String) async throws -> [TemplateEntity] {
         await MainActor.run {
-            TemplateQuery.all().filter { $0.name.localizedCaseInsensitiveContains(string) }
+            guard let store = GeorgeIntents.store else { return [] }
+            let needle = string.trimmingCharacters(in: .whitespacesAndNewlines)
+            let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
+            return TemplateQuery.ordered(in: store)
+                .filter { template in
+                    needle.isEmpty || template.name.range(of: needle, options: options) != nil
+                        || (template.program?.name.range(of: needle, options: options) != nil)
+                }
+                .map(TemplateEntity.init)
         }
     }
 
@@ -167,16 +237,48 @@ struct TemplateQuery: EntityStringQuery {
         await MainActor.run { TemplateQuery.all() }
     }
 
-    /// The active program's templates first (in its order), then the others by last use.
+    /// The first 30 (Siri's and Shortcuts' suggestions).
     @MainActor
     static func all() -> [TemplateEntity] {
         guard let store = GeorgeIntents.store else { return [] }
+        return ordered(in: store).prefix(WidgetSnapshot.templateLimit).map(TemplateEntity.init)
+    }
+
+    /// Every template outside archived programs: the active program's first (in its order), then the
+    /// others by last use.
+    @MainActor
+    static func ordered(in store: GeorgeStore) -> [WorkoutTemplate] {
         let program = store.activeProgram
         let ordered = program?.orderedTemplates ?? []
+        // Without an active program, loose templates count too (a nil program id would drop them).
         let others = store.fetchTemplates()
-            .filter { $0.program?.id != program?.id && $0.program?.isArchived != true }
+            .filter { (program == nil || $0.program?.id != program?.id) && $0.program?.isArchived != true }
             .sorted { ($0.lastUsedAt ?? .distantPast) > ($1.lastUsedAt ?? .distantPast) }
-        return (ordered + others).prefix(30).map(TemplateEntity.init)
+        return ordered + others
+    }
+}
+
+/// Opens a template's page – a Spotlight result, or "Open <template>" in Shortcuts.
+struct OpenTemplateIntent: OpenIntent {
+    static let title: LocalizedStringResource = "Open Workout"
+    static let description = IntentDescription("Shows one of your workout templates in George.")
+    static var supportedModes: IntentModes { .foreground(.immediate) }
+
+    @Parameter(title: "Workout")
+    var target: TemplateEntity
+
+    init() {}
+
+    init(target: TemplateEntity) {
+        self.target = target
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        guard let store = GeorgeIntents.store else { throw GeorgeIntentError.notReady }
+        guard store.template(id: target.id) != nil else { throw GeorgeIntentError.templateNotFound }
+        Router.current?.open(.template(target.id), in: .templates)
+        return .result()
     }
 }
 
@@ -202,18 +304,9 @@ struct StartTemplateIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        guard let store = GeorgeIntents.store, let live = GeorgeIntents.live else { throw GeorgeIntentError.notReady }
-        guard let found = store.template(id: template.id) else { throw GeorgeIntentError.templateNotFound }
-        if !live.isActive { live.restore() }
-        let wasActive = live.isActive
-        let target = store.startTarget(for: found)
-        let week = live.startWeek(of: target)
-        // The default week (said in the dialog): Siri doesn't open the start options.
-        live.requestStart(target, askStage: false)
-        if wasActive {
-            return .result(dialog: "Another workout is running. Choose in George what to do with it.")
-        }
-        return .result(dialog: "\(GeorgeIntents.startingLine(found.name, week: week))")
+        // The same start as the Workout widget's (StartTemplateByIDIntent).
+        let message = try GeorgeIntents.startTemplate(id: template.id)
+        return .result(dialog: "\(message)")
     }
 }
 
@@ -289,6 +382,35 @@ struct GeorgeShortcuts: AppShortcutsProvider {
             shortTitle: "Resume Workout",
             systemImageName: "play.circle"
         )
+        AppShortcut(
+            intent: WorkoutStatusIntent(),
+            phrases: [
+                "How's my workout in \(.applicationName)",
+                "Workout status in \(.applicationName)",
+                "What's next in \(.applicationName)",
+            ],
+            shortTitle: "Workout Status",
+            systemImageName: "text.bubble"
+        )
+        AppShortcut(
+            intent: LogSetIntent(),
+            phrases: [
+                "Log a set in \(.applicationName)",
+                "Log my set in \(.applicationName)",
+            ],
+            shortTitle: "Log Set",
+            systemImageName: "square.and.pencil"
+        )
+        AppShortcut(
+            intent: FinishWorkoutIntent(),
+            phrases: [
+                "Finish my workout in \(.applicationName)",
+                "End my workout in \(.applicationName)",
+            ],
+            shortTitle: "Finish Workout",
+            systemImageName: "flag.checkered"
+        )
+        // Ten App Shortcuts: Apple's limit – no 11th. A new one has to replace one of these.
     }
 }
 
@@ -319,20 +441,34 @@ extension WidgetBridge {
     }
 
     @MainActor private static var lastParts: StoreParts?
+
+    /// The Workout widget's templates (`WidgetSnapshot.templates`) and what they were built from: every
+    /// template's id, name and edit time in list order. Checked only after the store's revision moved.
+    @MainActor private static var templateRevision: (store: ObjectIdentifier, revision: Int)?
+    @MainActor private static var templateKey: [String]?
+    @MainActor private static var widgetTemplates: [WidgetSnapshot.Template]?
+    /// The list on disk was read (a relaunch into a running workout): once, not on every live sync.
+    @MainActor private static var templatesReadFromDisk = false
+    /// The running Spotlight update: the next one waits for it, so they never interleave.
+    @MainActor private static var spotlightUpdate: Task<Void, Never>?
     /// The next workout's exercise lines, per workout, edit, plan week and unit.
     @MainActor private static var exerciseLinesCache: (key: String, lines: [String]?)?
 
     /// Writes the Home Screen widgets' snapshot from the controller's snapshot (`makeSnapshot()`) plus
     /// what the store says about today and this week, reloading the widgets only when something
-    /// changed. Also refreshes Siri's list of template names when templates changed, and clears a Live
-    /// Activity left over from an earlier run when no workout is running. Cheap enough to call on every
-    /// `syncWatch()`: while a workout runs it reads nothing from the store.
+    /// changed. Also refreshes Siri's list of template names and Spotlight's templates when templates
+    /// changed, and clears a Live Activity left over from an earlier run when no workout is running.
+    /// Cheap enough to call on every `syncWatch()`: while a workout runs it reads nothing from the store.
     @MainActor
     static func write(snapshot: WatchSnapshot) {
         // Screenshot and demo runs keep the real widgets as they are.
         guard !LaunchOptions.current.isDemo else { return }
+        // On the Mac too: Spotlight's templates follow the store there as well.
+        let templates = GeorgeIntents.store.flatMap { templateList(in: $0, isLive: snapshot.live != nil) }
         #if os(iOS)
-        publish(widgetSnapshot(from: snapshot))
+        publish(widgetSnapshot(from: snapshot, templates: templates))
+        #else
+        _ = templates
         #endif
 
         LiveActivityBridge.shared.reconcile(hasLiveWorkout: snapshot.live != nil)
@@ -345,7 +481,7 @@ extension WidgetBridge {
     }
 
     @MainActor
-    private static func widgetSnapshot(from snapshot: WatchSnapshot) -> WidgetSnapshot {
+    private static func widgetSnapshot(from snapshot: WatchSnapshot, templates: [WidgetSnapshot.Template]?) -> WidgetSnapshot {
         let store = GeorgeIntents.store
         let now = Date()
         let calendar = store?.calendar ?? .current
@@ -364,8 +500,56 @@ extension WidgetBridge {
             next: parts?.next ?? nextWorkout(from: snapshot), streak: streak, live: live, updatedAt: snapshot.generatedAt,
             doneToday: parts?.doneToday, week: parts?.week, upcoming: parts?.upcoming,
             // Only a time the owner chose ranks the widgets by the hour.
-            trainingMinutes: ReminderScheduler.isEnabled ? ReminderScheduler.minutesAfterMidnight : nil
+            trainingMinutes: ReminderScheduler.isEnabled ? ReminderScheduler.minutesAfterMidnight : nil,
+            templates: templates
         )
+    }
+
+    /// The Workout widget's templates, rebuilt – and Spotlight's index with them – only when a
+    /// template was added, renamed, edited, deleted or used (the order follows the last use). While a
+    /// workout runs nothing is read: the last list stays (after a relaunch, the one on disk).
+    @MainActor
+    private static func templateList(in store: GeorgeStore, isLive: Bool) -> [WidgetSnapshot.Template]? {
+        if isLive {
+            if widgetTemplates == nil, !templatesReadFromDisk {
+                templatesReadFromDisk = true
+                widgetTemplates = read()?.templates
+            }
+            return widgetTemplates
+        }
+        let revision = (store: ObjectIdentifier(store), revision: store.revision)
+        if let last = templateRevision, last.store == revision.store, last.revision == revision.revision { return widgetTemplates }
+        templateRevision = revision
+        let all = TemplateQuery.ordered(in: store)
+        let key = all.map { "\($0.id.uuidString)|\($0.name)|\($0.updatedAt.timeIntervalSinceReferenceDate)" }
+        guard key != templateKey else { return widgetTemplates }
+        templateKey = key
+        widgetTemplates = all.prefix(WidgetSnapshot.templateLimit).map { template in
+            WidgetSnapshot.Template(
+                id: template.id, name: template.name, symbol: template.kind.symbol, tintHex: template.displayColorHex,
+                detail: TemplateEntity.summary(kind: nil, exercises: template.exerciseCount, minutes: template.estimatedMinutes),
+                lastUsedAt: template.lastUsedAt
+            )
+        }
+        updateSpotlight(all.map(TemplateEntity.init))
+        return widgetTemplates
+    }
+
+    /// Replaces the templates in George's Spotlight index: removing them all first drops the deleted
+    /// ones, which nothing else would.
+    @MainActor
+    private static func updateSpotlight(_ entities: [TemplateEntity]) {
+        let previous = spotlightUpdate
+        spotlightUpdate = Task { @MainActor in
+            await previous?.value
+            let index = CSSearchableIndex(name: "George.templates")
+            do {
+                try await index.deleteAppEntities(ofType: TemplateEntity.self)
+                try await index.indexAppEntities(entities)
+            } catch {
+                AppLog.warning("Spotlight not updated: \(error.localizedDescription)", category: "intents")
+            }
+        }
     }
 
     /// The store's part of the snapshot (`StoreParts`): the last one while a workout runs (none before

@@ -16,10 +16,21 @@ final class WorkoutManager: NSObject {
         var isActive: Bool { self == .starting || self == .running || self == .paused }
     }
 
+    /// What became of the last recording that ended, for the finish summary's Apple Health line.
+    enum SaveOutcome: Equatable {
+        /// Ended without discard: the builder is saving it.
+        case saving
+        /// In Apple Health.
+        case saved(healthWorkoutID: UUID)
+        /// Discarded, failed, or nothing was recording.
+        case notSaved
+    }
+
     static let shared = WorkoutManager(healthStore: HKHealthStore())
 
     /// Seconds an unmatched recording (launched by the phone, never tied to a George session) may live.
-    private static let orphanGrace: TimeInterval = 30
+    /// Home says "Starting workout from iPhone…" until then, not the red End row.
+    nonisolated static let orphanGrace: TimeInterval = 30
 
     let healthStore: HKHealthStore
 
@@ -37,6 +48,10 @@ final class WorkoutManager: NSObject {
     /// Kilocalories.
     private(set) var activeEnergy: Double?
     private(set) var lastError: String?
+    /// Watch clock: when this recording started (nil without one).
+    private(set) var recordingStartedAt: Date?
+    /// The last recording that ended (or was asked to end) and what became of it.
+    private(set) var lastSave: (sessionID: UUID?, outcome: SaveOutcome)?
 
     var isRecording: Bool { phase != .idle }
 
@@ -46,8 +61,6 @@ final class WorkoutManager: NSObject {
 
     @ObservationIgnored private var session: HKWorkoutSession?
     @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
-    /// Watch clock: when this recording started.
-    @ObservationIgnored private var startDate: Date?
     /// Phone clock: when the George session started, used to recognise stale snapshots.
     @ObservationIgnored private var phoneStartedAt: Date?
     @ObservationIgnored private var endRequestedAt: Date?
@@ -117,7 +130,7 @@ final class WorkoutManager: NSObject {
         waitsForPhoneEnd = false
         isFinalizing = false
         endRequestedAt = nil
-        startDate = Date()
+        recordingStartedAt = Date()
         Task { await self.beginSession(configuration: configuration, token: token) }
         if sessionID == nil { scheduleOrphanCheck(token: token) }
     }
@@ -183,6 +196,17 @@ final class WorkoutManager: NSObject {
         self.activeEnergy = activeEnergy
     }
 
+    /// "finish-local": the Apple Health line of the summary, with no recording behind it.
+    func showDemoSave(_ outcome: SaveOutcome, sessionID: UUID) {
+        lastSave = (sessionID, outcome)
+    }
+
+    /// What became of the recording of `sessionID`, if it was the last one to end here.
+    func saveOutcome(for sessionID: UUID) -> SaveOutcome? {
+        guard let lastSave, lastSave.sessionID == sessionID else { return nil }
+        return lastSave.outcome
+    }
+
     func pause() {
         guard phase == .running, let session else { return }
         session.pause()
@@ -202,11 +226,13 @@ final class WorkoutManager: NSObject {
         case .starting where session == nil:
             // Still waiting for authorization: cancel the pending start.
             attempt += 1
+            lastSave = (sessionID, SaveOutcome.notSaved)
             reset()
             return
         default:
             break
         }
+        lastSave = (sessionID, discard ? SaveOutcome.notSaved : SaveOutcome.saving)
         discardOnEnd = discard
         requestedEnd = requested
         phase = .ending
@@ -220,10 +246,21 @@ final class WorkoutManager: NSObject {
     /// the phone may move earlier (a strength workout left running ends at its last set there).
     func endRecording(sessionID id: UUID, discard: Bool, waitForPhoneEnd: Bool = false) {
         recordedSessionIDs.insert(id)
-        guard sessionID == nil || sessionID == id else { return }
-        guard phase.isActive else { return }
+        guard (sessionID == nil || sessionID == id), phase.isActive else {
+            // Nothing of this workout records here (none ran, or another one's): the watch saves
+            // nothing to Apple Health for it. One already being saved keeps its status.
+            if !(phase == .ending && sessionID == id) { lastSave = (id, SaveOutcome.notSaved) }
+            return
+        }
         waitsForPhoneEnd = waitForPhoneEnd && !discard
         end(discard: discard)
+    }
+
+    /// Throws away a recording no George workout claimed yet (`sessionID == nil`): the start that
+    /// began it (an App Intent) was cancelled, failed or timed out. A matched one is never touched.
+    func discardUnmatchedRecording() {
+        guard sessionID == nil, phase.isActive else { return }
+        end(discard: true)
     }
 
     // MARK: Phone sync
@@ -259,8 +296,12 @@ final class WorkoutManager: NSObject {
     private func phoneHasNoWorkout(snapshot: WatchSnapshot?) {
         guard phase.isActive, !isStale(snapshot?.generatedAt) else { return }
         guard let recordingID = sessionID else {
-            // Launched by the phone but never matched to a George workout.
-            if let startDate, Date().timeIntervalSince(startDate) > Self.orphanGrace { end(discard: true) }
+            // Launched by the phone but never matched to a George workout – unless the watch's own
+            // start is still waiting for its workout.
+            if let recordingStartedAt, Date().timeIntervalSince(recordingStartedAt) > Self.orphanGrace,
+               WatchConnector.shared.startRequest == nil {
+                end(discard: true)
+            }
             return
         }
         // Handed over to a Mac: the recording goes on until the phone says the workout ended there.
@@ -288,17 +329,23 @@ final class WorkoutManager: NSObject {
 
     /// A snapshot generated before this recording's workout started cannot end it.
     private func isStale(_ generatedAt: Date?) -> Bool {
-        guard let generatedAt, let reference = phoneStartedAt ?? startDate else { return false }
+        guard let generatedAt, let reference = phoneStartedAt ?? recordingStartedAt else { return false }
         return generatedAt < reference
     }
 
     private func scheduleOrphanCheck(token: Int) {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(WorkoutManager.orphanGrace + 1))
+            // A start the watch asked for is still on its way: its workout comes, or its failure throws
+            // a recording it began away (`discardUnmatchedRecording`). Checked once it's over, so a
+            // recording the phone launched for a start that then failed doesn't stay.
+            while WatchConnector.shared.startRequest != nil, self?.attempt == token {
+                try? await Task.sleep(for: .seconds(5))
+            }
             guard let self, self.attempt == token, self.phase.isActive, self.sessionID == nil,
-                  let startDate = self.startDate else { return }
+                  let startedAt = self.recordingStartedAt else { return }
             let connector = WatchConnector.shared
-            if connector.hasPhoneData(since: startDate), connector.live == nil {
+            if connector.hasPhoneData(since: startedAt), connector.live == nil {
                 self.end(discard: true)
             }
         }
@@ -385,6 +432,7 @@ final class WorkoutManager: NSObject {
         isFinalizing = true
         if discardOnEnd {
             builder.discardWorkout()
+            lastSave = (sessionID, SaveOutcome.notSaved)
         } else {
             // Finished here: the phone may move the end earlier (left running past its believable length).
             if waitsForPhoneEnd, requestedEnd == nil { requestedEnd = await phoneEndAfterFinishHere() }
@@ -393,7 +441,7 @@ final class WorkoutManager: NSObject {
             // error, the moment the session ended.
             // Never before a pause or resume HealthKit holds for it (a workout's events lie inside its time).
             let lastEvent = builder.workoutEvents.map(\.dateInterval.end).max()
-            var collectionEnd = WatchRecordingEnd.collectionEnd(requested: requestedEnd, startedAt: builder.startDate ?? startDate,
+            var collectionEnd = WatchRecordingEnd.collectionEnd(requested: requestedEnd, startedAt: builder.startDate ?? recordingStartedAt,
                                                                 lastEvent: lastEvent, now: endDate)
             do {
                 try await builder.endCollection(at: collectionEnd)
@@ -421,6 +469,11 @@ final class WorkoutManager: NSObject {
                 saved = try await Self.finishedWorkout(of: builder)
             } catch {
                 lastError = error.localizedDescription
+            }
+            if let saved {
+                lastSave = (sessionID, SaveOutcome.saved(healthWorkoutID: saved.id))
+            } else {
+                lastSave = (sessionID, SaveOutcome.notSaved)
             }
             // The running totals cover the time up to now: for an end moved earlier, the saved
             // workout's own numbers (Apple Health works them out for its time), or none.
@@ -477,7 +530,7 @@ final class WorkoutManager: NSObject {
         guard let id = sessionID else { return nil }
         let deadline = Date().addingTimeInterval(WatchRecordingEnd.phoneEndWait)
         // An end from before this recording began (an earlier part of a continued workout) isn't it.
-        let recordingStart = builder?.startDate ?? startDate
+        let recordingStart = builder?.startDate ?? recordingStartedAt
         while Date() < deadline {
             if let phoneEnd = WatchRecordingEnd.phoneEnd(for: id, in: WatchConnector.shared.snapshot, recordingStart: recordingStart) { return phoneEnd }
             try? await Task.sleep(for: .milliseconds(500))
@@ -517,7 +570,7 @@ final class WorkoutManager: NSObject {
         phase = .idle
         sessionID = nil
         title = nil
-        startDate = nil
+        recordingStartedAt = nil
         phoneStartedAt = nil
         endRequestedAt = nil
         discardOnEnd = false
@@ -599,7 +652,7 @@ final class WorkoutManager: NSObject {
         attempt += 1
         let token = attempt
         phase = .starting
-        startDate = Date()
+        recordingStartedAt = Date()
         healthStore.recoverActiveWorkoutSession { @Sendable recovered, error in
             let message = error?.localizedDescription
             Task { @MainActor in
@@ -627,7 +680,7 @@ final class WorkoutManager: NSObject {
         sessionID = info.sessionID ?? sessionID
         title = info.title ?? title
         if let sessionID { recordedSessionIDs.insert(sessionID) }
-        startDate = recovered.startDate ?? startDate
+        recordingStartedAt = recovered.startDate ?? recordingStartedAt
         switch recovered.state {
         case .paused:
             phase = .paused

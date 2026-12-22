@@ -1,6 +1,7 @@
 import SwiftUI
 import Accessibility
 import BinisoftKit
+import TipKit
 import GeorgeCore
 
 /// What live mode's notice slot above the coach bar can show. One at a time, the first that applies
@@ -62,6 +63,8 @@ struct LiveNoticeSlot: View {
         .animation(.snappy, value: tick?.id)
         .onChange(of: notice != nil || tick != nil, initial: true) { _, showing in
             live.noticeShowing = showing
+            // Live mode's tips wait while a card shows: one thing to read at a time.
+            GeorgeTips.liveNoticeShowing = showing
         }
         .onChange(of: notice?.key) { old, new in
             guard new != nil, new != old, let current = currentNotice else { return }

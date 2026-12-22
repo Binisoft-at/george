@@ -73,10 +73,12 @@ extension Color {
 struct CelebrationBackground: View {
     var animated = true
     var warm = false
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if animated {
-            TimelineView(.animation) { context in
+            // A slow drift needs no more than 30 frames a second, and none in the background.
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: scenePhase != .active)) { context in
                 mesh(t: context.date.timeIntervalSinceReferenceDate)
             }
             .ignoresSafeArea()
@@ -194,9 +196,9 @@ struct FinishCelebrationView: View {
             .scrollIndicators(.hidden)
             .safeAreaInset(edge: .bottom) {
                 if let recap, stage >= 1 {
+                    // Done is the one accent; Share is clear glass beside it.
                     HStack(spacing: 12) {
-                        ShareRecapButton(recap: recap)
-                            .tint(BrandPalette.blue)
+                        ShareRecapButton(recap: recap, secondary: true)
                         Button {
                             dismiss()
                         } label: {
@@ -204,8 +206,7 @@ struct FinishCelebrationView: View {
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 50)
                         }
-                        .buttonStyle(.glassProminent)
-                        .tint(.white.opacity(0.25))
+                        .primaryActionStyle()
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, 12)

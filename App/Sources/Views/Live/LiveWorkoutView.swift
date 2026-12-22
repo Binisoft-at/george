@@ -12,7 +12,6 @@ struct LiveWorkoutView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
     @AppStorage(Prefs.motivation) private var motivationRaw = MotivationStyle.full.rawValue
-    @State private var showFinish = false
     @State private var showEditor = false
     @State private var showAdd = false
     @State private var confirmDiscard = false
@@ -30,8 +29,6 @@ struct LiveWorkoutView: View {
     @State private var scrollTracker = ScrollTracker()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
-    /// Coach settings' "Keep screen awake" (also open from live mode's menu): a change applies at once.
-    @AppStorage(Prefs.keepAwake) private var keepAwake = true
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #else
@@ -40,8 +37,28 @@ struct LiveWorkoutView: View {
     #endif
     @State private var showReorder = false
     @State private var history: ExerciseHistoryRequest?
+    /// Live mode's tips take turns, one at a time (`EnvironmentValues.liveTips`).
+    @State private var liveTips = LiveWorkoutView.makeLiveTips()
 
     private var motivation: MotivationStyle { MotivationStyle(rawValue: motivationRaw) ?? .full }
+
+    /// How a set works, Start, Swap, then Lower the weight – in that order. Without the Start button
+    /// its tip never shows, so it isn't in the queue to hold the others back.
+    private static func makeLiveTips() -> TipGroup {
+        if CoachPrefs.startButton {
+            return TipGroup(.ordered) {
+                GeorgeTips.LiveSetTip()
+                GeorgeTips.CoachStartTip()
+                GeorgeTips.SwapTip()
+                GeorgeTips.LowerWeightTip()
+            }
+        }
+        return TipGroup(.ordered) {
+            GeorgeTips.LiveSetTip()
+            GeorgeTips.SwapTip()
+            GeorgeTips.LowerWeightTip()
+        }
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -65,6 +82,7 @@ struct LiveWorkoutView: View {
             swap: { itemID in swapItem = URLItemID(id: itemID) },
             history: { key, name in history = ExerciseHistoryRequest(exerciseKey: key, name: name) }
         ))
+        .environment(\.liveTips, liveTips)
         // Requests from outside (menu bar Finish/Discard, "Finish It First", the empty workout's Add).
         .onChange(of: live.requestAddExercise) { _, requested in
             if requested { consumeRequests() }
@@ -115,14 +133,17 @@ struct LiveWorkoutView: View {
         .modifier(LivePanelPresentation(onFinish: {
             live.showPanel = false
             Task { @MainActor in
+                // The panel's sheet goes first: one sheet at a time.
                 try? await Task.sleep(nanoseconds: 450_000_000)
-                showFinish = true
+                live.showFinishSheet = true
             }
         }))
-        .sheet(isPresented: $showFinish) {
+        #if os(macOS)
+        // iPhone and iPad: the cover around live mode opens it (`LiveCoverRoot`).
+        .sheet(isPresented: Binding(get: { live.showFinishSheet }, set: { live.showFinishSheet = $0 })) {
             FinishWorkoutSheet()
-                .presentationDetents([.medium, .large])
         }
+        #endif
         .sheet(isPresented: $showEditor) {
             LiveEditSheet()
         }
@@ -193,7 +214,7 @@ struct LiveWorkoutView: View {
 
     #if os(macOS)
     private func closePresentations() {
-        showFinish = false
+        live.showFinishSheet = false
         showEditor = false
         showAdd = false
         confirmDiscard = false
@@ -214,7 +235,7 @@ struct LiveWorkoutView: View {
     private func consumeRequests() {
         if live.finishRequest {
             live.finishRequest = false
-            showFinish = true
+            live.showFinishSheet = true
         } else if live.discardRequest {
             live.discardRequest = false
             confirmDiscard = true
@@ -254,14 +275,16 @@ struct LiveWorkoutView: View {
                 .contentShape(Rectangle())
                 #if os(iOS)
                 // Pull the title down to minimise (a full-screen cover; on the Mac a drag here moved
-                // the content inside the window).
+                // the content inside the window). Opened with a zoom, the system's own swipe down
+                // zooms it back into where it came from instead.
                 .gesture(
                     DragGesture()
                         .onChanged { dragOffset = $0.translation.height }
                         .onEnded { value in
                             if value.translation.height > 120 { live.isPresented = false }
                             withAnimation(.snappy) { dragOffset = 0 }
-                        }
+                        },
+                    isEnabled: live.zoomSource == nil
                 )
                 #endif
 
@@ -382,7 +405,7 @@ struct LiveWorkoutView: View {
             Button { live.showPanel = true } label: { Label("Pace & Controls", systemImage: "rectangle.expand.vertical") }
             Button { showCoachSettings = true } label: { Label("Coach Settings…", systemImage: "slider.horizontal.3") }
             Divider()
-            Button { showFinish = true } label: { Label("Finish Workout…", systemImage: "flag.checkered") }
+            Button { live.showFinishSheet = true } label: { Label("Finish Workout…", systemImage: "flag.checkered") }
             Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard…", systemImage: "trash") }
         } label: {
             Image(systemName: "ellipsis")
@@ -432,7 +455,7 @@ struct LiveWorkoutView: View {
                 ForEach(livePages) { page in
                     ScrollViewReader { proxy in
                         ScrollView {
-                            LiveSegmentPage(segment: page.segment, letter: groupLetter(for:), onFinish: { showFinish = true })
+                            LiveSegmentPage(segment: page.segment, letter: groupLetter(for:), onFinish: { live.showFinishSheet = true })
                                 .padding(.horizontal)
                                 .padding(.top, 6)
                                 .padding(.bottom, 24)
@@ -494,7 +517,7 @@ struct LiveWorkoutView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     if let page = focusedPage {
-                        LiveSegmentPage(segment: page.segment, letter: groupLetter(for:), onFinish: { showFinish = true })
+                        LiveSegmentPage(segment: page.segment, letter: groupLetter(for:), onFinish: { live.showFinishSheet = true })
                             .padding()
                             .frame(maxWidth: 640)
                             .frame(maxWidth: .infinity)
@@ -607,7 +630,9 @@ struct LiveWorkoutView: View {
                 guard let id, id != focusedPage?.id, let page = livePages.first(where: { $0.id == id }) else { return }
                 let items = page.segment.blockIndices.filter { live.content.blocks.indices.contains($0) }.flatMap { live.content.blocks[$0].items }
                 let target = items.first { !$0.isComplete } ?? items.first
-                // Swiping only looks – the plan decides what's due.
+                // Swiping only looks – the plan decides what's due. A swipe ticks here alone, so a
+                // jump made in code (the due set moving on) stays silent.
+                Haptics.selection()
                 if let target { live.view(itemID: target.id) }
             }
         )
@@ -657,7 +682,7 @@ struct LiveWorkoutView: View {
         GlassEffectContainer(spacing: 12) {
             VStack(spacing: 10) {
                 LiveNoticeSlot(motivation: motivation)
-                CoachBar(onExpand: { live.showPanel = true }, onFinish: { showFinish = true }, showsClock: !pageShowsCountdown)
+                CoachBar(onExpand: { live.showPanel = true }, onFinish: { live.showFinishSheet = true }, showsClock: !pageShowsCountdown)
                     .transition(.opacity)
             }
             .padding(.horizontal)
@@ -665,7 +690,6 @@ struct LiveWorkoutView: View {
         }
         .animation(.snappy, value: live.restEndsAt)
         .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { bottomHeight = $0 }
-        .onChange(of: keepAwake) { _, _ in live.applyIdleTimer() }
     }
 
     /// Where a page's scrolling last turned. A reference kept out of the view's state: scrolling
@@ -685,7 +709,7 @@ struct LiveWorkoutView: View {
         let items = target.segment.blockIndices.filter { blocks.indices.contains($0) }.flatMap { blocks[$0].items }
         guard let item = items.first(where: { !$0.isComplete }) ?? items.first else { return }
         withAnimation(.snappy) { live.view(itemID: item.id) }
-        Haptics.tap()
+        Haptics.selection()
     }
 }
 
@@ -712,6 +736,19 @@ struct ExerciseHistoryRequest: Identifiable {
 
 private struct LiveActionsKey: EnvironmentKey {
     static let defaultValue = LiveActions()
+}
+
+private struct LiveTipsKey: EnvironmentKey {
+    static let defaultValue: TipGroup? = nil
+}
+
+extension EnvironmentValues {
+    /// Live mode's tips (`LiveWorkoutView`): each place shows its own only while it is the current
+    /// one (`currentTip as? …`), so two never show at once.
+    var liveTips: TipGroup? {
+        get { self[LiveTipsKey.self] }
+        set { self[LiveTipsKey.self] = newValue }
+    }
 }
 
 extension EnvironmentValues {
@@ -749,6 +786,10 @@ struct LiveExerciseCard: View {
     @Environment(ExerciseLibrary.self) private var library
     @Environment(GeorgeStore.self) private var store
     @Environment(\.liveActions) private var actions
+    @Environment(\.liveTips) private var tips
+
+    /// The exercise that's due: its card plays the movement and carries the tips.
+    private var isDue: Bool { live.currentItem?.id == item.id }
 
     /// The user's own notes and links for this exercise ("Seat 4, red band"), from one index for all
     /// cards (kept per revision) – no query per card that refetches on every tick. Two devices' copies
@@ -763,7 +804,11 @@ struct LiveExerciseCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             let pictures = library.imageURLs(for: item)
-            ExerciseAnimation(urls: pictures, symbol: library.exercise(for: item)?.displaySymbol ?? (item.kind ?? .gym).symbol, tint: .accentColor)
+            // The movement plays before the first set of the exercise that's due; elsewhere (and once
+            // it is known) its first picture stands still – no timer redrawing every page.
+            let plays = item.completedSets == 0 && isDue
+            ExerciseAnimation(urls: plays ? pictures : Array(pictures.prefix(1)),
+                              symbol: library.exercise(for: item)?.displaySymbol ?? (item.kind ?? .gym).symbol, tint: .accentColor)
                 // Smaller once you know the movement – the sets matter more then; just a symbol stays small.
                 .frame(height: pictures.isEmpty ? 72 : (item.completedSets > 0 ? 96 : 150))
                 .frame(maxWidth: .infinity)
@@ -789,15 +834,15 @@ struct LiveExerciseCard: View {
                     PlanPositionChip(position: live.planPosition(of: item))
                     Spacer()
                     if !item.isComplete {
+                        // A capsule beside the position chip: a full-width bar would push the chip.
                         Button {
                             actions.swap(item.id)
                         } label: {
                             Label("Swap", systemImage: "arrow.triangle.swap")
-                                .font(.caption.weight(.semibold))
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.georgeSecondary)
                         .accessibilityHint("Pick another exercise for the same muscles")
-                        .popoverTip(GeorgeTips.SwapTip())
+                        .popoverTip(isDue ? (tips?.currentTip as? GeorgeTips.SwapTip) : nil)
                     }
                 }
                 Text(item.name)
@@ -832,7 +877,9 @@ struct LiveExerciseCard: View {
                     .id("advice-\(item.id)")
             }
 
-            TipView(GeorgeTips.LiveSetTip())
+            if isDue {
+                TipView(tips?.currentTip as? GeorgeTips.LiveSetTip)
+            }
 
             VStack(spacing: 8) {
                 ForEach(item.sets) { set in
@@ -844,10 +891,8 @@ struct LiveExerciseCard: View {
                 } label: {
                     Label("Add Set", systemImage: "plus")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.georgeSecondary(.rounded))
             }
 
             // Guided moves have their photos and video in the How-to card above.
@@ -907,21 +952,27 @@ struct TutorialRow: View {
                         actions.tutorial(url)
                     }
                 } label: {
-                    Label(link == nil ? "Find Tutorial" : "Watch Tutorial", systemImage: "play.rectangle.fill")
+                    // Red marks the video (the play icon only); the bar stays quiet.
+                    Label {
+                        Text(link == nil ? "Find Tutorial" : "Watch Tutorial")
+                    } icon: {
+                        Image(systemName: "play.rectangle.fill")
+                            .foregroundStyle(.red)
+                    }
+                    .font(.subheadline.weight(.semibold))
                 }
-                .buttonStyle(.glass)
-                .tint(.red)
+                .buttonStyle(.georgeSecondary(.rounded))
                 if !steps.isEmpty {
                     Button {
                         withAnimation(.snappy) { showsSteps.toggle() }
                     } label: {
                         Label("How to", systemImage: showsSteps ? "chevron.up" : "list.number")
+                            .font(.subheadline.weight(.semibold))
                             .contentTransition(.symbolEffect(.replace))
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.georgeSecondary(.rounded))
                     .accessibilityHint(showsSteps ? "Hides the steps" : "Shows the steps")
                 }
-                Spacer(minLength: 0)
             }
             .font(.subheadline.weight(.semibold))
             if showsSteps {
@@ -1125,16 +1176,9 @@ struct LiveSetRow: View {
                 // goes to a lighter band (in `ValueTiles`), never to fewer kilograms.
                 if !item.usesBand(workoutKind: live.session?.kind), (set.effectiveWeight ?? 0) > 0,
                    live.phase == .working || !CoachPrefs.startButton {
-                    Button {
+                    CantFinishButton(title: "Can't finish? Lower the weight") {
                         actions.dropWeight(set.id, item.id)
-                    } label: {
-                        Label("Can't finish? Lower the weight", systemImage: "arrow.down.circle")
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 36)
                     }
-                    .buttonStyle(.glass)
-                    .tint(.orange)
-                    .popoverTip(GeorgeTips.LowerWeightTip())
                 }
             }
         }
@@ -1348,6 +1392,7 @@ struct ValueTiles: View {
     let item: WorkoutItem
     let set: WorkoutSet
     @Environment(LiveWorkoutController.self) private var live
+    @Environment(GeorgeStore.self) private var store
     @Environment(\.liveActions) private var actions
     /// Mac: the keypad, as a popover on the tile that was clicked.
     @State private var pad: ValuePadRequest?
@@ -1364,6 +1409,7 @@ struct ValueTiles: View {
                         caption: caption(for: field),
                         accessibilityName: accessibilityName(for: field),
                         canStep: field != .weight || !usesBand || band?.scale == .named,
+                        marks: marks(for: field),
                         onTap: { openPad(field) },
                         onStep: { steps in step(field, by: steps) }
                     )
@@ -1372,19 +1418,29 @@ struct ValueTiles: View {
             }
             // While the set is being done (or always, without the Start button).
             if usesBand, let lighter = band?.lighter, live.phase == .working || !CoachPrefs.startButton {
-                Button {
+                CantFinishButton(title: "Can't finish? Lighter band: \(lighter.label)", showsTip: false) {
                     useBand(lighter.text)
                     Haptics.tap()
-                } label: {
-                    Label("Can't finish? Lighter band: \(lighter.label)", systemImage: "arrow.down.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 36)
                 }
-                .buttonStyle(.glass)
-                .tint(.orange)
                 .accessibilityHint("This set and the open sets after it use the \(lighter.text.lowercased())")
             }
         }
+    }
+
+    /// Last time's value and the best weight for the reps, written as the tile writes its number:
+    /// stepping onto one of them clicks harder (`ValueTile`). None for a band or a cardio phase.
+    private func marks(for field: SetField) -> [String] {
+        guard item.isExerciseItem, !(field == .weight && usesBand) else { return [] }
+        var values: [Double] = []
+        if let last = LastTime.matching(set, in: item, previous: PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store)),
+           let value = last.value(field, inSession: true) {
+            values.append(value)
+        }
+        if field == .weight, item.mode == .reps, set.kind != .warmup, let reps = set.targetRepsValue,
+           let best = PreviousPerformanceCache.shared.best(for: item.exerciseKey, reps: reps, store: store) {
+            values.append(best.weightKg)
+        }
+        return values.map { field == .weight ? Format.number(live.unit.fromKilograms($0)) : Format.number($0) }
     }
 
     /// The band for this set and the open sets after it (the band really used: `setLoad`).
@@ -1485,6 +1541,29 @@ struct ValueTiles: View {
     }
 }
 
+/// "Can't finish? …" under the due set: a quiet bar with the caution colour on its icon only – help
+/// on offer, not a warning. It carries the "lower the weight" tip when that one's turn has come.
+struct CantFinishButton: View {
+    let title: String
+    var showsTip = true
+    let action: () -> Void
+    @Environment(\.liveTips) private var tips
+
+    var body: some View {
+        Button(action: action) {
+            Label {
+                Text(title)
+            } icon: {
+                Image(systemName: "arrow.down.circle")
+                    .foregroundStyle(Tone.cautionText)
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .buttonStyle(.georgeSecondary(.rounded))
+        .popoverTip(showsTip ? (tips?.currentTip as? GeorgeTips.LowerWeightTip) : nil)
+    }
+}
+
 /// One number of the current set: − and + step it (sweaty hands, no drag that fights the page
 /// swipe), a tap on the number opens the keypad.
 struct ValueTile: View {
@@ -1493,12 +1572,19 @@ struct ValueTile: View {
     var accessibilityName: String = ""
     /// False: no − and + (a colour band has no next or previous one); a tap still opens the keypad.
     var canStep = true
+    /// Values worth feeling (last time's, the best for the reps), written like `text`.
+    var marks: [String] = []
     let onTap: () -> Void
     let onStep: (Int) -> Void
     /// The set's numbers are the biggest on the page: read from the bench.
     @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 44
+    /// One more per − or + tap: each step clicks, a step onto a mark knocks.
+    @State private var stepTick = 0
 
     var body: some View {
+        // Read here, where `text` is already the stepped value.
+        let feels = Haptics.enabled
+        let onMark = marks.contains(text)
         HStack(spacing: 0) {
             if canStep { stepButton(-1, symbol: "minus") }
             Button(action: onTap) {
@@ -1538,12 +1624,14 @@ struct ValueTile: View {
             @unknown default: break
             }
         }
+        .sensoryFeedback(.selection, trigger: stepTick) { _, _ in feels && !onMark }
+        .sensoryFeedback(.impact(weight: .medium, intensity: 0.9), trigger: stepTick) { _, _ in feels && onMark }
     }
 
     private func stepButton(_ steps: Int, symbol: String) -> some View {
         Button {
             onStep(steps)
-            Haptics.tap()
+            stepTick += 1
         } label: {
             Image(systemName: symbol)
                 .font(.headline.weight(.bold))
@@ -1615,9 +1703,8 @@ struct SupersetCard: View {
                     } label: {
                         Label("Set", systemImage: "plus")
                             .font(.caption.weight(.semibold))
-                            .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.georgeSecondary(.rounded))
                 }
             }
         }
@@ -1893,16 +1980,9 @@ struct SupersetCard: View {
             // A band exercise goes to a lighter band (in `ValueTiles`), never to fewer kilograms.
             if !current.usesBand(workoutKind: live.session?.kind), (set.effectiveWeight ?? 0) > 0,
                live.phase == .working || !CoachPrefs.startButton {
-                Button {
+                CantFinishButton(title: "Can't finish? Lower the weight") {
                     actions.dropWeight(set.id, current.id)
-                } label: {
-                    Label("Can't finish? Lower the weight", systemImage: "arrow.down.circle")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.glass)
-                .tint(.orange)
-                .popoverTip(GeorgeTips.LowerWeightTip())
             }
         }
         .padding(.top, 4)
@@ -1998,7 +2078,7 @@ struct ExerciseStrip: View {
                         let isDue = item.id == due
                         Button {
                             withAnimation(.snappy) { live.view(itemID: item.id) }
-                            Haptics.tap()
+                            Haptics.selection()
                         } label: {
                             HStack(spacing: 6) {
                                 ZStack {
@@ -2098,7 +2178,7 @@ struct HowToCard: View {
                                 Label("Photos · \(reference.site)", systemImage: "photo.on.rectangle.angled")
                                     .font(.caption.weight(.semibold))
                             }
-                            .buttonStyle(.glass)
+                            .buttonStyle(.georgeSecondary(.rounded))
                         }
                         Button {
                             let own = (item.links.first ?? userLinks.first).flatMap(URL.init(string:))
@@ -2106,10 +2186,15 @@ struct HowToCard: View {
                                 actions.tutorial(link)
                             }
                         } label: {
-                            Label("Video", systemImage: "play.rectangle.fill")
-                                .font(.caption.weight(.semibold))
+                            Label {
+                                Text("Video")
+                            } icon: {
+                                Image(systemName: "play.rectangle.fill")
+                                    .foregroundStyle(.red)
+                            }
+                            .font(.caption.weight(.semibold))
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.georgeSecondary(.rounded))
                     }
                 }
                 .scrollClipDisabled()
@@ -2141,7 +2226,7 @@ struct StationChips: View {
                         Label("Add warm-up sets", systemImage: "flame")
                             .font(.caption.weight(.semibold))
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.georgeSecondary(.rounded))
                     .accessibilityHint("Empty bar, then 50, 70 and 85 percent of your top weight")
                 }
                 if band {
@@ -2158,13 +2243,24 @@ struct StationChips: View {
                         }
                         Button("No band") { setBand(nil) }
                     } label: {
+                        // Drawn like `.georgeSecondary(.rounded)` – a menu's label doesn't take every
+                        // button style.
+                        let corners = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
                         Label("Band: \(currentBand.map { BandLevel.parse($0)?.label ?? $0 } ?? "choose")", systemImage: "circle.dashed")
                             .font(.caption.weight(.semibold))
+                            .foregroundStyle(Color.primary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(corners.fill(Ground.raised))
+                            .overlay(corners.strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+                            .contentShape(corners)
                     }
-                    .buttonStyle(.glass)
+                    .menuStyle(.button)
+                    .buttonStyle(.plain)
                     .accessibilityHint("Changes the band for this set and the open sets after it")
                 }
-                Spacer(minLength: 0)
             }
         }
     }
@@ -2233,21 +2329,22 @@ struct VoiceIntroBanner: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("The voice coach speaks out loud – also on the phone's speaker.", systemImage: "speaker.wave.2.fill")
                     .font(.subheadline.weight(.medium))
+                // The coach bar keeps the one accent fill: the choice that keeps things as they are
+                // is the accent label. Capsules, so "Headphones only" fits beside the others.
                 HStack(spacing: 8) {
                     Button("Keep") { seen = true }
-                        .buttonStyle(.glassProminent)
+                        .buttonStyle(.georgeSecondary(prominent: true))
                     Button("Headphones only") {
                         route = VoiceRoute.headphones.rawValue
                         seen = true
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.georgeSecondary)
                     Button("Off") {
                         voiceOn = false
                         seen = true
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.georgeSecondary)
                 }
-                .font(.subheadline.weight(.semibold))
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -2273,7 +2370,9 @@ struct LiveEditSheet: View {
                     mode: .session(isLive: true),
                     defaultKind: live.session?.kind ?? .gym,
                     onToggleSet: { (setID: UUID) in live.toggleSet(setID) },
-                    state: editor
+                    state: editor,
+                    // The workout's own colour, as on its page (never the accent).
+                    tint: live.session.map { Color(hex: $0.displayColorHex) }
                 )
             }
             .groupedList()

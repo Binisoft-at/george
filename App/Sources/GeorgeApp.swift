@@ -134,6 +134,9 @@ struct GeorgeApp: App {
                 // goes to the background.
                 .onChange(of: scenePhase) { _, phase in
                     if phase != .active { live.saveState() }
+                    // A workout started in the background (from the watch) couldn't open its Live
+                    // Activity there, and one may have ended by itself: it comes back now.
+                    if phase == .active, live.isActive { LiveActivityBridge.shared.ensureActivity(live.liveState()) }
                     // Back in the app: a match recorded on the watch since then counts toward streak and
                     // load (at most every ten minutes).
                     if phase == .active, !launch.isDemo, health.isAvailable, UserDefaults.standard.bool(forKey: Prefs.healthAsked) {

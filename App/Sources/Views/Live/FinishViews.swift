@@ -2,7 +2,8 @@ import SwiftUI
 import BinisoftKit
 import GeorgeCore
 
-/// Rate effort, add a note, finish (→ Apple Health).
+/// Rate effort, add a note, finish (→ Apple Health). On the iPhone a half-height sheet over live mode
+/// (`LiveCoverRoot`), so the celebration takes over the same cover.
 struct FinishWorkoutSheet: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(GeorgeStore.self) private var store
@@ -22,31 +23,31 @@ struct FinishWorkoutSheet: View {
         NavigationStack {
             GroundedForm {
                 Section {
+                    // Accent: the sets done are "done"; the figures come on the celebration.
                     HStack(spacing: 14) {
                         ZStack {
-                            ProgressRing(progress: Double(live.content.completedSets) / Double(max(1, live.content.totalSets)), tint: .green, lineWidth: 7)
+                            ProgressRing(progress: Double(live.content.completedSets) / Double(max(1, live.content.totalSets)), tint: .accentColor, lineWidth: 7)
                             Image(systemName: live.content.finishesComplete ? "flag.checkered" : "flag")
                                 .font(.title3.weight(.bold))
-                                .foregroundStyle(.green)
+                                .foregroundStyle(Color.accentColor)
                         }
                         .frame(width: 56, height: 56)
+                        .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(live.content.isComplete ? "Every set done – brilliant." : "Great effort – wrap it up?")
+                            Text(headline)
                                 .font(.headline)
+                            // "15 of 18 sets · 52:10", on the live clocks' second.
+                            TimelineView(live.tickSchedule) { _ in
+                                Text("\(live.content.completedSets) of \(live.content.totalSets) set\(live.content.totalSets == 1 ? "" : "s") · \(Format.clock(LiveSeconds.gone(shownDuration)))")
+                                    .font(.subheadline)
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
                             if live.pace.onTimeStreak >= 3 {
                                 Label("\(live.pace.onTimeStreak) sets in a row on time", systemImage: "flame.fill")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.orange)
                             }
-                        }
-                    }
-                    HStack {
-                        stat("Time", Format.minutes(shownDuration))
-                        stat("Sets", "\(live.content.completedSets)/\(live.content.totalSets)")
-                        // Working volume – the number the finish screen and Progress show.
-                        let volume = live.content.workingVolumeKg(workoutKind: live.session?.kind)
-                        if volume > 0 {
-                            stat("Volume", Format.volume(volume, unit: live.unit))
                         }
                     }
                     if live.content.hasParts {
@@ -101,7 +102,7 @@ struct FinishWorkoutSheet: View {
                 Button(action: finish) {
                     HStack {
                         if isSaving { ProgressView().tint(.white) }
-                        Label("Finish & Celebrate", systemImage: "flag.checkered")
+                        Label("Finish Workout", systemImage: "flag.checkered")
                     }
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 52)
@@ -115,13 +116,9 @@ struct FinishWorkoutSheet: View {
             .navigationTitle("Finish Workout")
             .inlineTitle()
             .toolbar {
+                // Finishing is the button at the bottom only: one way, in the accent.
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Keep Going") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Finish", action: finish)
-                        .fontWeight(.semibold)
-                        .disabled(isSaving)
                 }
             }
             .onAppear {
@@ -166,7 +163,7 @@ struct FinishWorkoutSheet: View {
     private func finish() {
         guard !isSaving else { return }
         isSaving = true
-        Haptics.heavy()
+        // No haptic here: the finish itself gives one (`LiveWorkoutController.finish`).
         // With the offer shown, the time is chosen here (now when switched off); without it George
         // decides (a strength workout left running for hours still ends at its last set).
         let offered = earlierEnd != nil
@@ -245,12 +242,10 @@ struct FinishWorkoutSheet: View {
         effort = min(10, max(1, Int((rpes.reduce(0, +) / Double(rpes.count)).rounded())))
     }
 
-    private func stat(_ title: String, _ value: String) -> some View {
-        VStack(alignment: .leading) {
-            Text(title).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.headline).monospacedDigit()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    /// "End early?" while sets are still open.
+    private var headline: String {
+        if live.content.isComplete { return "Every set done – brilliant." }
+        return live.content.finishesComplete ? "Great effort – wrap it up?" : "End early?"
     }
 
     private var effortLabel: String {

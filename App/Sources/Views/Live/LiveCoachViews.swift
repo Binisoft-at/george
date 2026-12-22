@@ -83,6 +83,8 @@ struct CoachBar: View {
     /// False while the page in view shows the running countdown: the time is on screen once.
     var showsClock = true
     @Environment(LiveWorkoutController.self) private var live
+    /// Live mode's tips: Start's shows when its turn has come (`EnvironmentValues.liveTips`).
+    @Environment(\.liveTips) private var tips
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(Prefs.startButton) private var startButtonOn = true
@@ -318,7 +320,7 @@ struct CoachBar: View {
             Button(action: primary) { Label("Start", systemImage: "play.fill") }
                 .buttonStyle(style)
                 .accessibilityLabel(live.phase == .resting ? "Skip rest and start the set" : "Start the set")
-                .popoverTip(GeorgeTips.CoachStartTip())
+                .popoverTip(tips?.currentTip as? GeorgeTips.CoachStartTip)
         } else {
             Button(action: primary) { Label("Done", systemImage: "checkmark") }
                 .buttonStyle(style)
@@ -731,7 +733,7 @@ struct FeedbackCard: View {
                 }
                 Menu {
                     Button { live.skipFeedbackForThisWorkout() } label: { Label("Not in This Workout", systemImage: "moon.zzz") }
-                    Button { live.stopAskingFeedback() } label: { Label("Stop Asking (Settings → Coach)", systemImage: "bell.slash") }
+                    Button { live.stopAskingFeedback() } label: { Label("Stop Asking (Settings → Live Workout & Coach)", systemImage: "bell.slash") }
                 } label: {
                     // Drawn like `.georgeIcon` (a menu's label doesn't take every button style).
                     Image(systemName: "ellipsis")
@@ -810,8 +812,10 @@ struct LiveUndoButton: View {
 
 // MARK: - Full panel
 
-/// The coach bar, expanded: the big ring, now / up next / after that, all controls, and the pace –
+/// The coach bar, expanded: the ring, all controls, now / up next / after that, and the pace –
 /// planned against actual rest, how far behind or ahead, when you'll finish, and how to get faster.
+/// On the iPhone a tray that opens at half height with the controls on top; on the Mac an inspector
+/// column with the big ring.
 struct LivePanelSheet: View {
     let onFinish: () -> Void
     @Environment(LiveWorkoutController.self) private var live
@@ -833,7 +837,7 @@ struct LivePanelSheet: View {
         #else
         NavigationStack {
             panel
-                .navigationTitle(title)
+                .navigationTitle("Pace & Controls")
                 .inlineTitle()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
@@ -851,11 +855,15 @@ struct LivePanelSheet: View {
         ScrollView {
             VStack(spacing: 20) {
                 // Only what changes with the clock sits in the timelines.
+                #if os(macOS)
                 TimelineView(live.tickSchedule) { context in
                     PhaseRing(date: context.date, lineWidth: 14, large: true)
                         .frame(width: 230, height: 230)
                         .padding(.top, 8)
                 }
+                #else
+                compactHeader
+                #endif
                 mainControls
                 UpcomingList()
                 TimelineView(live.tickSchedule) { context in
@@ -870,6 +878,31 @@ struct LivePanelSheet: View {
             .padding(.bottom, 24)
         }
     }
+
+    #if !os(macOS)
+    /// The ring small, beside what's happening and the workout clock: the controls fit in the
+    /// half-height tray.
+    private var compactHeader: some View {
+        HStack(spacing: 14) {
+            TimelineView(live.tickSchedule) { context in
+                PhaseRing(date: context.date, lineWidth: 7)
+            }
+            .frame(width: 72, height: 72)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .lineLimit(1)
+                workoutClock
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 0)
+        }
+        .padding(.top, 4)
+    }
+    #endif
 
     private var muteButton: some View {
         Button {
@@ -941,6 +974,7 @@ struct LivePanelSheet: View {
                     control("forward.fill", "Skip rest") { live.skipRest() }
                 }
             }
+            // The tray's one primary, in the accent like the coach bar's.
             if live.isPaused {
                 Button {
                     live.resume()
@@ -949,7 +983,7 @@ struct LivePanelSheet: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .buttonStyle(.glassProminent)
+                .primaryActionStyle()
             } else if live.currentSet != nil {
                 Button {
                     live.primaryAction()
@@ -958,7 +992,7 @@ struct LivePanelSheet: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .buttonStyle(.glassProminent)
+                .primaryActionStyle()
             } else {
                 Button(action: onFinish) {
                     Label("Finish Workout", systemImage: "flag.checkered")
@@ -1024,14 +1058,17 @@ struct LivePanelSheet: View {
                 Image(systemName: symbol).font(.title3)
                 Text(title).font(.caption.weight(.semibold))
             }
-            .frame(maxWidth: .infinity, minHeight: 58)
+            .frame(maxWidth: .infinity, minHeight: 38)
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.georgeSecondary(.rounded))
     }
 
     private func statsSection(at date: Date) -> some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            #if os(macOS)
+            // The tray's header has the clock on the iPhone.
             timeStat
+            #endif
             stat("Sets", "\(live.content.completedSets) of \(live.content.totalSets)", "checklist")
             let volume = live.content.workingVolumeKg(workoutKind: live.session?.kind)
             if volume > 0 { stat("Volume", Format.volume(volume, unit: live.unit), "scalemass") }
@@ -1062,14 +1099,18 @@ struct LivePanelSheet: View {
         statTile(title, symbol) { Text(value) }
     }
 
-    /// The workout clock counts by itself (stopped while paused), on its own second.
+    #if os(macOS)
     private var timeStat: some View {
+        statTile("Time", "clock") { workoutClock }
+    }
+    #endif
+
+    /// The workout clock counts by itself (stopped while paused), on its own second.
+    private var workoutClock: Text {
         let start = live.clockStart()
-        return statTile("Time", "clock") {
-            Text(timerInterval: start...start.addingTimeInterval(2 * 24 * 3600),
-                 pauseTime: live.isPaused ? start.addingTimeInterval(live.elapsed()) : nil,
-                 countsDown: false, showsHours: true)
-        }
+        return Text(timerInterval: start...start.addingTimeInterval(2 * 24 * 3600),
+                    pauseTime: live.isPaused ? start.addingTimeInterval(live.elapsed()) : nil,
+                    countsDown: false, showsHours: true)
     }
 
     private func statTile<Value: View>(_ title: String, _ symbol: String, @ViewBuilder value: () -> Value) -> some View {
@@ -1088,6 +1129,10 @@ struct LivePanelSheet: View {
 struct LivePanelPresentation: ViewModifier {
     let onFinish: () -> Void
     @Environment(LiveWorkoutController.self) private var live
+    #if !os(macOS)
+    /// Opens at half height every time (back to it once closed); pulled up, it shows everything.
+    @State private var detent: PresentationDetent = .medium
+    #endif
 
     func body(content: Content) -> some View {
         let shown = Binding(get: { live.showPanel }, set: { live.showPanel = $0 })
@@ -1099,9 +1144,9 @@ struct LivePanelPresentation: ViewModifier {
             }
         #else
         content
-            .sheet(isPresented: shown) {
+            .sheet(isPresented: shown, onDismiss: { detent = .medium }) {
                 LivePanelSheet(onFinish: onFinish)
-                    .presentationDetents([.large])
+                    .presentationDetents([.medium, .large], selection: $detent)
                     .presentationDragIndicator(.visible)
             }
         #endif
@@ -1388,7 +1433,8 @@ struct PlanPositionChip: View {
 
     private var tint: Color {
         switch position {
-        case .done: return .green
+        // "Done" is the accent, like a done set – no green of its own.
+        case .done: return .accentColor
         case .now: return .accentColor
         case .skipped: return .orange
         case .later: return .secondary

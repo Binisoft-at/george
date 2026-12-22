@@ -55,21 +55,6 @@ enum Route: Hashable {
     case detail(DetailItem)
 }
 
-/// The old Insights picker's sections. Nothing writes `Router.insights` any more – Progress pushes its
-/// full screens (`Router.show`); kept declared until the last reader is gone.
-enum InsightsSection: String, CaseIterable, Identifiable {
-    case muscles, progress, energy, streak
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .muscles: return "Muscles"
-        case .progress: return "Progress"
-        case .energy: return "Energy"
-        case .streak: return "Streak"
-        }
-    }
-}
-
 /// App-wide navigation state and one-shot requests from menus/shortcuts.
 ///
 /// Mac: a three-column split view (`sidebar` → list → `detail`).
@@ -126,7 +111,6 @@ final class Router {
     // iPhone / iPad
     var tab: AppTab = .today
     var paths: [AppTab: [Route]] = [:]
-    var insights: InsightsSection = .muscles
     /// Screenshots: a sheet opened straight from `-DemoScreen`.
     var demoSheet: DemoSheet?
     /// History opens on what was done; `show(.allSessions / .planned / .favorites)` picks another.
@@ -646,6 +630,9 @@ enum WorkoutsFilter: String, CaseIterable, Identifiable {
 // MARK: - Root
 
 struct RootView: View {
+    /// Live mode zooms out of the Today hero or the minimised bar and back (iPhone, iPad).
+    @Namespace private var liveZoom
+
     var body: some View {
         Group {
             #if os(macOS)
@@ -655,6 +642,7 @@ struct RootView: View {
             #endif
         }
         .modifier(RootPresentation())
+        .environment(\.liveZoomNamespace, liveZoom)
     }
 }
 
@@ -1007,8 +995,20 @@ struct RootPresentation: ViewModifier {
 
         content
             #if os(iOS)
-            .fullScreenCover(isPresented: $live.isPresented) {
-                LiveWorkoutView()
+            // One cover for the workout and its celebration (`LiveCoverRoot`): open while either
+            // shows; closing it ends both.
+            .fullScreenCover(isPresented: Binding(
+                get: { live.isPresented || live.summary != nil },
+                set: { shown in
+                    guard !shown else { return }
+                    live.isPresented = false
+                    live.summary = nil
+                }
+            ), onDismiss: {
+                // Only once it is gone: the way back zooms into where it came from.
+                live.zoomSource = nil
+            }) {
+                LiveCoverRoot()
             }
             .fullScreenCover(isPresented: $router.showWelcome) {
                 WelcomeView()
@@ -1030,11 +1030,8 @@ struct RootPresentation: ViewModifier {
                     .frame(minWidth: 760, idealWidth: 900, minHeight: 680, idealHeight: 780)
             }
             #endif
-            #if os(iOS)
-            .fullScreenCover(item: $live.summary) { summary in
-                FinishCelebrationView(summary: summary)
-            }
-            #else
+            #if os(macOS)
+            // iPhone and iPad: the celebration takes over live mode's cover (`LiveCoverRoot`).
             .sheet(item: $live.summary) { summary in
                 FinishCelebrationView(summary: summary)
                     .frame(minWidth: 520, minHeight: 720)
@@ -1554,7 +1551,7 @@ struct NowPlayingAccessory: View {
     private var active: some View {
         HStack(spacing: 10) {
             Button {
-                live.isPresented = true
+                live.open(zoomingFrom: .accessory) { live.isPresented = true }
             } label: {
                 HStack(spacing: 10) {
                     ZStack {
@@ -1610,6 +1607,8 @@ struct NowPlayingAccessory: View {
             }
         }
         .padding(.horizontal, 14)
+        // Live mode zooms out of the bar and back into it when minimised.
+        .liveZoomSource(.accessory)
     }
 
     private var accessoryLabel: String {

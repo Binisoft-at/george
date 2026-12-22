@@ -1,36 +1,51 @@
 import SwiftUI
 import GeorgeCore
 
-/// Shown after a workout was saved: time, sets, energy, heart rate, records and the streak.
+/// Shown after a workout ended: the time as the hero, kcal and heart rate, sets, records and the
+/// streak, and whether Apple Health has it yet. Right after a Finish on the watch it is the watch's
+/// own summary (`WatchConnector.localFinish`); the phone's replaces it once it comes.
 struct FinishSummaryView: View {
     let summary: WatchFinishSummary
     let onDone: () -> Void
+    @Environment(WatchConnector.self) private var connector
+    @Environment(WorkoutManager.self) private var workout
+
+    /// The phone's summary of the same workout once it's here (records and the streak are its to know).
+    private var shown: WatchFinishSummary {
+        guard let latest = connector.finishSummary, latest.sessionID == summary.sessionID else { return summary }
+        return latest
+    }
 
     var body: some View {
+        let summary = shown
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label("Saved", systemImage: "checkmark.circle.fill")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("SAVED")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(Color.brand)
                     Text(summary.title)
                         .font(.headline)
                         .lineLimit(2)
 
-                    HStack(alignment: .top, spacing: 8) {
-                        SummaryStat(symbol: "timer", tint: .yellow, value: Format.clock(Int(summary.durationSeconds.rounded())), caption: "Time")
-                        SummaryStat(symbol: "checkmark.circle", tint: .green, value: "\(summary.completedSets)/\(summary.totalSets)", caption: "Sets")
+                    Text(Format.clock(Int(summary.durationSeconds.rounded())))
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .accessibilityLabel(Text("Time \(Format.clock(Int(summary.durationSeconds.rounded())))"))
+
+                    if let metrics = Self.metricsLine(summary) {
+                        Text(metrics)
+                            .font(.footnote)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
                     }
-                    if summary.energyKcal != nil || summary.averageHeartRate != nil {
-                        HStack(alignment: .top, spacing: 8) {
-                            if let kcal = summary.energyKcal, kcal > 0 {
-                                SummaryStat(symbol: "flame.fill", tint: .orange, value: "\(Int(kcal.rounded()))", caption: "kcal")
-                            }
-                            if let heartRate = summary.averageHeartRate, heartRate > 0 {
-                                SummaryStat(symbol: "heart.fill", tint: .red, value: "\(Int(heartRate.rounded()))", caption: "avg BPM")
-                            }
-                        }
-                    }
+                    Label("\(summary.completedSets)/\(summary.totalSets) sets", systemImage: "checkmark.circle")
+                        .font(.footnote)
+                        .monospacedDigit()
                     if summary.records > 0 {
                         Label(summary.records == 1 ? "1 new record" : "\(summary.records) new records", systemImage: "trophy.fill")
                             .font(.footnote.weight(.semibold))
@@ -47,10 +62,19 @@ struct FinishSummaryView: View {
                         .foregroundStyle(.secondary)
                     }
 
+                    healthStatus
+                    // Not in the demo, which has no phone link at all.
+                    if !connector.hasPhoneSummary(for: summary.sessionID) && !connector.isReachable && !WatchDemoLaunch.isRunning {
+                        Label("Syncs to your iPhone when it's back", systemImage: "iphone.slash")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
                     Button(action: onDone) {
                         Text("Done")
                     }
-                    .buttonStyle(CapsuleButtonStyle(fill: .green, foreground: .black))
+                    .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .white))
                     .handGestureShortcut(.primaryAction)
                     .padding(.top, 4)
                 }
@@ -59,31 +83,32 @@ struct FinishSummaryView: View {
             .navigationTitle("Summary")
         }
     }
-}
 
-private struct SummaryStat: View {
-    let symbol: String
-    let tint: Color
-    let value: String
-    let caption: String
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Image(systemName: symbol)
-                    .font(.caption2)
-                    .foregroundStyle(tint)
-                Text(value)
-                    .font(.system(.title3, design: .rounded).weight(.semibold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            Text(caption)
+    /// Apple Health's copy of the recording made here: nothing when none was made or saving failed.
+    @ViewBuilder
+    private var healthStatus: some View {
+        switch workout.saveOutcome(for: summary.sessionID) {
+        case .saving:
+            Label("Saving to Apple Health…", systemImage: "heart.text.square")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
+        case .saved:
+            Label {
+                Text("Saved to Apple Health")
+            } icon: {
+                Image(systemName: "checkmark").foregroundStyle(.green)
+            }
+            .font(.caption2)
+        case .notSaved, nil:
+            EmptyView()
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
+    }
+
+    /// "312 kcal · 128 avg bpm", without the parts the recording didn't have.
+    private static func metricsLine(_ summary: WatchFinishSummary) -> String? {
+        var parts: [String] = []
+        if let kcal = summary.energyKcal, kcal > 0 { parts.append("\(Int(kcal.rounded())) kcal") }
+        if let heartRate = summary.averageHeartRate, heartRate > 0 { parts.append("\(Int(heartRate.rounded())) avg bpm") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 }

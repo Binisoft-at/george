@@ -377,10 +377,21 @@ struct ShareCardView: View {
 /// Renders the share card and offers it through the share sheet.
 struct ShareRecapButton: View {
     let recap: WorkoutRecap
+    /// Full width and tall; false: a compact button.
     var prominent = true
+    /// Clear glass instead of a tinted fill: the finish screen, where Done is the one accent.
+    var secondary = false
     @State private var showPreview = false
 
     var body: some View {
+        if secondary {
+            button.buttonStyle(.glass)
+        } else {
+            button.buttonStyle(.glassProminent)
+        }
+    }
+
+    private var button: some View {
         Button {
             showPreview = true
         } label: {
@@ -389,7 +400,6 @@ struct ShareRecapButton: View {
                 .foregroundStyle(.white)
                 .frame(maxWidth: prominent ? .infinity : nil, minHeight: prominent ? 44 : nil)
         }
-        .buttonStyle(.glassProminent)
         .sheet(isPresented: $showPreview) {
             ShareCardSheet(recap: recap)
                 .presentationDetents([.large])
@@ -466,9 +476,11 @@ struct ShareCardSheet: View {
 
 // MARK: - Overview section for a finished workout
 
-/// Top of a finished workout's page: ring, headline, body map, records and the share button.
+/// Top of a finished workout's page: ring, headline, body map and records (Share is in the toolbar).
 struct RecapOverviewSection: View {
     let session: WorkoutSession
+    /// True under the page's own hero (a finished workout's `DetailHero`): no second ring and headline.
+    var belowHero = false
     @Environment(GeorgeStore.self) private var store
     @Environment(MuscleAnalytics.self) private var muscles
     @Environment(HealthKitManager.self) private var health
@@ -520,7 +532,8 @@ struct RecapOverviewSection: View {
         }
     }
 
-    /// "12/14 sets · 52 min · ≈318 kcal", Show recap and Share – for a workout finished before today.
+    /// "12/14 sets · 52 min · ≈318 kcal" and Show recap – for a workout finished before today. Share
+    /// is in the page's toolbar: no accent fill on a finished workout.
     private func compact(_ recap: WorkoutRecap) -> some View {
         HStack(spacing: 12) {
             Image(systemName: recap.records.isEmpty ? "checkmark.seal.fill" : "trophy.fill")
@@ -538,8 +551,7 @@ struct RecapOverviewSection: View {
                 .font(.caption)
                 .buttonStyle(.borderless)
             }
-            Spacer(minLength: 8)
-            ShareRecapButton(recap: recap, prominent: false)
+            Spacer(minLength: 0)
         }
         .padding(.vertical, 2)
     }
@@ -553,7 +565,9 @@ struct RecapOverviewSection: View {
 
     private func content(_ recap: WorkoutRecap) -> some View {
             VStack(spacing: 16) {
-                RecapHero(recap: recap, animated: false)
+                if !belowHero {
+                    RecapHero(recap: recap, animated: false)
+                }
                 if !recap.muscleSets.isEmpty {
                     WorkoutMuscleMap(sets: recap.muscleSets, title: "Muscles worked",
                                      palette: scheme == .dark ? BrandPalette.muscleOnDark : BrandPalette.muscleOnLight)
@@ -569,7 +583,6 @@ struct RecapOverviewSection: View {
                         .font(.subheadline)
                     }
                 }
-                ShareRecapButton(recap: recap)
             }
             .padding(.vertical, 8)
     }
@@ -608,9 +621,8 @@ struct CardioRecapCard: View {
                     Label(sets.contains { $0.cardio != nil || $0.rpe != nil } ? "Edit Details" : "Add Details (optional)",
                           systemImage: "square.and.pencil")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.georgeSecondary(.rounded))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

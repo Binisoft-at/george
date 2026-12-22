@@ -57,6 +57,8 @@ struct UpNextCard: View {
         .padding(Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
         .heroSurface(tint: heroLook.tint, symbol: heroLook.symbol)
+        // Live mode zooms out of the hero and back into it, whatever state it shows.
+        .liveZoomSource(.todayHero)
         .animation(.snappy, value: heroLook.symbol)
         .sheet(isPresented: $showPlanWeek) {
             PlanWeekSheet()
@@ -110,7 +112,7 @@ struct UpNextCard: View {
         eyebrow(GlanceCopy.inProgress, kind: session.kind, colorHex: session.displayColorHex)
         titleBlock(store.displayName(of: session),
                    facts: "\(done) of \(total) sets" + (live.currentItem.map { " · next: \($0.name)" } ?? "")) {
-            live.isPresented = true
+            live.open(zoomingFrom: .todayHero) { live.isPresented = true }
         }
         // How far it is, like live mode's bar – in the workout's colour: the accent is the Continue.
         ProgressBar(progress: Double(done) / Double(max(1, total)), tint: Color(hex: session.displayColorHex))
@@ -337,9 +339,12 @@ struct UpNextCard: View {
         .buttonStyle(.georgeSecondary)
     }
 
-    /// The state's one primary: 52 pt, the accent, as wide as the row allows.
+    /// The state's one primary: 52 pt, the accent, as wide as the row allows. A Start or Continue
+    /// opens live mode zooming out of the card (iPhone, iPad).
     private func primaryButton(_ title: String, symbol: String = "play.fill", action: @escaping () -> Void) -> some View {
-        Button(action: action) {
+        Button {
+            live.open(zoomingFrom: .todayHero, action)
+        } label: {
             Label(title, systemImage: symbol)
                 .font(.headline)
                 .lineLimit(1)

@@ -78,18 +78,12 @@ private struct LivePrimaryButton: View {
 
     private func perform(_ tapped: Action) {
         switch tapped {
-        case .resume:
-            // Paused: carries on – never logs a set or starts one.
-            connector.perform(.resume)
-        case .start:
-            connector.perform(.startSet)
         case .finish:
             onFinish()
-        case .done:
-            // The set shown, by id: a reflex tap after the phone already logged it (end of a hold)
-            // changes nothing, and it never logs whatever set the phone has moved on to.
-            guard let due = live.due else { return }
-            connector.perform(.completeSet(id: due.set.id, reps: nil, weightKg: nil))
+        case .resume, .start, .done:
+            // The same logic as the Action button's Next Set; the state shown, so Done logs the set
+            // on screen by id.
+            connector.performPrimaryAction(shown: live)
         }
     }
 

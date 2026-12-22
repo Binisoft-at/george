@@ -21,7 +21,7 @@ enum Prefs {
     static let welcomeVersion = "tutorialVersion"
     static let currentWelcomeVersion = 1
 
-    // Workout coach (Settings → Workout Coach)
+    // Workout coach (Settings → Live Workout & Coach)
     static let voiceCoach = "voiceCoach"
     static let voiceCountdown = "voiceCountdown"
     static let motivation = "motivation"
@@ -35,7 +35,7 @@ enum Prefs {
     /// Birth year read from Apple Health – kept on this device only (Health data must not go to iCloud).
     static let healthBirthYear = "healthBirthYear"
 
-    // Voice coach (Settings → Voice Coach)
+    // Voice coach (Settings → Live Workout & Coach → Voice Coach)
     static let voiceEngine = "voiceEngine"
     static let musicMode = "musicMode"
     static let voiceVolume = "voiceVolume"
@@ -75,7 +75,7 @@ enum Prefs {
     /// The install id is also in this device's Keychain (`ThisDevice`): a copy of UserDefaults on
     /// a new iPhone or iPad without it was moved there.
     static let installIDOnDevice = "george.installID.onDevice"
-    /// Settings → Thalia: write finished workouts for Thalia on this device (default on).
+    /// Settings → iCloud & Backups → Thalia: write finished workouts for Thalia on this device (default on).
     static let thaliaDeliver = "thaliaDeliver"
     /// When George last wrote a Thalia exchange file on this device.
     static let thaliaLastWritten = "thaliaLastWritten"
@@ -156,42 +156,90 @@ enum CoachPrefs {
     }
 }
 
-/// Haptics usable from non-view code (the live workout controller).
+/// Haptics usable from non-view code (the live workout controller). The full map is in
+/// docs/COACH.md ("Haptics"). Generators are kept and prepared, so a tap lands with the moment it
+/// belongs to; taps within 150 ms of each other play once – the stronger one.
 @MainActor
 enum Haptics {
     static var enabled: Bool {
         UserDefaults.standard.object(forKey: Prefs.haptics) as? Bool ?? true
     }
 
-    static func tap() {
+    /// Strength, for the coalescing: a weaker tap right after a stronger one is dropped.
+    private enum Strength: Int { case selection, light, notification, heavy }
+
+    /// Taps closer together than this are one moment (a tick that also starts a rest and a set).
+    private static let window: TimeInterval = 0.15
+    private static var lastPlayed: (strength: Strength, at: Date)?
+
+    #if os(iOS)
+    private static let light = UIImpactFeedbackGenerator(style: .light)
+    private static let heavyImpact = UIImpactFeedbackGenerator(style: .heavy)
+    private static let notification = UINotificationFeedbackGenerator()
+    private static let selectionGenerator = UISelectionFeedbackGenerator()
+    #endif
+
+    /// Wakes the generators for a tap that comes within seconds (a rest's last 10 s, a set started).
+    static func prepare() {
         guard enabled else { return }
         #if os(iOS)
-        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        light.prepare()
+        heavyImpact.prepare()
+        notification.prepare()
+        #endif
+    }
+
+    /// A step: a value up or down, another page or exercise.
+    static func selection() {
+        guard admit(.selection) else { return }
+        #if os(iOS)
+        selectionGenerator.selectionChanged()
+        #elseif os(macOS)
+        NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now)
+        #endif
+    }
+
+    static func tap() {
+        guard admit(.light) else { return }
+        #if os(iOS)
+        light.impactOccurred()
         #elseif os(macOS)
         NSHapticFeedbackManager.defaultPerformer.perform(.generic, performanceTime: .now)
         #endif
     }
 
     static func success() {
-        guard enabled else { return }
+        guard admit(.notification) else { return }
         #if os(iOS)
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        notification.notificationOccurred(.success)
         #elseif os(macOS)
         NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now)
         #endif
     }
 
     static func warning() {
-        guard enabled else { return }
+        guard admit(.notification) else { return }
         #if os(iOS)
-        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+        notification.notificationOccurred(.warning)
         #endif
     }
 
     static func heavy() {
-        guard enabled else { return }
+        guard admit(.heavy) else { return }
         #if os(iOS)
-        UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+        heavyImpact.impactOccurred()
         #endif
+    }
+
+    /// Whether a tap of `strength` plays now: within the window only a stronger one does (it
+    /// replaces the one before – both would blur into a buzz).
+    private static func admit(_ strength: Strength) -> Bool {
+        guard enabled else { return false }
+        let now = Date()
+        if let last = lastPlayed, now.timeIntervalSince(last.at) < window, strength.rawValue <= last.strength.rawValue {
+            return false
+        }
+        lastPlayed = (strength, now)
+        return true
     }
 }

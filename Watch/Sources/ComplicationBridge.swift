@@ -88,6 +88,13 @@ struct ComplicationData: Codable, Hashable, Sendable {
             && weekStart == other.weekStart && dots == other.dots
     }
 
+    /// What the Start Workout control says is the same: "Workout" and its symbol while one runs, else
+    /// the next workout's name (`WatchNextValue`).
+    func hasSameControl(as other: ComplicationData) -> Bool {
+        (live == nil) == (other.live == nil) && live?.symbol == other.live?.symbol
+            && (next == nil) == (other.next == nil) && next?.title == other.next?.title && next?.symbol == other.next?.symbol
+    }
+
     /// What the Smart Stack windows depend on is the same (`WidgetRelevanceRule.windows`).
     func hasSameRelevance(as other: ComplicationData) -> Bool {
         (live == nil) == (other.live == nil) && (next == nil) == (other.next == nil)
@@ -225,6 +232,8 @@ enum ComplicationBridge {
     static let kind = "GeorgeComplication"
     /// The This Week complication's widget kind.
     static let weekKind = "GeorgeWeek"
+    /// The Start Workout control's kind (Control Center and the Smart Stack).
+    static let controlKind = "WatchStartControl"
     private static let folderName = "George"
     private static let fileName = "complication.json"
     private static let groupKey = "SharedAppGroup"
@@ -251,6 +260,9 @@ enum ComplicationBridge {
             }
             if previous.map({ !data.hasSameRelevance(as: $0) }) ?? true {
                 center.invalidateRelevance(ofKind: kind)
+            }
+            if previous.map({ !data.hasSameControl(as: $0) }) ?? true {
+                ControlCenter.shared.reloadControls(ofKind: controlKind)
             }
         } catch {
             // No App Group in unsigned builds: the complication shows its placeholder.

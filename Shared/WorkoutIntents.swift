@@ -12,6 +12,8 @@ enum WorkoutIntentAction: Sendable, Equatable {
     /// "Start my workout": today's planned session, otherwise the program's suggested template
     /// (an empty workout when there's neither).
     case startNext
+    /// One template by id (the Workout widget's Start); nil for an id that isn't one.
+    case startTemplate(UUID?)
     /// The big button of the live workout: start the set that's due, or log it as done.
     case primary
     case addRest(Int)
@@ -67,6 +69,33 @@ struct StartNextWorkoutIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let message = try WorkoutIntentRelay.run(.startNext)
+        return .result(dialog: "\(message)")
+    }
+}
+
+/// The Workout widget's Start: the template it was set up with. Hidden from Shortcuts and Siri,
+/// which start a template with StartTemplateIntent (App/Sources/Intents) – the widget extension
+/// can't compile that one, as its template list reads the app's store.
+struct StartTemplateByIDIntent: AppIntent {
+    static let title: LocalizedStringResource = "Start Workout by ID"
+    static let description = IntentDescription("Starts one of your workouts from its widget.")
+    static let isDiscoverable = false
+    /// George comes to the front first: the workout starts in live mode there.
+    static let supportedModes: IntentModes = .foreground(.immediate)
+
+    /// The template's id as text (a widget button holds plain values).
+    @Parameter(title: "Workout ID")
+    var templateID: String
+
+    init() {}
+
+    init(templateID: UUID) {
+        self.templateID = templateID.uuidString
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let message = try WorkoutIntentRelay.run(.startTemplate(UUID(uuidString: templateID)))
         return .result(dialog: "\(message)")
     }
 }

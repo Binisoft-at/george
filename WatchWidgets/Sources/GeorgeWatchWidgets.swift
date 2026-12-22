@@ -6,12 +6,14 @@ import WidgetKit
 
 /// The watch-face complications (and Smart Stack cards): George – the running countdown (rest, hold
 /// or cardio phase) and the due set during a workout, otherwise the next workout – and This Week –
-/// the training days and the streak. Both read what the watch app writes (ComplicationBridge).
+/// the training days and the streak. Both read what the watch app writes (ComplicationBridge), as
+/// does the Start Workout control (GeorgeWatchControls.swift).
 @main
 struct GeorgeWatchWidgetBundle: WidgetBundle {
     var body: some Widget {
         GeorgeComplication()
         GeorgeWeekComplication()
+        WatchStartControl()
     }
 }
 

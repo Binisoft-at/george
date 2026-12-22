@@ -15,6 +15,8 @@ enum WidgetKinds {
     static let startControl = "StartWorkoutControl"
     static let nextSetControl = "NextSetControl"
     static let skipRestControl = "SkipRestControl"
+    /// The configurable Workout widget: one chosen template with its own Start.
+    static let workout = "Workout"
 }
 
 /// What the Home and Lock Screen widgets and the Start control show. The app writes it to the shared
@@ -116,6 +118,18 @@ struct WidgetSnapshot: Codable, Hashable {
         var totalSets: Int? = nil
     }
 
+    /// A workout the configurable Workout widget can show and start: one of the app's templates.
+    struct Template: Codable, Hashable, Identifiable {
+        var id: UUID
+        var name: String
+        var symbol: String
+        /// The template's own colour, else its kind's ("#RRGGBB").
+        var tintHex: String? = nil
+        /// "6 exercises · ~55 min" (the badge shows the kind).
+        var detail: String
+        var lastUsedAt: Date? = nil
+    }
+
     var next: Workout?
     var streak: Streak?
     var live: Live?
@@ -127,8 +141,19 @@ struct WidgetSnapshot: Codable, Hashable {
     /// When the owner trains (the training reminder's time, minutes after midnight); nil while the
     /// reminder is off. Ranks the widgets in a Smart Stack (GeorgeCore `WidgetRelevanceRule`).
     var trainingMinutes: Int? = nil
+    /// The templates the Workout widget offers, at most 30, in the order Siri and Shortcuts list them
+    /// (the active program's first). Nil from older apps.
+    var templates: [Template]? = nil
 
     static let fileName = "widgets.json"
+    /// As many templates as the snapshot carries.
+    static let templateLimit = 30
+
+    /// The template a Workout widget was set up with; nil once it's deleted.
+    func template(id: UUID?) -> Template? {
+        guard let id else { return nil }
+        return templates?.first { $0.id == id }
+    }
 
     /// Same content apart from the time stamp.
     func hasSameContent(as other: WidgetSnapshot?) -> Bool {
@@ -410,8 +435,25 @@ extension WidgetSnapshot {
                 Upcoming(title: "Mobility", day: day(4), symbol: WorkoutKind.mobility.symbol, tintHex: mobility, isPlanned: false),
                 Upcoming(title: "Upper Body", day: day(6), symbol: WorkoutKind.gym.symbol, tintHex: upper, isPlanned: false),
             ],
-            trainingMinutes: 17 * 60 + 30
+            trainingMinutes: 17 * 60 + 30,
+            templates: sampleTemplates(now: now)
         )
+    }
+
+    /// The sample templates; the first is `sample`'s next workout.
+    static func sampleTemplates(now: Date = Date()) -> [Template] {
+        [
+            Template(id: UUID(uuidString: "6B1C1A52-3F0B-4F51-9C55-6E0D2B6A1001") ?? UUID(), name: "Upper Body",
+                     symbol: WorkoutKind.gym.symbol, tintHex: WorkoutKind.gym.colorHex, detail: "6 exercises · ~55 min",
+                     lastUsedAt: now.addingTimeInterval(-3 * 86_400)),
+            Template(id: UUID(uuidString: "6B1C1A52-3F0B-4F51-9C55-6E0D2B6A1002") ?? UUID(), name: "Lower Body",
+                     symbol: WorkoutKind.gym.symbol, tintHex: WorkoutKind.gym.colorHex, detail: "5 exercises · ~50 min",
+                     lastUsedAt: now.addingTimeInterval(-5 * 86_400)),
+            Template(id: UUID(uuidString: "6B1C1A52-3F0B-4F51-9C55-6E0D2B6A1003") ?? UUID(), name: "Easy Run",
+                     symbol: WorkoutKind.cardio.symbol, tintHex: WorkoutKind.cardio.colorHex, detail: "1 exercise · ~30 min"),
+            Template(id: UUID(uuidString: "6B1C1A52-3F0B-4F51-9C55-6E0D2B6A1004") ?? UUID(), name: "Mobility",
+                     symbol: WorkoutKind.mobility.symbol, tintHex: WorkoutKind.mobility.colorHex, detail: "8 exercises · ~20 min"),
+        ]
     }
 }
 

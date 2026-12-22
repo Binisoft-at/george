@@ -137,9 +137,11 @@ targets:
     scheme:
       testTargets: []
 
-  # Home and Lock Screen widgets, the running workout's Live Activity (Lock Screen, Dynamic Island)
-  # and the "Start Workout" control. Widgets read a small snapshot from the shared App Group; the
-  # Live Activity and control buttons run their intents in the app (Shared/WorkoutIntents.swift).
+  # Home and Lock Screen widgets (Up Next, This Week, Workout), the running workout's Live Activity
+  # (Lock Screen, Dynamic Island) and the Start Workout, Next Set and Skip Rest controls. Widgets read
+  # a small snapshot from the shared App Group; the Live Activity, widget and control buttons run
+  # their intents in the app (Shared/WorkoutIntents.swift). The views are in Shared/WidgetViews, which
+  # the iPhone app compiles too for its widget gallery.
   GeorgeWidgets:
     type: app-extension
     platform: iOS
@@ -150,6 +152,7 @@ targets:
       - path: Shared/WorkoutActivity.swift
       - path: Shared/WorkoutIntents.swift
       - path: Shared/WidgetPalette.swift
+      - path: Shared/WidgetViews
     dependencies:
       - package: GeorgeCore
       - package: BinisoftKit

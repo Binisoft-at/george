@@ -8,8 +8,12 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showingLive = false
     @State private var didAutoOpen = false
-    @State private var pendingStart: PendingStart?
+    @State private var countdown: CountdownRequest?
     @State private var shownSummary: ShownSummary?
+    /// The last `WatchLaunchRequest.startNext` handled: each request opens one countdown.
+    @State private var handledStartNext = 0
+    /// Moved past the recording's grace time, so "Starting workout from iPhone…" gives way then.
+    @State private var graceCheck = Date()
 
     var body: some View {
         NavigationStack {
@@ -18,16 +22,14 @@ struct HomeView: View {
                 .navigationDestination(isPresented: $showingLive) {
                     LiveWorkoutView()
                 }
-                .confirmationDialog(
-                    pendingStart?.title ?? "Start workout?",
-                    isPresented: isConfirmingStart,
-                    titleVisibility: .visible,
-                    presenting: pendingStart
-                ) { start in
-                    Button("Start") { connector.requestStart(start.command, title: start.name) }
-                    Button("Cancel", role: .cancel) {}
-                } message: { start in
-                    Text(start.message)
+                .sheet(item: $countdown) { request in
+                    StartCountdownView(target: request.target, holds: request.holds) {
+                        countdown = nil
+                        connector.requestStart(request.target.command, title: request.target.title)
+                    } onCancel: {
+                        countdown = nil
+                    }
+                    .environment(connector)
                 }
         }
         // Open the live workout when one starts (here or on the phone) and close it when it ends.
@@ -37,17 +39,18 @@ struct HomeView: View {
                 return
             }
             shownSummary = nil
+            countdown = nil
             if newValue != oldValue || !didAutoOpen {
                 didAutoOpen = true
                 showingLive = true
             }
         }
-        // The summary of a just-saved workout, once the live pages are gone.
+        // The summary of a just-finished workout, once the live pages are gone.
         .onChange(of: connector.finishSummary?.sessionID, initial: true) { _, newValue in
             guard newValue != nil else { return }
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(700))
-                guard let summary = connector.finishSummary, !showingLive, shownSummary == nil else { return }
+                try? await Task.sleep(for: .milliseconds(400))
+                guard let summary = connector.finishSummary, !showingLive, shownSummary == nil, countdown == nil else { return }
                 shownSummary = ShownSummary(summary: summary)
             }
         }
@@ -55,8 +58,27 @@ struct HomeView: View {
             FinishSummaryView(summary: shown.summary) {
                 shownSummary = nil
             }
+            .environment(connector)
+            .environment(workout)
             // Closed with Done or swiped away: don't offer it again.
             .onDisappear { connector.dismissFinishSummary(shown.summary.sessionID) }
+        }
+        // The Start Workout control (and anything else that asks for the next workout).
+        .onChange(of: WatchLaunchRequest.shared.startNext, initial: true) { _, value in
+            handleStartNext(value)
+        }
+        // A complication or Smart Stack widget: the running workout, or Home – never a start.
+        .onOpenURL { url in
+            guard let link = AppLink.parse(url) else { return }
+            connector.refresh()
+            switch link {
+            case .live, .liveFinish:
+                guard connector.live != nil else { return }
+                shownSummary = nil
+                showingLive = true
+            case .today, .streak, .template:
+                if connector.live == nil { showingLive = false }
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { connector.refresh() }
@@ -70,22 +92,24 @@ struct HomeView: View {
             shownSummary = nil
             showingLive = true
         }
+        .task(id: workout.recordingStartedAt) {
+            guard let startedAt = workout.recordingStartedAt else { return }
+            let wait = startedAt.addingTimeInterval(WorkoutManager.orphanGrace).timeIntervalSinceNow
+            if wait > 0 { try? await Task.sleep(for: .seconds(wait + 0.2)) }
+            guard !Task.isCancelled else { return }
+            graceCheck = Date()
+        }
         .task {
             guard !WatchDemoLaunch.isRunning else {
                 await WatchDemoLaunch.applyAfterLaunch()
+                // "home-countdown": the 3-2-1 for the card's workout, held at 3.
+                if WatchDemoLaunch.holdsCountdown, let snapshot = connector.snapshot, let target = StartTarget.next(in: snapshot) {
+                    countdown = CountdownRequest(target: target, holds: true)
+                }
                 return
             }
             await workout.requestAuthorization()
         }
-    }
-
-    private var isConfirmingStart: Binding<Bool> {
-        Binding(
-            get: { pendingStart != nil },
-            set: { isPresented in
-                if !isPresented { pendingStart = nil }
-            }
-        )
     }
 
     /// The recording is of a workout the iPhone handed over to a Mac (it goes on until that ends).
@@ -94,10 +118,21 @@ struct HomeView: View {
         return WatchRecordingEnd.verdict(for: id, in: connector.snapshot) == .keep
     }
 
+    /// A recording the phone just launched whose workout hasn't arrived yet: no red End row while
+    /// it's still within its grace time.
+    private var isStartingFromPhone: Bool {
+        guard workout.phase.isActive, workout.sessionID == nil, connector.live == nil,
+              let startedAt = workout.recordingStartedAt else { return false }
+        return max(graceCheck, startedAt).timeIntervalSince(startedAt) < WorkoutManager.orphanGrace
+    }
+
     @ViewBuilder
     private var content: some View {
         if let snapshot = connector.snapshot {
-            let canStart = connector.live == nil && connector.startRequest == nil
+            let startingFromPhone = isStartingFromPhone
+            // Nothing new while a workout runs, a start is pending or the phone's is on its way.
+            let canStart = connector.live == nil && connector.startRequest == nil && !startingFromPhone
+            let next = canStart ? StartTarget.next(in: snapshot) : nil
             List {
                 if let live = connector.live {
                     Section {
@@ -107,9 +142,19 @@ struct HomeView: View {
                     Section {
                         StartRequestRow(request: request, isReachable: connector.isReachable) { connector.cancelStart() }
                     }
+                } else if startingFromPhone {
+                    Section {
+                        StartingFromPhoneRow()
+                    }
                 } else if workout.phase.isActive {
                     Section {
                         UnmatchedRecordingRow(handedOver: isHandedOver) { workout.end() }
+                    }
+                }
+
+                if let next {
+                    Section {
+                        NextWorkoutCard(target: next) { presentCountdown(for: next) }
                     }
                 }
 
@@ -121,34 +166,36 @@ struct HomeView: View {
 
                 if let streak = snapshot.streak {
                     Section {
-                        StreakCard(streak: streak)
+                        StreakRow(streak: streak)
                     }
                 }
 
-                if !snapshot.upcoming.isEmpty {
+                let planned = snapshot.upcoming.filter { StartTarget.id(session: $0) != next?.id }
+                if !planned.isEmpty {
                     Section("Up next") {
-                        ForEach(snapshot.upcoming) { planned in
+                        ForEach(planned) { session in
                             Button {
-                                pendingStart = PendingStart(session: planned, reachable: connector.isReachable)
+                                presentCountdown(for: StartTarget(session: session))
                             } label: {
-                                WorkoutRow(kind: planned.kind, title: planned.title,
-                                           subtitle: [planned.stageLabel, DayLabel.text(for: planned.date)].compactMap { $0 }.joined(separator: " · "))
+                                WorkoutRow(kind: session.kind, title: session.title,
+                                           subtitle: [session.stageLabel, DayLabel.text(for: session.date)].compactMap { $0 }.joined(separator: " · "))
                             }
                             .disabled(!canStart)
                         }
                     }
                 }
 
-                if !snapshot.templates.isEmpty {
+                let templates = StartTarget.ordered(snapshot.templates).filter { StartTarget.id(template: $0) != next?.id }
+                if !templates.isEmpty {
                     Section("Start") {
-                        ForEach(Self.ordered(snapshot.templates)) { template in
+                        ForEach(templates) { template in
                             Button {
-                                pendingStart = PendingStart(template: template, reachable: connector.isReachable)
+                                presentCountdown(for: StartTarget(template: template))
                             } label: {
                                 WorkoutRow(
                                     kind: template.kind,
                                     title: template.name,
-                                    subtitle: Self.subtitle(for: template),
+                                    subtitle: StartTarget.subtitle(for: template),
                                     isSuggested: template.isSuggested
                                 )
                             }
@@ -171,6 +218,15 @@ struct HomeView: View {
                 }
             }
             .containerBackground(background, for: .navigation)
+        } else if connector.isActivated && connector.isReachable {
+            // The phone is there; its first snapshot is on its way.
+            VStack(spacing: 8) {
+                ProgressView()
+                Text("Getting your plan…")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ContentUnavailableView(
                 "Open George on your iPhone",
@@ -180,17 +236,90 @@ struct HomeView: View {
         }
     }
 
+    /// Black with a faint wash of the accent: the card carries the colour.
     private var background: LinearGradient {
-        LinearGradient(colors: [Color.accentColor.opacity(0.35), Color.black], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [Color.accentColor.opacity(0.15), Color.black], startPoint: .top, endPoint: .bottom)
+    }
+
+    /// The 3-2-1 before a start (it replaces the old confirmation); a summary still up closes first.
+    private func presentCountdown(for target: StartTarget) {
+        guard connector.live == nil, connector.startRequest == nil else { return }
+        guard shownSummary != nil else {
+            countdown = CountdownRequest(target: target, holds: false)
+            return
+        }
+        shownSummary = nil
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(400))
+            guard connector.live == nil, connector.startRequest == nil, countdown == nil else { return }
+            countdown = CountdownRequest(target: target, holds: false)
+        }
+    }
+
+    /// One countdown per request: the running workout when there is one, else the card's workout.
+    private func handleStartNext(_ value: Int) {
+        guard value > handledStartNext else { return }
+        handledStartNext = value
+        if connector.live != nil {
+            shownSummary = nil
+            showingLive = true
+            return
+        }
+        guard countdown == nil, let snapshot = connector.snapshot, let target = StartTarget.next(in: snapshot) else { return }
+        presentCountdown(for: target)
+    }
+}
+
+// MARK: - Start targets
+
+/// A workout Home can start: today's planned one, or a template.
+private struct StartTarget {
+    /// As `WatchStartChoice.id`: "session-<id>" or "template-<id>".
+    let id: String
+    let title: String
+    let kind: WorkoutKind
+    /// "6 exercises · ~55 min", "W9 · Today".
+    let detail: String
+    let isPlannedToday: Bool
+    let command: WatchCommand
+
+    init(template: WatchTemplate) {
+        id = Self.id(template: template)
+        title = template.name
+        kind = template.kind
+        detail = Self.subtitle(for: template)
+        isPlannedToday = false
+        command = .startTemplate(template.id)
+    }
+
+    init(session: WatchSessionSummary, now: Date = Date()) {
+        id = Self.id(session: session)
+        title = session.title
+        kind = session.kind
+        detail = [session.stageLabel, session.kind.displayName, DayLabel.text(for: session.date)].compactMap { $0 }.joined(separator: " · ")
+        isPlannedToday = SnapshotTiming.plan(session.date, on: now, calendar: .current) == .today
+        command = .startSession(session.id)
+    }
+
+    static func id(template: WatchTemplate) -> String { "template-\(template.id.uuidString)" }
+    static func id(session: WatchSessionSummary) -> String { "session-\(session.id.uuidString)" }
+
+    /// The card's workout, as `WatchStartResolver` picks the next one: planned today, else the
+    /// suggested template, else the first template.
+    static func next(in snapshot: WatchSnapshot, now: Date = Date()) -> StartTarget? {
+        if let today = snapshot.upcoming.first(where: { SnapshotTiming.plan($0.date, on: now, calendar: .current) == .today }) {
+            return StartTarget(session: today, now: now)
+        }
+        return ordered(snapshot.templates).first.map { StartTarget(template: $0) }
     }
 
     /// Suggested templates first, otherwise in the phone's order.
-    private static func ordered(_ templates: [WatchTemplate]) -> [WatchTemplate] {
+    static func ordered(_ templates: [WatchTemplate]) -> [WatchTemplate] {
         templates.filter(\.isSuggested) + templates.filter { !$0.isSuggested }
     }
 
     /// "W9 · 6 exercises · ~110 min": the week a Start uses (plan templates) first.
-    private static func subtitle(for template: WatchTemplate) -> String {
+    static func subtitle(for template: WatchTemplate) -> String {
         var parts = [template.stageLabel].compactMap { $0 }
         if !template.subtitle.isEmpty { return (parts + [template.subtitle]).joined(separator: " · ") }
         if template.exerciseCount > 0 {
@@ -201,46 +330,165 @@ struct HomeView: View {
     }
 }
 
-// MARK: - Start confirmation
-
-private struct PendingStart {
-    let name: String
-    let title: String
-    let message: String
-    let command: WatchCommand
-
-    init(template: WatchTemplate, reachable: Bool) {
-        name = template.name
-        title = "Start \(template.name)?"
-        var details = [template.stageLabel].compactMap { $0 }
-        if !template.programName.isEmpty { details.append(template.programName) }
-        if template.estimatedMinutes > 0 { details.append("About \(template.estimatedMinutes) min") }
-        message = PendingStart.composeMessage(details: details, reachable: reachable)
-        command = .startTemplate(template.id)
-    }
-
-    init(session: WatchSessionSummary, reachable: Bool) {
-        name = session.title
-        title = "Start \(session.title)?"
-        message = PendingStart.composeMessage(details: [session.stageLabel, session.kind.displayName, DayLabel.text(for: session.date)].compactMap { $0 },
-                                              reachable: reachable)
-        command = .startSession(session.id)
-    }
-
-    private static func composeMessage(details: [String], reachable: Bool) -> String {
-        var lines = [details.joined(separator: " · ")]
-        if !reachable {
-            let minutes = Int(WatchConnector.startLifetime / 60)
-            lines.append("Your iPhone isn't connected. The watch waits up to \(minutes) min for it – you can cancel.")
-        }
-        return lines.filter { !$0.isEmpty }.joined(separator: "\n")
-    }
+/// A countdown sheet, presented once per request.
+private struct CountdownRequest: Identifiable {
+    let id = UUID()
+    let target: StartTarget
+    /// The "home-countdown" demo: held at 3, never starts.
+    let holds: Bool
 }
 
 /// A just-saved workout's summary, presented once.
 private struct ShownSummary: Identifiable {
     let summary: WatchFinishSummary
     var id: UUID { summary.sessionID }
+}
+
+// MARK: - Next workout
+
+/// Home's first thing: the workout a plain Start means, on a plain card, with Start (Double Tap).
+private struct NextWorkoutCard: View {
+    let target: StartTarget
+    let onStart: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                KindIcon(kind: target.kind, size: 24)
+                Text(target.isPlannedToday ? "TODAY · PLANNED" : GlanceCopy.upNext)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(target.kind.tint)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            Text(target.title)
+                .font(.title3.bold())
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            if !target.detail.isEmpty {
+                Text(target.detail)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            Button(action: onStart) {
+                Label("Start", systemImage: "play.fill")
+            }
+            .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .white))
+            .handGestureShortcut(.primaryAction)
+            .accessibilityLabel(Text("Start \(target.title)"))
+            .padding(.top, 2)
+        }
+        .padding(.vertical, 6)
+        .listRowBackground(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.white.opacity(0.08))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(LinearGradient(colors: [target.kind.tint.opacity(0.25), .clear], startPoint: .top, endPoint: .bottom))
+                )
+        )
+    }
+}
+
+/// 3-2-1 before the workout starts: a click each second, then the start goes to the phone. Start
+/// now skips the wait; Cancel sends nothing. With VoiceOver it waits for Start now.
+private struct StartCountdownView: View {
+    let target: StartTarget
+    /// Held at 3 (the demo screen).
+    let holds: Bool
+    let onStart: () -> Void
+    let onCancel: () -> Void
+    @Environment(WatchConnector.self) private var connector
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var remaining = 3
+    @State private var didStart = false
+
+    private static let seconds = 3
+
+    /// Said while the phone is away: the start waits for it (and can still be cancelled then).
+    private var message: String? {
+        guard !connector.isReachable, !WatchDemoLaunch.isRunning else { return nil }
+        let minutes = Int(WatchConnector.startLifetime / 60)
+        return "Your iPhone isn't connected. The watch waits up to \(minutes) min for it – you can cancel."
+    }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 8) {
+                    ring
+                    Text(target.title)
+                        .font(.headline)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                    if let message {
+                        Text(message)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button(action: start) {
+                        Label("Start now", systemImage: "play.fill")
+                    }
+                    .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .white))
+                    .handGestureShortcut(.primaryAction)
+                }
+                .frame(maxWidth: .infinity)
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", systemImage: "xmark", action: onCancel)
+                }
+            }
+        }
+        .task {
+            // Gone (Cancel) mid-count: the sleep ends early and nothing starts.
+            guard !holds, !voiceOverEnabled else { return }
+            while remaining > 0 {
+                Haptics.click()
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                remaining -= 1
+            }
+            start()
+        }
+    }
+
+    private var ring: some View {
+        let fraction = Double(remaining) / Double(Self.seconds)
+        // Inset by half the line, as `CountdownRing`: the stroke stays inside the 100 pt, never clipped.
+        return ZStack {
+            Circle()
+                .inset(by: 4)
+                .stroke(Color.white.opacity(0.15), lineWidth: 8)
+            // Reduce Motion: the number alone counts; the ring stays full.
+            Circle()
+                .inset(by: 4)
+                .trim(from: 0, to: reduceMotion ? 1 : fraction)
+                .stroke(Color.brand, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(reduceMotion ? nil : .linear(duration: 1), value: remaining)
+            Text("\(max(remaining, 1))")
+                .font(.system(size: 56, weight: .bold, design: .rounded))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+        }
+        .frame(width: 100, height: 100)
+        .padding(.top, 4)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(voiceOverEnabled || holds ? "Ready to start" : "Starting in \(remaining)"))
+    }
+
+    /// Once: the countdown's end and Start now can't both send it.
+    private func start() {
+        guard !didStart else { return }
+        didStart = true
+        onStart()
+    }
 }
 
 // MARK: - Start status
@@ -269,18 +517,37 @@ private struct StartRequestRow: View {
                 }
             }
             if request.status == .waitingForPhone {
-                // Anchored to the request, so the schedule stays the same from one pass to the next.
-                TimelineView(.periodic(from: request.sentAt, by: 1)) { context in
-                    let left = max(0, Int(request.sentAt.addingTimeInterval(WatchConnector.startLifetime).timeIntervalSince(context.date).rounded()))
-                    Text(isReachable
-                         ? "Sending… gives up in \(Format.clock(left))."
-                         : "Bring your iPhone closer or turn on Bluetooth. Gives up in \(Format.clock(left)).")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                // A timer the system counts down by itself (no redraw each second), to the request's end.
+                let deadline = request.sentAt.addingTimeInterval(WatchConnector.startLifetime)
+                let left = Text(timerInterval: request.sentAt...max(request.sentAt, deadline), countsDown: true)
+                Group {
+                    if isReachable {
+                        Text("Sending… gives up in \(left).")
+                    } else {
+                        Text("Bring your iPhone closer or turn on Bluetooth. Gives up in \(left).")
+                    }
                 }
+                .font(.caption2)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
             }
             Button("Cancel", role: .cancel, action: onCancel)
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+/// The phone launched a recording here and its workout is on the way: no End, it resolves itself.
+private struct StartingFromPhoneRow: View {
+    var body: some View {
+        HStack(spacing: 8) {
+            ProgressView()
+                .frame(width: 20, height: 20)
+            Text("Starting workout from iPhone…")
+                .font(.headline)
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 4)
     }
@@ -307,36 +574,58 @@ private struct StartProblemRow: View {
 
 // MARK: - Rows
 
+/// The running workout, first on Home: "IN PROGRESS · 24:13" over its name.
 private struct ResumeRow: View {
     let live: WatchLiveState
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 10) {
-                Image(systemName: live.isPaused ? "pause.circle.fill" : live.kind.symbol)
-                    .font(.title3)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(live.isPaused ? "Paused" : "Resume workout")
-                        .font(.headline)
-                    Text(live.title)
-                        .font(.caption2)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 4) {
+                    Text(live.isPaused ? GlanceCopy.paused : GlanceCopy.inProgress)
+                        .font(.caption2.weight(.bold))
                         .lineLimit(1)
-                    TimelineView(.periodic(from: live.resumedAt ?? live.startedAt, by: 1)) { context in
-                        Text(Format.clock(Int(live.elapsed(at: context.date))))
-                            .font(.caption.monospacedDigit())
-                    }
+                    Text(verbatim: "·")
+                        .font(.caption2.weight(.bold))
+                    Self.clock(live)
+                        .font(.caption2.weight(.bold).monospacedDigit())
+                        .lineLimit(1)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
+                HStack(spacing: 8) {
+                    Image(systemName: live.isPaused ? "pause.circle.fill" : live.kind.symbol)
+                        .font(.title3)
+                    Text(live.title)
+                        .font(.headline)
+                        .lineLimit(2)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold))
+                }
             }
             .foregroundStyle(live.kind.onTint)
             .padding(.vertical, 4)
         }
+        .accessibilityLabel(Text(live.isPaused ? "Paused: \(live.title). Resume workout" : "In progress: \(live.title). Resume workout"))
         .listRowBackground(
             RoundedRectangle(cornerRadius: 16, style: .continuous).fill(live.kind.tint.gradient)
         )
+    }
+
+    /// The workout clock as a timer the system advances itself: anchored where it would have
+    /// started had it never paused; paused, held at its active time.
+    private static func clock(_ live: WatchLiveState) -> Text {
+        let start: Date
+        let pause: Date?
+        if !live.isPaused, let resumedAt = live.resumedAt {
+            start = resumedAt.addingTimeInterval(-live.accumulatedSeconds)
+            pause = nil
+        } else {
+            start = live.startedAt
+            pause = live.startedAt.addingTimeInterval(live.accumulatedSeconds)
+        }
+        return Text(timerInterval: start...Date.distantFuture, pauseTime: pause, countsDown: false, showsHours: true)
     }
 }
 
@@ -360,59 +649,85 @@ private struct UnmatchedRecordingRow: View {
     }
 }
 
-private struct StreakCard: View {
+/// The streak in one compact row: weeks, this week's days as dots, days of the goal, and a shield
+/// while a save is left (two lines when one doesn't fit).
+private struct StreakRow: View {
     let streak: WatchStreak
 
-    /// The snapshot's week is still running (a cached one from last week shows an empty week).
-    private var isCurrent: Bool {
-        SnapshotTiming.isInWeek(startingAt: streak.weekStart, Date(), calendar: .current)
-    }
+    private static let flame = LinearGradient(colors: [Color(red: 1, green: 0.76, blue: 0.24), Color(red: 1, green: 0.42, blue: 0.10)],
+                                              startPoint: .top, endPoint: .bottom)
 
     var body: some View {
-        let dots = SnapshotTiming.dots(streak.dots, weekStart: streak.weekStart, on: Date(), calendar: .current)
-        let doneDays = SnapshotTiming.doneDays(streak.doneDays, weekStart: streak.weekStart, on: Date(), calendar: .current)
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Label {
-                    Text("\(streak.weeks) wk streak")
-                        .monospacedDigit()
-                } icon: {
-                    Image(systemName: "flame.fill")
-                        .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.76, blue: 0.24), Color(red: 1, green: 0.42, blue: 0.10)],
-                                                        startPoint: .top, endPoint: .bottom))
-                }
-                .font(.system(.headline, design: .rounded, weight: .bold))
-                Spacer(minLength: 4)
-                if streak.credits > 0 {
-                    Label("\(streak.credits)", systemImage: "shield.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.cyan)
-                        .accessibilityLabel(Text("\(streak.credits) saves"))
-                }
+        let now = Date()
+        let dots = Array(SnapshotTiming.dots(streak.dots, weekStart: streak.weekStart, on: now, calendar: .current).prefix(7))
+        let doneDays = SnapshotTiming.doneDays(streak.doneDays, weekStart: streak.weekStart, on: now, calendar: .current)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                weeks
+                dotRow(dots)
+                count(doneDays)
+                shield
             }
-            HStack(spacing: 4) {
-                ForEach(Array(dots.prefix(7).enumerated()), id: \.offset) { item in
-                    Circle()
-                        .fill(item.element
-                              ? AnyShapeStyle(LinearGradient(colors: [Color(red: 1, green: 0.76, blue: 0.24), Color(red: 1, green: 0.42, blue: 0.10)],
-                                                             startPoint: .top, endPoint: .bottom))
-                              : AnyShapeStyle(Color.white.opacity(0.2)))
-                        .frame(width: 9, height: 9)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) {
+                    weeks
+                    Spacer(minLength: 4)
+                    count(doneDays)
+                    shield
                 }
-                Spacer(minLength: 4)
-                Text("\(doneDays)/\(streak.goal) days")
-                    .font(.caption2)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            if isCurrent && !streak.headline.isEmpty {
-                Text(streak.headline)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                dotRow(dots)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(spoken(doneDays: doneDays)))
+    }
+
+    private var weeks: some View {
+        Label {
+            Text("\(streak.weeks) wk")
+                .monospacedDigit()
+                .lineLimit(1)
+        } icon: {
+            Image(systemName: "flame.fill")
+                .foregroundStyle(Self.flame)
+        }
+        .font(.system(.footnote, design: .rounded, weight: .bold))
+        .fixedSize()
+    }
+
+    private func dotRow(_ dots: [Bool]) -> some View {
+        HStack(spacing: 3) {
+            ForEach(Array(dots.enumerated()), id: \.offset) { item in
+                Circle()
+                    .fill(item.element ? AnyShapeStyle(Self.flame) : AnyShapeStyle(Color.white.opacity(0.2)))
+                    .frame(width: 7, height: 7)
+            }
+        }
+        .fixedSize()
+    }
+
+    private func count(_ doneDays: Int) -> some View {
+        Text("\(doneDays)/\(streak.goal)")
+            .font(.caption2)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .fixedSize()
+    }
+
+    @ViewBuilder
+    private var shield: some View {
+        if streak.credits > 0 {
+            Image(systemName: "shield.fill")
+                .font(.caption2)
+                .foregroundStyle(.cyan)
+        }
+    }
+
+    private func spoken(doneDays: Int) -> String {
+        var text = "\(streak.weeks)-week streak, \(doneDays) of \(streak.goal) days this week"
+        if streak.credits > 0 { text += ", \(streak.credits) save\(streak.credits == 1 ? "" : "s") left" }
+        return text
     }
 }
 

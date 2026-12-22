@@ -1,7 +1,7 @@
 # George – workout coach, energy and profile
 
 Everything that makes live mode feel like training with a coach. Every extra can be switched off in
-**Settings → Workout Coach** (voice: **Settings → Workout Coach → Voice Coach**).
+**Settings → Live Workout & Coach** (voice: **Settings → Live Workout & Coach → Voice Coach**).
 
 ## What v6 changed in live mode
 
@@ -30,7 +30,7 @@ Everything that makes live mode feel like training with a coach. Every extra can
   iPhone” – “It stops there too.”) and then ends it here as well. Undo brings back the record, not
   live mode – Continue Here picks it up again.
 - **Stretch, yoga, mobility – a calm flow**: per-side holds run side 1 → “Switch sides” → side 2;
-  the next hold starts by itself after the short rest (Settings → Coach → Auto-start holds); no
+  the next hold starts by itself after the short rest (Settings → Live Workout & Coach → Auto-start holds); no
   banners, nudges or questions between poses, one short line “Next: Lizard Pose, 45 seconds”.
 - **Questions only when they help**: the fatigue / reps-left card asks one thing at a time, saves
   each tap at once, never after holds or cardio, and its ⋯ menu has *Not in this workout* and
@@ -68,7 +68,7 @@ Everything that makes live mode feel like training with a coach. Every extra can
   the first workout.
 - **Saving is light**: typed values are saved after a short pause (and before ticks, finishing or
   leaving the app), live edits are not on the undo stack, and dashboards refresh at start and finish.
-- **Finish**: Share and Done right away at the bottom, a tap shows everything, Reduce Motion turns
+- **Finish**: Done (the accent) and Share right away at the bottom, a tap shows everything, Reduce Motion turns
   the animation off; *Beat last time on 3 of 4* with a “vs. last time” card (`StatsEngine.compare`);
   heavier loads offer *Update Loads* (only heavier weights go into the matching working sets; sets
   and rep ranges stay), changed sets or exercises offer *Update Template* – both list the exact
@@ -94,7 +94,7 @@ Each set goes **ready → working → resting**:
 - **Start** is the moment you really begin – George compares that with the planned rest (gap =
   end of last set → start of this one) and keeps a running total: “2:10 behind plan”. Ticking a set
   without Start works too: the start is then estimated from the set's typical work time. Off in
-  Settings → Workout Coach → *Start button between sets*.
+  Settings → Live Workout & Coach → *Start button between sets*.
 - **The plan leads, swiping only looks** (v4). Swiping pages or tapping the strip shows another
   exercise without changing what's due; a "Just looking · Due now: Bench Press · Back" pill takes
   you back, and each exercise shows where it sits: *Due now*, *Later in the plan*, *Still open –
@@ -179,17 +179,82 @@ later ones (“+2 more rounds”). A cardio run has one countdown with Pause and
 it, “12:03 of 35:00 · Next: …” and End Cardio below the steps; the coach bar starts it.
 
 The screen stays awake only while live mode is on screen and George is in the foreground
-(Settings → Workout Coach → Keep screen awake); minimised or in the background it locks as usual.
+(Settings → Live Workout & Coach → Keep screen awake – switching it takes effect at once); minimised or
+in the background it locks as usual.
+
+### Opening and the tray (v9)
+
+On the iPhone live mode grows out of what opened it: Today's hero card or the bar at the bottom of
+the tabs zooms into the full screen and back (`LiveZoomSource`, `LiveCoverRoot`). Opened from a list,
+Siri or the Lock Screen it slides up as before, and only then can the title be pulled down to
+minimise (with the zoom, the system's own swipe does that); the chevron and Esc always work.
+
+**Pace & Controls** is a tray that opens at half height: a small ring with what's happening and the
+workout clock, then the controls (Back, Pause, Skip, Lower weight, Swap, the rest's ±15 s and the one
+accent primary), then now / next / then, the pace and the numbers with *Muscles so far*. Pulled up
+it shows everything. On the Mac it stays a column with the big ring.
+
+The page's own buttons are quiet (`.georgeSecondary`): Swap, Add Set, the tutorial row (red only on
+the play icon), warm-up and band chips, *Can't finish?* (its icon in the caution colour). The accent
+fill is the coach bar's primary – and in the tray, the finish sheet and the finish screen their one
+primary. Live mode's tips (how a set works, Start, Swap, Lower the weight) take turns, one at a
+time, and wait while a notice card shows (`EnvironmentValues.liveTips`, `GeorgeTips.liveNoticeShowing`).
+
+### Haptics (v9)
+
+One haptic per event. Taps that land within 0.15 s of each other play once: a stronger one replaces a
+weaker one, a weaker one is dropped (`Haptics` in `Prefs.swift`; Settings → Live Workout & Coach →
+Haptics turns all of them off). They play from the controller, so they also come while live mode
+is minimised.
+
+| iPhone | Haptic |
+|---|---|
+| Start (a workout) | heavy |
+| Start (a set), back to the set that's due, Skip / Back, a question answered, a band or keypad chip | light tap |
+| Set done | success |
+| Set done that's a new best weight for its reps | one heavy bump (no success on top) |
+| Lower the weight (the drop set begins) | heavy |
+| Swap, warm-up sets added, off-plan set kept, Match sets, Apply | success |
+| A set done off plan | warning |
+| − / + on a number | selection click; a firm click when it lands on last time's value or the best for the reps |
+| Swiping to another exercise, the exercise strip, ←/→ | selection |
+| Rest: 10 s left · 3-2-1 · rest over | light tap · light tap each · heavy |
+| Hold: switch sides · done | heavy · success |
+| Over the planned rest (up to two nudges, never on calm days) | warning |
+| Start refused, another workout running | warning |
+| Finish Workout | success (once the workout is saved) |
+| Finish screen: the check springs in · records light up | success · heavy |
+
+| Apple Watch | Haptic |
+|---|---|
+| Set done (ticked or logged) | success |
+| Set unticked, ±15 s, skip rest, other small changes | click |
+| Set started, resume | start |
+| Pause | stop |
+| Rest over, switch sides, next cardio phase | notification |
+| Hold or last phase done, Finish | success |
+| A start from the phone that never came | failure |
+| A set done on the phone (not within 4 s of the wrist's own action) | success, at most every 2 s |
+
+### Rest alerts while the phone is away
+
+When the rest ends with George in the background, the phone shows a notification. If Apple Watch
+is recording (heard within 90 s) and no headphones are connected, the wrist already buzzes: the
+phone's alert is then **passive** – it lands silently in Notification Centre with no sound and no
+spoken “Go!” (`RestAlertPolicy`). It turns active again as soon as the watch stops recording. A
+workout's alerts are grouped in one thread and cleared when it ends; starting a workout clears
+today's training reminder.
 
 Rest guidelines behind the tips: rests longer than ~60–90 s are at least as good for muscle growth
 as short ones (Singer et al. 2024, Bayesian meta-analysis; Grgic et al. 2017 review), heavy compound
-lifts profit from 2–3 min (Schoenfeld et al. 2016). Your range comes from Settings → Your Profile.
+lifts profit from 2–3 min (Schoenfeld et al. 2016). Your range comes from Settings → Your training →
+Your Profile.
 
 ## Voice coach (v3)
 
 - **One queue, no chatter about the past**: every line belongs to a set; when you move on, lines
   about other sets are dropped, and anything that waited more than a few seconds is skipped.
-- **You choose when it speaks** (Settings → Voice Coach → When the coach speaks): next set, rest
+- **You choose when it speaks** (Settings → Live Workout & Coach → Voice Coach → When the coach speaks): next set, rest
   starts, countdown (10 s, 3-2-1), go, timed sets, exercise done, records, halfway/last set, over the
   rest, cheers (off by default), start/finish.
 - **Music**: lower it while speaking (iOS ducking, given back 0.4 s after the last line), keep it as
@@ -248,8 +313,9 @@ and the key cues), a **George file** (`.csv` – opens straight in George as a t
 
 ## Finish
 
-Finish sheet: progress ring, effort pre-filled from the reps-in-reserve answers, a big "Finish &
-Celebrate" button. **Left running?** (v7) After half an hour without a set the sheet offers *End at
+Finish sheet (a half-height sheet over live mode on the iPhone, v9): an accent progress ring with
+“15 of 18 sets · 52:10” (*End early?* while sets are still open), effort pre-filled from the
+reps-in-reserve answers, and one accent **Finish Workout** at the bottom (*Keep Going* closes it). **Left running?** (v7) After half an hour without a set the sheet offers *End at
 last set* (on by default: last set + its rest, the time can be changed), so a workout finished the
 next morning doesn't become a 12-hour, 5,000 kcal one; without a chosen time a gym, band or bodyweight
 workout whose clock passed 4 h ends at its last set anyway, and a watch's Finish counts from its tap
@@ -259,12 +325,14 @@ Finish reads the history from the shared index before it saves (records, "compar
 and moves the store's counters once, before the summary and the watch's snapshot; Start opens live
 mode first and works out the best weights at the first weighted tick. A tick sends the watch and Lock
 Screen one update and writes where the workout stands once (`syncLive` runs once per main-actor turn).
-Then **full screen** (v4, `FinishCelebrationView`): a moving George-blue mesh (in dark mode a warm
+Then **full screen** (v4, `FinishCelebrationView`) – on the iPhone it crossfades in the same cover
+as live mode (v9, `LiveCoverRoot`), so Today never flashes in between; the Lock Screen card turns
+into “Workout saved · 52 min · 18 sets · 2 PRs”. A moving George-blue mesh (in dark mode a warm
 dusk – espresso, copper, amber – with an amber ring, 1.4),
 the ring fills up, check (or trophy) springs in with confetti, the numbers count up, records light up
 in gold, the muscles worked in a warm heat ramp on a solid body (never an X-ray look), and a line that fits the workout (`FinishQuote` – written for
-George: records, low-energy days, streaks, stopping early, long sessions). Then Share, View Workout,
-Done, and "update the template?". Motivation *Calm* drops the confetti, *Off* shows it all at once
+George: records, low-energy days, streaks, stopping early, long sessions). Then View Workout,
+"update the template?", and at the bottom **Done** (the accent) beside a clear-glass **Share**. Motivation *Calm* drops the confetti, *Off* shows it all at once
 without animation.
 
 **Share** (v4): a picture – *Ember* (warm espresso to copper with amber light, the default since
@@ -272,20 +340,20 @@ without animation.
 1080 × 1350) or story (9:16, 1080 × 1920): the George mark, date, title, time / sets / lifted, the
 body map (a warm heat ramp on the dark styles, blue on Clean), top lifts, a record in gold, the streak. Only the picture is shared.
 The routine PDF uses the same palette (`BrandPalette`). Finished workouts show an overview at the top
-of their page (`RecapOverviewSection`).
+of their page (`RecapOverviewSection`); Share is in that page's toolbar.
 
 ## Energy over the weeks
 
 - Check-ins come from **Today** ("How's your energy today?", once a day, changeable) and before a
   workout. Stored as `EnergyCheckIn` (synced; self-reported, not Health data).
-- **Insights → Energy**: weekly averages, trend, best/lowest weekday, a **rhythm** (autocorrelation of
+- **Progress → Energy**: weekly averages, trend, best/lowest weekday, a **rhythm** (autocorrelation of
   the detrended daily series over 5–40 day lags; needs ≥ 30 check-ins over ≥ 6 weeks with at least 60 %
   of the days logged, and a real peak: r ≥ max(0.3, 2/√(n − lag)), the highest within a quarter of the
   lag, a dip below zero before it, still positive at twice the lag, covered 2.5 times – random check-ins,
   a step or a slow decline show no rhythm), the link with workout performance (volume against the usual
   for the same workout), and – with Apple Health – with sleep and HRV. Only a clear rhythm (r ≥ 0.5)
   becomes the "Energy often dips around Wed" hint on Today and the low-energy day in Plan This Week.
-- **Apple Health signals** (Settings → Workout Coach and the Energy page): HRV, resting heart rate and
+- **Apple Health signals** (Settings → Live Workout & Coach and the Energy page): HRV, resting heart rate and
   sleep vs. your own 30-day median → "Your body says: take it easy today", shown in the check-in with a
   suggested level. **State of Mind** moods can fill in days without a check-in. Both are read on demand
   and kept in memory only – Health data never goes to iCloud (App Store guideline 5.1.3).
@@ -295,7 +363,7 @@ Code: `GeorgeCore/Energy.swift`, `GeorgeCore/HealthSignals.swift`, `EnergyView.s
 
 ## Your profile – what's optimal for you
 
-Settings → Your Profile: birth year (or the age from Apple Health, kept on the device), experience and
+Settings → Your training → Your Profile: birth year (or the age from Apple Health, kept on the device), experience and
 goal. From it (`TrainingProfile`):
 
 | | Example (intermediate, muscle) |
@@ -310,7 +378,7 @@ The muscle screens use these targets (bands, "below/in/above target"), the fresh
 recovery with age, and muscle detail, muscular load and Settings show an **Optimal for You** section
 with the sources (Schoenfeld 2016/2017, Pelland 2024, ACSM 2009). Guidelines, not rules.
 
-## Settings → Workout Coach
+## Settings → Live Workout & Coach
 
 Motivation (Full / Calm / Off) · Voice coach · "10 seconds" warning · Sound when rest ends · Haptics ·
 Nudge me when I dawdle · Ask how hard sets felt · Energy check-in · Start rest timer automatically ·

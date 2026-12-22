@@ -2,11 +2,12 @@ import SwiftUI
 import BinisoftKit
 import GeorgeCore
 
-/// Settings → Workout Coach, in three groups: what happens between sets, which questions George asks,
+/// Settings → Live Workout & Coach, in three groups: what happens between sets, which questions George asks,
 /// and the feedback (voice, celebrations, sounds, haptics). Every extra can be switched off. Also
 /// shown mid-workout as `CoachSettingsSheet`.
 struct CoachSettingsSection: View {
     @Environment(GeorgeStore.self) private var store
+    @Environment(LiveWorkoutController.self) private var live
     @AppStorage(Prefs.voiceCoach) private var voice = true
     @AppStorage(Prefs.restSounds) private var sounds = true
     @AppStorage(Prefs.haptics) private var haptics = true
@@ -33,6 +34,8 @@ struct CoachSettingsSection: View {
             }
             Toggle(isOn: $autoStartHolds) { Label("Next hold starts by itself", systemImage: "figure.flexibility") }
             Toggle(isOn: $keepAwake) { Label("Keep screen awake", systemImage: "sun.max") }
+                // A running workout's screen follows at once (from Settings or mid-workout).
+                .onChange(of: keepAwake) { live.applyIdleTimer() }
         } header: {
             Text("Between Sets")
         } footer: {
@@ -117,7 +120,7 @@ struct CoachSettingsSheet: View {
     }
 }
 
-/// Settings → Workout Coach → Voice Coach: which voice, when it speaks, what happens to the music,
+/// Settings → Live Workout & Coach → Voice Coach: which voice, when it speaks, what happens to the music,
 /// and whether it keeps talking with the phone locked.
 struct VoiceSettingsView: View {
     @Environment(GeorgeStore.self) private var store
@@ -318,7 +321,7 @@ struct VoiceSettingsView: View {
     }
 }
 
-/// Settings → Your Profile: age, experience and goal, for advice that fits (weekly sets, reps,
+/// Settings → Your training → Your Profile: age, experience and goal, for advice that fits (weekly sets, reps,
 /// rest, recovery).
 struct ProfileSettingsSection: View {
     @Environment(GeorgeStore.self) private var store
@@ -387,7 +390,7 @@ struct ProfileSettingsSection: View {
 }
 
 extension GeorgeStore {
-    /// Age, experience and goal from Settings → Your Profile (defaults when not set). Made again
+    /// Age, experience and goal from Settings → Your training → Your Profile (defaults when not set). Made again
     /// only when one of them changes (`cachedProfile`) – views read it on every redraw.
     var profile: TrainingProfile { cachedProfile() }
 

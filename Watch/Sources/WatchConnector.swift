@@ -86,6 +86,9 @@ struct StartRequest: Equatable, Identifiable {
     let title: String?
     let sentAt: Date
     var status: Status
+    /// The watch already records it (started from an App Intent): a start that fails or is
+    /// cancelled throws that recording away.
+    var recordsHere = false
 }
 
 /// A set the watch's own Done just logged: the metrics page offers Undo and Edit for a few seconds.
@@ -132,6 +135,8 @@ final class WatchConnector: NSObject, WCSessionDelegate {
     private(set) var lastLogged: LoggedSet?
     /// Mirrors `liveIsFromPhone` for the pages: false while the live workout is only the disk cache's.
     private(set) var isLiveConfirmed = false
+    /// The watch's own summary of the workout it just finished, until the phone's comes.
+    private(set) var localFinish: WatchFinishSummary?
 
     private let defaults: UserDefaults
     @ObservationIgnored private var didRequestActivation = false
@@ -157,8 +162,10 @@ final class WatchConnector: NSObject, WCSessionDelegate {
     @ObservationIgnored private var startPacket: WirePacket?
     @ObservationIgnored private var startTransfer: WCSessionUserInfoTransfer?
     @ObservationIgnored private var startDeadlineTask: Task<Void, Never>?
+    /// The workouts the Action button and Siri offer (ids and names), to tell the system when they change.
+    @ObservationIgnored private var suggestedWorkoutKeys: [String] = []
 
-    private static let cacheKey = "george.watch.snapshot"
+    nonisolated private static let cacheKey = "george.watch.snapshot"
     private static let dismissedSummariesKey = "george.watch.dismissedSummaries"
     /// The phone drops starts older than this; the watch gives up waiting then too.
     nonisolated static let startLifetime: TimeInterval = 120
@@ -174,6 +181,7 @@ final class WatchConnector: NSObject, WCSessionDelegate {
         super.init()
         restoreCachedSnapshot()
         dismissedSummaryIDs = (defaults.stringArray(forKey: Self.dismissedSummariesKey) ?? []).compactMap(UUID.init(uuidString:))
+        suggestedWorkoutKeys = Self.suggestionKeys(for: snapshot)
     }
 
     // MARK: Lifecycle
@@ -199,6 +207,11 @@ final class WatchConnector: NSObject, WCSessionDelegate {
     func showDemoLogged(_ logged: LoggedSet) {
         lastLoggedTask?.cancel()
         lastLogged = logged
+    }
+
+    /// "finish-local": the watch's own summary, as right after a Finish here.
+    func showDemoFinish(_ summary: WatchFinishSummary) {
+        localFinish = summary
     }
 
     /// Asks the phone for a fresh snapshot (throttled unless `force`).
@@ -284,6 +297,11 @@ final class WatchConnector: NSObject, WCSessionDelegate {
             Haptics.start()
         case .finish:
             Haptics.success()
+            // Home shows the time, kcal and heart rate at once; the phone's summary replaces it.
+            let manager = WorkoutManager.shared
+            let recordsIt = manager.phase.isActive && (manager.sessionID == nil || manager.sessionID == state.sessionID)
+            localFinish = WatchFinishSummary.local(from: state, at: now, energyKcal: recordsIt ? manager.activeEnergy : nil,
+                                                   averageHeartRate: recordsIt ? manager.averageHeartRate : nil)
             close(state.sessionID)
             // A strength workout left running for hours ends at its last set on the phone: the
             // recording waits a moment for that end instead of covering the hours since.
@@ -356,6 +374,33 @@ final class WatchConnector: NSObject, WCSessionDelegate {
         setLive(state)
     }
 
+    // MARK: Primary action
+
+    /// The live pages' one primary, also for the Action button and Siri ("Next set"): Resume while
+    /// paused, Start while the set waits for it, otherwise Done for the set that's due. With every set
+    /// done it only clicks – Finish stays on the pages, where its sheet asks for the effort. `shown` is
+    /// the state a page drew: Done logs that set by id, so a reflex tap after the phone logged it (the
+    /// end of a hold) changes nothing and never logs the set the phone has moved on to.
+    @discardableResult
+    func performPrimaryAction(shown: WatchLiveState? = nil) -> Bool {
+        guard let state = shown ?? live else {
+            Haptics.click()
+            return false
+        }
+        if state.isPaused {
+            // Paused: carries on – never logs a set or starts one.
+            perform(.resume)
+        } else if state.primaryIsStart {
+            perform(.startSet)
+        } else if state.hasOpenSet, let due = state.due {
+            perform(.completeSet(id: due.set.id, reps: nil, weightKg: nil))
+        } else {
+            Haptics.click()
+            return false
+        }
+        return true
+    }
+
     // MARK: Logged set (Undo)
 
     /// Undo on the logged-set banner: the set is marked not done and, as on the phone, is due again;
@@ -422,22 +467,25 @@ final class WatchConnector: NSObject, WCSessionDelegate {
 
     /// Asks the phone to start a workout. Never queued silently: while the phone is unreachable the
     /// home screen shows "Waiting for iPhone…" with Cancel, and the start is given up after
-    /// `startLifetime` (the phone would drop it by then anyway).
-    func requestStart(_ command: WatchCommand, title: String?) {
+    /// `startLifetime` (the phone would drop it by then anyway). `recordsHere`: the watch already
+    /// records it (an App Intent started the recording); a start that doesn't happen throws it away.
+    func requestStart(_ command: WatchCommand, title: String?, recordsHere: Bool = false) {
         guard command.startsWorkout, live == nil, startRequest == nil else { return }
         let envelope = WatchCommandEnvelope(command: command, sentAt: Date(), sessionID: nil)
         guard let packet = WirePacket(envelope, as: .command) else { return }
         startProblem = nil
         startPacket = packet
-        startRequest = StartRequest(id: UUID(), command: command, title: title, sentAt: envelope.sentAt, status: .starting)
+        startRequest = StartRequest(id: UUID(), command: command, title: title, sentAt: envelope.sentAt, status: .starting,
+                                    recordsHere: recordsHere)
         Haptics.click()
         deliverStart()
     }
 
     /// Cancel on "Waiting for iPhone…": the queued transfer is withdrawn so it can't fire later.
     func cancelStart() {
-        guard startRequest != nil else { return }
+        guard let request = startRequest else { return }
         endStartRequest()
+        if request.recordsHere { WorkoutManager.shared.discardUnmatchedRecording() }
         Haptics.click()
     }
 
@@ -515,7 +563,9 @@ final class WatchConnector: NSObject, WCSessionDelegate {
     }
 
     private func failStart(_ message: String) {
+        let recordsHere = startRequest?.recordsHere == true
         endStartRequest()
+        if recordsHere { WorkoutManager.shared.discardUnmatchedRecording() }
         startProblem = message
         Haptics.failure()
     }
@@ -561,12 +611,23 @@ final class WatchConnector: NSObject, WCSessionDelegate {
 
     // MARK: Finish summary
 
-    /// The workout the phone just saved, while it's recent and not closed on the watch.
+    /// The workout just saved, while it's recent and not closed on the watch: the phone's summary
+    /// when it has come for that workout, else the watch's own (`localFinish`) of one finished here.
     var finishSummary: WatchFinishSummary? {
-        guard live == nil, let summary = snapshot?.lastFinished,
-              Date().timeIntervalSince(summary.finishedAt) < Self.summaryLifetime,
+        guard live == nil else { return nil }
+        var latest = snapshot?.lastFinished
+        if let local = localFinish, latest?.sessionID != local.sessionID,
+           local.finishedAt > (latest?.finishedAt ?? .distantPast) {
+            latest = local
+        }
+        guard let summary = latest, Date().timeIntervalSince(summary.finishedAt) < Self.summaryLifetime,
               !dismissedSummaryIDs.contains(summary.sessionID) else { return nil }
         return summary
+    }
+
+    /// The phone's summary of `sessionID` has come (records and the streak are the phone's to know).
+    func hasPhoneSummary(for sessionID: UUID) -> Bool {
+        snapshot?.lastFinished?.sessionID == sessionID
     }
 
     func dismissFinishSummary(_ sessionID: UUID) {
@@ -666,6 +727,17 @@ final class WatchConnector: NSObject, WCSessionDelegate {
             ComplicationBridge.write(snapshot: snapshot, live: live)
         }
         saveCache()
+        // After the cache: the Action button's list of workouts is read from it.
+        let keys = Self.suggestionKeys(for: snapshot)
+        if keys != suggestedWorkoutKeys {
+            suggestedWorkoutKeys = keys
+            StartGeorgeWorkoutIntent.invalidateSuggestedWorkouts()
+        }
+    }
+
+    /// What the Action button's workout list shows: each choice's id and name.
+    private static func suggestionKeys(for snapshot: WatchSnapshot?) -> [String] {
+        WatchStartResolver.choices(snapshot: snapshot).map { "\($0.id)|\($0.title)" }
     }
 
     private func applyLive(_ incoming: WatchLiveState) {
@@ -711,6 +783,10 @@ final class WatchConnector: NSObject, WCSessionDelegate {
         }
         // The Undo offer belongs to its workout.
         if old?.sessionID != newValue?.sessionID { clearLastLogged() }
+        // A new workout: the Action button's next press is Next Set (its first press started one).
+        if let newValue, old?.sessionID != newValue.sessionID {
+            Task { await WatchActionButton.donateNextSet() }
+        }
         if live != newValue { live = newValue }
         // A live workout arrived: the pending start is answered (or overtaken by one from the phone).
         if newValue != nil, startRequest != nil { endStartRequest() }
@@ -853,6 +929,13 @@ final class WatchConnector: NSObject, WCSessionDelegate {
               let cached = try? WatchWire.decoder.decode(WatchSnapshot.self, from: data) else { return }
         snapshot = cached
         live = cached.live
+    }
+
+    /// The phone's last snapshot as cached on disk, from any thread: App Intents read their workouts
+    /// from it without waiting for the main actor.
+    nonisolated static func cachedSnapshot() -> WatchSnapshot? {
+        guard let data = UserDefaults.standard.data(forKey: cacheKey) else { return nil }
+        return try? WatchWire.decoder.decode(WatchSnapshot.self, from: data)
     }
 
     // MARK: WCSessionDelegate (called on a background queue)

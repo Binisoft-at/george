@@ -157,7 +157,8 @@ struct SmartTrainerCard: View {
                     } label: {
                         Text("Apply").font(.subheadline.weight(.semibold))
                     }
-                    .buttonStyle(.glassProminent)
+                    // An accent label, not a fill: the coach bar holds the page's one primary.
+                    .buttonStyle(.georgeSecondary(prominent: true))
                     Button("Not today") {
                         live.smartTrainerSkipped.insert(item.id)
                         Haptics.tap()

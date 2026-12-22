@@ -47,6 +47,12 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
 - **Apple Health** — workouts with the right activity type, calories, heart rate (via Watch) and effort score.
   See [docs/HEALTH.md](docs/HEALTH.md) for what Bevel can read.
 - **Apple Watch** — start workouts, check sets, rest countdown, heart rate on every live page (big in cardio phases, against the zone's guide); records the HealthKit workout.
+- **Widgets, Siri and Spotlight** — Home and Lock Screen widgets: *Up Next* (the next workout with
+  one-tap Start, or the one running), *This Week* (streak, week strip, what's coming) and *Workout*
+  (one template you pick, with its own Start). The running workout's Live Activity, Control Center
+  controls (Start Workout, Next Set, Skip Rest) and ten Siri shortcuts: start, start a template, next
+  set, add or skip rest, pause, resume, "How's my workout" (a card with the buttons), "Log a set"
+  (reps and weight) and "Finish my workout". Templates show up in Spotlight and open in George.
 - **CSV import/export** — another AI can write programs in [George's CSV format](docs/CSV_FORMAT.md);
   the app has a "Copy prompt for another AI" button ([docs/AI_PROMPT.md](docs/AI_PROMPT.md)).
 - **Muscles** — freshness per muscle, sets per week, muscular load and a body map ([docs/MUSCLES.md](docs/MUSCLES.md)),
@@ -139,9 +145,9 @@ and can't start them live.
 
 - **Hands-free**: Live Activity on the Lock Screen and in the Dynamic Island (what's due, the rest
   countdown, Start/Done, +15 s, skip rest), Siri and Shortcuts ("Start my workout in George",
-  "Next set in George"), the Action Button, a Control Center control, Home/Lock Screen widgets
-  (next workout, streak) and a watch complication. On Apple Watch the Live Activity is a small
-  card of its own (set, exercise, countdown); tapping it opens George on the watch (1.4.3).
+  "Next set in George"), the Action Button, Control Center controls (Start Workout, Next Set, Skip
+  Rest), Home/Lock Screen widgets (Up Next, This Week) and a watch complication. On Apple Watch the
+  Live Activity is a small card of its own (set, exercise, countdown); tapping it opens George on the watch (1.4.3).
 - **Apple Watch as a remote**: log the reps and weight you really did, lower the weight, do another
   exercise now, skip, mute, answer the coach's questions, energy check-in, a summary after saving;
   the set is the hero, Double Tap for Start/Done (Resume while paused), wrist taps for 3-2-1 and a
@@ -165,7 +171,8 @@ George follows the Binisoft handbook, Binisoft's internal app conventions (versi
 | `Packages/GeorgeCore` | All logic without Apple UI frameworks: workout model, CSV, streaks, naming, stats, muscles, tour catalog (tested on Linux) |
 | `App/Sources` | iOS + macOS SwiftUI app (SwiftData models, services, views) |
 | `Watch/Sources` | watchOS companion app |
-| `Shared` | Code compiled into the phone and watch apps (HealthKit mapping) |
+| `Widgets/Sources`, `WatchWidgets/Sources` | iPhone widgets, Live Activity and controls; the watch's complications and control |
+| `Shared` | Code compiled into the apps and extensions (HealthKit mapping, widget snapshot, intents; the widget views in `Shared/WidgetViews`) |
 | `Config/` | Every identifier (`Base.xcconfig`), CI settings (`ci.env`), Info.plists and entitlements per platform |
 | `cloudkit/schema.ckdb` | CloudKit schema of `iCloud.at.binisoft.george` |
 | `Vendor/BinisoftKit`, `scripts/ci`, handbook workflows | Synced from the handbook – never edited here |

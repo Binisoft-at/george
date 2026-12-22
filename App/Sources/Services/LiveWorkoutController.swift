@@ -7,6 +7,7 @@ import GeorgeCore
 #if os(iOS)
 import UIKit
 import AudioToolbox
+import AVFoundation
 #elseif os(macOS)
 import AppKit
 #endif
@@ -89,8 +90,13 @@ final class LiveWorkoutController {
     /// The exercise shown in the live pager (follows the current set unless the user swipes).
     var focusedItemID: UUID?
     var isPresented = false {
-        // Live mode on screen keeps the phone awake; minimised, it locks as usual.
-        didSet { if isPresented != oldValue { applyIdleTimer() } }
+        // Live mode on screen keeps the phone awake; minimised, it locks as usual. The watch hears
+        // whether the live numbers are on screen (`wantsLiveMetrics`) – a live message, no snapshot.
+        didSet {
+            guard isPresented != oldValue else { return }
+            applyIdleTimer()
+            if session != nil { syncLive() }
+        }
     }
     /// The app is in the foreground (`scenePhaseChanged`): only then is the screen kept awake.
     @ObservationIgnored var sceneIsActive = true
@@ -99,6 +105,12 @@ final class LiveWorkoutController {
     var noticeShowing = false
     /// The expanded coach panel (tap the bar at the bottom of live mode).
     var showPanel = false
+    /// The finish sheet over live mode (`LiveCoverRoot`): the coach bar, the menu, the panel, the
+    /// watch and the Live Activity all open the same one.
+    var showFinishSheet = false
+    /// iPhone: what live mode zooms out of (the Today hero, the minimised bar). Set right before the
+    /// cover opens, cleared once it is gone – never while it is up, or the way back would change.
+    var zoomSource: LiveZoomSource?
     /// Screenshots: open the "lower the weight" ("drop") or "swap" sheet in live mode.
     var demoSheetRequest: String?
     /// The last set done out of the planned order (banner with "stay on plan" / "continue here").
@@ -115,6 +127,9 @@ final class LiveWorkoutController {
     /// When this device first heard the watch record the running workout (again): its totals count
     /// from about then (`MeasuredNumbers.watchRecordingCovers`).
     @ObservationIgnored private var watchHeardSince: Date?
+    /// The watch's last metrics message for the running workout: heard lately, its tap alone says a
+    /// rest is over (`RestAlertPolicy`). Never kept – after a relaunch the watch has to speak again.
+    @ObservationIgnored private var watchLastHeardAt: Date?
     private(set) var lastCompletedSetID: UUID?
     var summary: FinishSummary?
     /// A start that would end the running workout – RootView asks "keep going / end and start".
@@ -537,8 +552,10 @@ final class LiveWorkoutController {
         attach(other, restoring: true)
         if let watchLink { adoptWatchRecording(watchLink, of: other) }
         #if os(iOS)
-        // A paired watch picks the workout up from here and records it.
+        // A paired watch picks the workout up from here and records it – asked to, as on Start: the
+        // device that ran it may not have had a watch recording it.
         if !watchExpected, watch.isPaired && watch.isWatchAppInstalled {
+            health.startWatchWorkout(kind: other.kind)
             watchExpected = true
             saveResume()
         }
@@ -741,6 +758,7 @@ final class LiveWorkoutController {
         watchAverageHeartRate = nil
         watchEnergy = nil
         watchStopNotice = nil
+        watchLastHeardAt = nil
         session = newSession
         attachedID = newSession.id
         content = newSession.content
@@ -1083,6 +1101,8 @@ final class LiveWorkoutController {
             saveResume()
         }
         #endif
+        // Today's "time to train" reminder has done its job once the workout runs.
+        clearDeliveredReminders()
         // A workout handed over to a Mac that this Start ended as left running (`endStaleWorkouts`):
         // the watch ends that recording at its last sign of life, not now when the new one takes it.
         checkWatchOnlyLink()
@@ -1249,6 +1269,8 @@ final class LiveWorkoutController {
         content.updateSet(id: set.id) { $0.startedAt = now }
         nudgesGiven = 2 // no "over your rest" while working
         Haptics.tap()
+        // The tick that ends this set comes next: its tap plays without a lag.
+        Haptics.prepare()
         VoiceCoach.shared.moveOn(to: set.id)
         if item.mode == .time, let seconds = set.targetSeconds ?? set.seconds, seconds > 0 {
             // A cardio phase says what it is ("Hard, round 2 of 4. 4 minutes. RPE 7 to 8.").
@@ -1380,7 +1402,11 @@ final class LiveWorkoutController {
             timedSide = nil
             nudgesGiven = 0
             completionPulse += 1
-            Haptics.success()
+            // One feel per tick, decided before anything moves on: a new best is the heavy tap alone
+            // (`celebrate` shows it), an off-plan set the warning (`noteOffPlan` – a success first
+            // would swallow it), every other tick the success one.
+            let record = content.item(at: ref).flatMap { item in content.set(at: ref).map { isRecord($0, in: item) } } ?? false
+            if record { Haptics.heavy() } else if !offPlan { Haptics.success() }
             // On plan: the thread moves on (a superset finishes its round first). Off plan, or a set
             // ahead of the one that's due (set 3 before set 2, B1 before A1): what was due stays due.
             let chained = runningPhase ? content.chainedPhase(after: ref) : nil
@@ -1739,6 +1765,14 @@ final class LiveWorkoutController {
         return names.prefix(2).joined(separator: ", ")
     }
 
+    /// A done set heavier than any before for its exercise. Cardio phases are no exercises (no "New
+    /// best"), and a calm flow has no records.
+    private func isRecord(_ set: WorkoutSet, in item: WorkoutItem) -> Bool {
+        guard !isFlow, item.isExerciseItem, let weight = set.effectiveWeight, weight > 0, set.kind != .warmup,
+              let best = currentBestWeights()[item.exerciseKey] else { return false }
+        return weight > best
+    }
+
     private func celebrate(afterSetAt ref: WorkoutContent.SetRef) {
         guard let item = content.item(at: ref), let set = content.set(at: ref) else { return }
         let style = CoachPrefs.motivation
@@ -1759,14 +1793,12 @@ final class LiveWorkoutController {
             }
             return
         }
-        // Cardio phases are no exercises: no "New best", no "done" banner of their own.
-        if item.isExerciseItem, let weight = set.effectiveWeight, weight > 0, set.kind != .warmup,
-           let best = currentBestWeights()[item.exerciseKey], weight > best {
+        // The tick played its heavy tap already (`toggleSet`).
+        if isRecord(set, in: item), let weight = set.effectiveWeight {
             bestWeights?[item.exerciseKey] = weight
             moment = Celebration(kind: .record, title: "New best: \(Format.weight(weight, unit: unit))",
                                  subtitle: item.name, symbol: "trophy.fill")
             VoiceCoach.shared.say("New personal best! \(Format.number(unit.fromKilograms(weight))) \(unit == .kg ? "kilos" : "pounds").", cue: .records, priority: .high)
-            Haptics.heavy()
         } else if content.isComplete {
             moment = Celebration(kind: .allDone, title: "All sets done", subtitle: "Finish when you're ready", symbol: "flag.checkered")
             VoiceCoach.shared.say("That's every set. Great work – finish when you're ready.", cue: .summary, priority: .high)
@@ -2284,6 +2316,8 @@ final class LiveWorkoutController {
                     Haptics.tap()
                     VoiceCoach.shared.say("10 seconds.", cue: .countdown, context: setID)
                 }
+                // The countdown taps and the "Go" at zero play on time.
+                Haptics.prepare()
             }
             if end.timeIntervalSinceNow > 4, self?.restEndsAt != nil {
                 await self?.countdown(to: end, setID: setID)
@@ -2348,11 +2382,14 @@ final class LiveWorkoutController {
         content.body = restNotificationBody()
         restNotificationKey = restNotificationBody()
         content.sound = .default
+        let style = restAlertStyle
+        styleAlert(content, style)
         let goLine = CoachScript.go(next: next, unit: unit)
         let end = restEndsAt
         restNotificationTask = Task { [weak self] in
-            // Spoken "Go!" as the notification sound – heard even when the phone is locked.
-            if let sound = await VoiceCoach.shared.notificationSound(for: goLine) {
+            // Spoken "Go!" as the notification sound – heard even when the phone is locked. A quiet
+            // alert has no sound to make.
+            if style == .active, let sound = await VoiceCoach.shared.notificationSound(for: goLine) {
                 content.sound = UNNotificationSound(named: UNNotificationSoundName(sound))
             }
             // Skipped, finished or moved while the sound was being made: no stale alert.
@@ -2379,6 +2416,62 @@ final class LiveWorkoutController {
 
     func requestNotificationPermission() {
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    /// How a rest or phase alert comes right now: quiet while the watch records on the wrist and in
+    /// range (its tap says it), with sound and the spoken "Go!" otherwise – and with headphones in.
+    private var restAlertStyle: RestAlertPolicy.Style {
+        RestAlertPolicy.style(watchRecording: watchIsRecording, watchStopped: watchStoppedAt != nil,
+                              watchHeardAgo: watchLastHeardAt.map { Date().timeIntervalSince($0) },
+                              headphonesConnected: Self.headphonesConnected)
+    }
+
+    /// Headphones or a Bluetooth audio device play the phone's sound (the rest alerts stay audible).
+    private static var headphonesConnected: Bool {
+        #if os(iOS)
+        let ports: Set<AVAudioSession.Port> = [.headphones, .bluetoothA2DP, .bluetoothLE, .bluetoothHFP]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { ports.contains($0.portType) }
+        #else
+        return false
+        #endif
+    }
+
+    /// A workout's alerts stack as one thread; a quiet one lands in the Notification Center without
+    /// sound or banner.
+    private func styleAlert(_ note: UNMutableNotificationContent, _ style: RestAlertPolicy.Style) {
+        if let id = session?.id { note.threadIdentifier = "george.session.\(id.uuidString)" }
+        if style == .passive {
+            note.interruptionLevel = .passive
+            note.sound = nil
+        }
+    }
+
+    /// The watch stopped or came back: alerts scheduled quiet (or loud) are scheduled again as they
+    /// should sound now.
+    private func restyleAlerts() {
+        if restEndsAt != nil { scheduleRestNotification() }
+        refreshPhaseNotifications()
+    }
+
+    /// A finished or discarded workout takes its delivered rest and phase alerts along.
+    private func clearDeliveredWorkoutNotifications() {
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            let ours = await center.deliveredNotifications().map(\.request.identifier)
+                .filter { $0 == "george.rest" || $0.hasPrefix(Self.phaseNotificationPrefix) }
+            if !ours.isEmpty { center.removeDeliveredNotifications(withIdentifiers: ours) }
+        }
+    }
+
+    /// Today's delivered training reminders: the workout they asked for is running.
+    private func clearDeliveredReminders() {
+        Task { @MainActor in
+            let center = UNUserNotificationCenter.current()
+            let today = await center.deliveredNotifications()
+                .filter { $0.request.identifier.hasPrefix(ReminderScheduler.identifierPrefix) && Calendar.current.isDateInToday($0.date) }
+                .map(\.request.identifier)
+            if !today.isEmpty { center.removeDeliveredNotifications(withIdentifiers: today) }
+        }
     }
 
     // MARK: Finish
@@ -2587,15 +2680,35 @@ final class LiveWorkoutController {
             session.resumedAt = nil
             store.save(bumping: false)
         }
-        detach()
+        // The Lock Screen keeps a "Workout saved" card with the result for a while.
+        let saved = lastFinished.map { Self.savedCardLine($0) }
+        #if os(iOS)
+        // One cover (`LiveCoverRoot`): live mode turns into the celebration in place – the finish
+        // sheet goes and the summary comes in the same change, with nothing to wait for.
+        withAnimation(.smooth(duration: 0.45)) {
+            detach(activitySummary: saved)
+            if showSummary { summary = finished }
+        }
+        #else
+        detach(activitySummary: saved)
+        #endif
         Haptics.success()
         VoiceCoach.shared.stop()
         if showSummary {
             VoiceCoach.shared.say("Workout complete! \(Int((finished.duration / 60).rounded())) minutes, \(finished.completedSets) sets. Well done.", cue: .summary, priority: .high)
-            // Present the summary once the live view has finished dismissing.
+            #if os(macOS)
+            // The Mac shows it as a sheet once the live window has closed.
             try? await Task.sleep(nanoseconds: 650_000_000)
             summary = finished
+            #endif
         }
+    }
+
+    /// "52 min · 18 sets · 2 PRs" – the "Workout saved" card on the Lock Screen.
+    private static func savedCardLine(_ finished: WatchFinishSummary) -> String {
+        var parts = [Format.minutes(finished.durationSeconds), "\(finished.completedSets) set\(finished.completedSets == 1 ? "" : "s")"]
+        if finished.records > 0 { parts.append("\(finished.records) PR\(finished.records == 1 ? "" : "s")") }
+        return parts.joined(separator: " · ")
     }
 
     /// The workout just saved (the watch shows it as a summary).
@@ -2721,7 +2834,9 @@ final class LiveWorkoutController {
         return undo
     }
 
-    private func detach() {
+    /// Lets go of the workout. `activitySummary` ("52 min · 18 sets · 2 PRs", Finish only) keeps the
+    /// Live Activity as a "Workout saved" card; without it (Discard, handed over) it goes at once.
+    private func detach(activitySummary: String? = nil) {
         if let id = attachedID { LiveResume.clear(for: id) }
         UserDefaults.standard.removeObject(forKey: Prefs.liveSessionID)
         // The claim stays on the synced session (it only counts while the workout is in progress).
@@ -2732,7 +2847,8 @@ final class LiveWorkoutController {
         undoTask?.cancel()
         liveSyncTask?.cancel()
         // A session deleted elsewhere isn't read (its context is gone).
-        LiveActivityBridge.shared.end(session?.modelContext != nil ? liveState() : nil)
+        LiveActivityBridge.shared.end(session?.modelContext != nil ? liveState() : nil, summary: activitySummary)
+        clearDeliveredWorkoutNotifications()
         timedSetTask?.cancel()
         timedSetEndsAt = nil
         phaseRewind = nil
@@ -2756,6 +2872,9 @@ final class LiveWorkoutController {
         currentRef = nil
         focusedItemID = nil
         isPresented = false
+        showFinishSheet = false
+        // The tray goes with the workout: the next live mode must not open with it.
+        showPanel = false
         noticeShowing = false
         applyIdleTimer()
         // No workout: no phase notifications left.
@@ -2765,8 +2884,12 @@ final class LiveWorkoutController {
 
     /// Live mode's scene went to the background or came back (`LiveWorkoutView`).
     func scenePhaseChanged(_ phase: ScenePhase) {
-        sceneIsActive = phase == .active
+        let active = phase == .active
+        let changed = active != sceneIsActive
+        sceneIsActive = active
         applyIdleTimer()
+        // In the background nobody reads the live numbers: the watch sends them less often.
+        if changed, session != nil { syncLive() }
     }
 
     /// Keeps the screen on only while a workout runs in live mode on screen and in the foreground
@@ -2802,8 +2925,30 @@ final class LiveWorkoutController {
             voiceMuted: isVoiceMuted,
             viewingExerciseID: isViewingElsewhere ? focusedItemID : nil,
             timedSides: timedTarget != nil && currentItem?.perSide == true ? 2 : nil,
-            phaseSchedule: watchPhaseSchedule()
+            phaseSchedule: watchPhaseSchedule(),
+            dueLastTime: dueLastTime(),
+            restAfterCurrent: restAfterCurrent(),
+            wantsLiveMetrics: isPresented && sceneIsActive,
+            colorHex: session.displayColorHex
         )
+    }
+
+    /// "Last 8 × 57.5 kg": the due set's last time, paired as the prefill pairs it (`LastTime`).
+    /// Nil for a cardio phase and without one.
+    private func dueLastTime() -> String? {
+        guard let item = currentItem, let set = currentSet, item.isExerciseItem,
+              let last = LastTime.matching(set, in: item, previous: PreviousPerformanceCache.shared.sets(for: item.exerciseKey, store: store))
+        else { return nil }
+        let label = last.label(mode: item.mode, unit: unit)
+        return label.isEmpty || label == "—" ? nil : "Last " + label
+    }
+
+    /// The rest a tick of the due set starts (the watch starts it at once on its own Done). Nil
+    /// with auto rest off – the phone starts none either – and during cardio phases, which chain.
+    private func restAfterCurrent() -> Int? {
+        let autoRest = UserDefaults.standard.object(forKey: Prefs.autoRest) as? Bool ?? true
+        guard autoRest, let ref = currentRef, currentItem?.phase == nil else { return nil }
+        return content.restIfTicked(ref, defaultRest: store.settings.defaultRestSeconds)
     }
 
     func makeSnapshot() -> WatchSnapshot {
@@ -2837,9 +2982,11 @@ final class LiveWorkoutController {
             weekStart: streak.thisWeek.weekStart
         )
         // A workout handed over to a Mac: the watch keeps recording it, or ends that recording.
+        // The training reminder's time: widgets and complications rank themselves by it (nil while off).
         return WatchSnapshot(templates: watchTemplates, upcoming: upcoming, streak: watchStreak, live: liveState(), unit: unit,
                              discardedSessionID: lastDiscardedSessionID, lastFinished: lastFinished,
-                             handedOver: watchOnlyLink?.handOver)
+                             handedOver: watchOnlyLink?.handOver,
+                             trainingMinutes: ReminderScheduler.isEnabled ? ReminderScheduler.minutesAfterMidnight : nil)
     }
 
     func syncWatch() {
@@ -3144,6 +3291,8 @@ extension LiveWorkoutController {
         if let avg = metrics.averageHeartRate { watchAverageHeartRate = avg }
         if let energy = metrics.activeEnergy { watchEnergy = energy }
         guard metrics.isFinal else {
+            // On the wrist and in range: the rest alerts can stay quiet (`restAlertStyle`).
+            watchLastHeardAt = Date()
             // The watch records it (again, after it stopped on the way). Kept, so a relaunch knows.
             if !watchIsRecording || watchStoppedAt != nil {
                 // From now – unless it's the recording picked up again from the Mac, running since then.
@@ -3152,6 +3301,7 @@ extension LiveWorkoutController {
                 watchStoppedAt = nil
                 watchStopNotice = nil
                 saveResume()
+                restyleAlerts()
             }
             return
         }
@@ -3173,7 +3323,11 @@ extension LiveWorkoutController {
             watchIsRecording = false
             watchStoppedAt = metrics.endedAt ?? Date()
             // Said in live mode, which covers toasts.
-            if !finishing { watchStopNotice = WatchStopWording.liveNotice(savedPart: watchWorkoutID != nil) }
+            if !finishing {
+                watchStopNotice = WatchStopWording.liveNotice(savedPart: watchWorkoutID != nil)
+                // No tap on the wrist any more: the alerts sound again.
+                restyleAlerts()
+            }
             AppLog.info("Apple Watch stopped recording the running workout", category: "watch")
         }
         saveResume()
@@ -3333,6 +3487,27 @@ extension LiveWorkoutController {
     /// Closes live mode's "Apple Watch stopped recording" notice.
     func dismissWatchStopNotice() {
         watchStopNotice = nil
+    }
+
+    /// "Record on Apple Watch" (`WatchStopNotice`): the watch is asked to record the rest of the
+    /// workout, and Finish waits for it again.
+    func restartWatchRecording() {
+        #if os(iOS)
+        guard let session else { return }
+        health.startWatchWorkout(kind: session.kind)
+        watchExpected = true
+        watchStopNotice = nil
+        saveResume()
+        #endif
+    }
+
+    /// The watch can be asked to record (paired, George installed there).
+    var canRecordOnWatch: Bool {
+        #if os(iOS)
+        return watch.isPaired && watch.isWatchAppInstalled
+        #else
+        return false
+        #endif
     }
 
     /// Letting go of a workout to another device: a Mac saves nothing to Apple Health, so the watch
@@ -3862,7 +4037,9 @@ extension LiveWorkoutController {
     /// only when the schedule changed; requests go out one after the other.
     func refreshPhaseNotifications() {
         let schedule = runningPhaseSchedule(limit: 64)
-        let key = schedule.map { "\($0.setID)@\(Int($0.startsAt.timeIntervalSince1970))" }.joined(separator: ",")
+        let style = restAlertStyle
+        // The style is part of the key: the watch stopping makes quiet alerts loud again.
+        let key = schedule.map { "\($0.setID)@\(Int($0.startsAt.timeIntervalSince1970))" }.joined(separator: ",") + "|\(style)"
         guard key != phaseNotificationKey else { return }
         phaseNotificationKey = key
         let title = session?.title ?? ""
@@ -3873,6 +4050,7 @@ extension LiveWorkoutController {
             note.body = CoachScript.phaseNotice(title: phase.title, round: phase.round, of: phase.roundCount,
                                                 seconds: phase.seconds, intensity: phaseDetail(setID: phase.setID))
             note.sound = .default
+            styleAlert(note, style)
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: phase.startsAt.timeIntervalSinceNow, repeats: false)
             requests.append(UNNotificationRequest(identifier: Self.phaseNotificationPrefix + phase.setID.uuidString, content: note, trigger: trigger))
         }
@@ -3881,6 +4059,7 @@ extension LiveWorkoutController {
             note.title = title
             note.body = "\(last.title) done."
             note.sound = .default
+            styleAlert(note, style)
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: last.endsAt.timeIntervalSinceNow, repeats: false)
             requests.append(UNNotificationRequest(identifier: Self.phaseNotificationPrefix + last.setID.uuidString + ".end", content: note, trigger: trigger))
         }
