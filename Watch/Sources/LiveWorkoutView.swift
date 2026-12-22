@@ -43,7 +43,7 @@ struct LiveWorkoutView: View {
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { contentTop = $0 }
                 TabView(selection: $pane) {
                     ControlsPage(live: live, onEnd: { showingEnd = true }, onDone: showWorkout)
-                        .belowNavigationBar(contentTop)
+                        .belowNavigationBar(ExpNav.variant == "v2" ? 0 : contentTop)
                         .tag(LivePane.controls)
                     TabView(selection: $page) {
                         MetricsPage(live: live, unit: unit) {
@@ -56,13 +56,18 @@ struct LiveWorkoutView: View {
                         .tag(Page.exercises)
                     }
                     .tabViewStyle(.verticalPage)
-                    .belowNavigationBar(contentTop)
+                    .belowNavigationBar(ExpNav.variant == "v0" ? contentTop : 0)
+                    .environment(\.expNavTop, ExpNav.variant == "v1" ? contentTop : 0)
                     .tag(LivePane.workout)
                     NowPlayingView()
                         .tag(LivePane.nowPlaying)
                 }
                 .tabViewStyle(.page(indexDisplayMode: .automatic))
             }
+            .overlay(alignment: .bottomLeading) {
+                Text("\(ExpNav.variant) ct\(Int(contentTop))").font(.system(size: 9)).foregroundStyle(.red).allowsHitTesting(false)
+            }
+            .toolbar(ExpNav.variant == "v2" ? .hidden : .automatic, for: .navigationBar)
             .navigationTitle(live.title)
             .sheet(isPresented: $showingEnd, onDismiss: commitFinish) {
                 EndWorkoutSheet(live: live) { effort in
@@ -114,6 +119,21 @@ private struct BelowNavigationBar: ViewModifier {
         content
             .safeAreaPadding(.top, max(0, top - pageTop))
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { pageTop = $0 }
+            .overlay(alignment: .bottomTrailing) {
+                Text("t\(Int(top)) p\(Int(pageTop))").font(.system(size: 9)).foregroundStyle(.yellow).allowsHitTesting(false)
+            }
+    }
+}
+
+enum ExpNav {
+    static let variant = UserDefaults.standard.string(forKey: "NavVariant") ?? "v0"
+}
+
+private struct ExpNavTopKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+extension EnvironmentValues {
+    var expNavTop: CGFloat {
+        get { self[ExpNavTopKey.self] }
+        set { self[ExpNavTopKey.self] = newValue }
     }
 }
 
@@ -263,6 +283,7 @@ private struct MetricsPage: View {
     @Environment(WatchConnector.self) private var connector
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.expNavTop) private var navTop
     @State private var logging: SetLogTarget?
 
     var body: some View {
@@ -272,6 +293,7 @@ private struct MetricsPage: View {
                     .padding(.bottom, LiveActionBar.clearance)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .belowNavigationBar(navTop)
             .toolbar {
                 LiveActionBar(live: live, date: date, usesDoubleTap: true, onEdit: editDue, onFinish: onFinish)
             }
@@ -958,6 +980,7 @@ private struct ExercisesPage: View {
     @State private var logging: SetLogTarget?
     /// Finished exercises opened again (they show as one line).
     @State private var expanded: Set<UUID> = []
+    @Environment(\.expNavTop) private var navTop
 
     var body: some View {
         LiveMoments(live: live) { date in
@@ -984,6 +1007,7 @@ private struct ExercisesPage: View {
                 .onChange(of: live.currentSetID) { _, _ in
                     scrollToCurrentSet(proxy, animated: true)
                 }
+                .belowNavigationBar(navTop)
             }
             .toolbar {
                 LiveActionBar(live: live, date: date, onEdit: { logging = live.dueTarget }, onFinish: onFinish)

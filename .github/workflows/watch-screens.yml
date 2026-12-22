@@ -15,6 +15,9 @@ on:
       wait:
         description: Seconds to wait before each screenshot
         default: "45"
+      variants:
+        description: Layout variants
+        default: "v1 v2"
 
 permissions:
   contents: read
@@ -41,6 +44,7 @@ jobs:
         env:
           SCREENS: ${{ inputs.screens }}
           WAIT: ${{ inputs.wait }}
+          VARIANTS: ${{ inputs.variants }}
         run: |
           set +e +o pipefail
           . scripts/ci/lib.sh
@@ -57,16 +61,33 @@ jobs:
           xcrun simctl boot "$udid" 2>/dev/null
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$app"
+          shot() {
+            xcrun simctl io "$udid" screenshot "$out/watch-$1.png" >/dev/null 2>&1
+            sips -Z 240 "$out/watch-$1.png" --out "$out/small-$1.png" >/dev/null 2>&1
+            echo "PNGBEGIN $1"; base64 -i "$out/small-$1.png" | tr -d '\n' | fold -w 2000; echo; echo "PNGEND $1"
+          }
+          for variant in $VARIANTS; do
           for screen in $SCREENS; do
             xcrun simctl terminate "$udid" "$bundle" 2>/dev/null
             sleep 2
-            launched=$(xcrun simctl launch "$udid" "$bundle" -Demo -DemoScreen "$screen" 2>&1)
+            launched=$(xcrun simctl launch "$udid" "$bundle" -Demo -DemoScreen "$screen" -NavVariant "$variant" 2>&1)
             pid=$(echo "$launched" | awk -F': ' '{print $NF}' | tr -dc '0-9')
-            sleep "${WAIT:-45}"
-            xcrun simctl io "$udid" screenshot "$out/watch-$screen.png" >/dev/null 2>&1
-            echo "$screen: pid $pid, cpu $(ps -o %cpu= -p "$pid" 2>/dev/null || echo gone)"
-            sips -Z 240 "$out/watch-$screen.png" --out "$out/small-$screen.png" >/dev/null 2>&1
-            echo "PNGBEGIN $screen"; base64 -i "$out/small-$screen.png" | tr -d '\n' | fold -w 2000; echo; echo "PNGEND $screen"
+            sleep 20
+            echo "$variant $screen t20: pid $pid, cpu $(ps -o %cpu= -p "$pid" 2>/dev/null || echo gone)"
+            shot "$variant-$screen-t20"
+            sleep 40
+            cpu=$(ps -o %cpu= -p "$pid" 2>/dev/null | tr -d ' ')
+            echo "$variant $screen t60: pid $pid, cpu $cpu"
+            shot "$variant-$screen-t60"
+            if [ -n "$cpu" ] && [ "${cpu%%.*}" -ge 50 ]; then
+              sample "$pid" 3 -file "$out/sample-$variant-$screen.txt" >/dev/null 2>&1
+              echo "SAMPLEBEGIN $variant $screen"
+              sed -n '/Sort by top of stack/,$p' "$out/sample-$variant-$screen.txt" | head -40 | cut -c1-220
+              echo "--- call graph"
+              sed -n '/Call graph:/,/Total number in stack/p' "$out/sample-$variant-$screen.txt" | head -160 | cut -c1-260
+              echo "SAMPLEEND $variant $screen"
+            fi
+          done
           done
       - name: Keep the screenshots
         if: always()
