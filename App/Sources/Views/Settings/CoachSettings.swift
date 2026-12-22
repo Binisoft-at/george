@@ -321,7 +321,7 @@ struct VoiceSettingsView: View {
     }
 }
 
-/// Settings → Your training → Your Profile: age, experience and goal, for advice that fits (weekly sets, reps,
+/// Settings → Your Training → Your Profile: age, experience and goal, for advice that fits (weekly sets, reps,
 /// rest, recovery).
 struct ProfileSettingsSection: View {
     @Environment(GeorgeStore.self) private var store
@@ -390,7 +390,7 @@ struct ProfileSettingsSection: View {
 }
 
 extension GeorgeStore {
-    /// Age, experience and goal from Settings → Your training → Your Profile (defaults when not set). Made again
+    /// Age, experience and goal from Settings → Your Training → Your Profile (defaults when not set). Made again
     /// only when one of them changes (`cachedProfile`) – views read it on every redraw.
     var profile: TrainingProfile { cachedProfile() }
 

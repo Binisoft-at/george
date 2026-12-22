@@ -140,11 +140,11 @@ actor ThaliaWriter {
 }
 
 /// Keeps the exchange files up to date: about 2 s after George saves, right after an iCloud import,
-/// in the foreground and when the day changes. Settings → Thalia.
+/// in the foreground and when the day changes. Settings → iCloud & Backups → Thalia.
 @MainActor
 @Observable
 final class ThaliaSync {
-    /// Settings → Thalia → "Send to Thalia". Synced (settings extras), so every device writes the same.
+    /// Settings → iCloud & Backups → Thalia → "Send to Thalia". Synced (settings extras), so every device writes the same.
     var isEnabled: Bool {
         get { store.settings.extras.bool(SettingsExtras.Key.thaliaDeliver) ?? true }
         set {

@@ -264,7 +264,7 @@ final class SyncedSettings {
 }
 
 /// A quick "how's your energy?" answer – from Today or before a workout. Used to find patterns
-/// and cycles over the weeks (Insights → Energy).
+/// and cycles over the weeks (Progress → Energy).
 @Model
 final class EnergyCheckIn {
     var id: UUID = UUID()

@@ -3,7 +3,7 @@ import BinisoftKit
 import TipKit
 
 /// Contextual hints (TipKit, set up by BinisoftKit `BinisoftTips`). Each shows once until
-/// dismissed or acted on; Settings → Show Hints Again brings them back.
+/// dismissed or acted on; Settings → Help & Tour → Show Hints Again brings them back.
 enum GeorgeTips {
     /// A notice card shows above live mode's coach bar (`LiveNoticeSlot`): live mode's tips wait,
     /// so there is one thing to read at a time. Reset with every launch.

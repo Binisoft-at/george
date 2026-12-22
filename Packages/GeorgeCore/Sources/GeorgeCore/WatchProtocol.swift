@@ -126,9 +126,14 @@ public struct WatchSet: Codable, Hashable, Identifiable, Sendable {
     /// A cardio phase closed without being done: "skipped" or "stopped" (`SetOutcome` raw value;
     /// text, so a value a newer phone adds never breaks the whole state). Nil when open or done.
     public var outcome: String?
+    /// "Best for 8 reps: 60 kg": the heaviest weight done before for the reps an open working set
+    /// asks for, written by the phone. Nil for closed, timed, warm-up and band sets, without a
+    /// record, and from older phones (optional, so either side reads the other's state).
+    public var best: String? = nil
 
     public init(id: UUID, index: String, label: String, isDone: Bool, reps: Int? = nil, targetReps: Int? = nil,
-                weightKg: Double? = nil, seconds: Int? = nil, isTimed: Bool? = nil, outcome: String? = nil) {
+                weightKg: Double? = nil, seconds: Int? = nil, isTimed: Bool? = nil, outcome: String? = nil,
+                best: String? = nil) {
         self.id = id
         self.index = index
         self.label = label
@@ -139,6 +144,7 @@ public struct WatchSet: Codable, Hashable, Identifiable, Sendable {
         self.seconds = seconds
         self.isTimed = isTimed
         self.outcome = outcome
+        self.best = best
     }
 
     /// Done, skipped or stopped: nothing more happens to it.
@@ -462,8 +468,11 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
     }
 
     /// Builds the watch representation from workout content. `workoutKind` (the session's) tells
-    /// band exercises whose items have no kind of their own.
-    public static func exercises(from content: WorkoutContent, unit: WeightUnit, workoutKind: WorkoutKind? = nil) -> [WatchExercise] {
+    /// band exercises whose items have no kind of their own. `best` writes an open set's
+    /// "Best for 8 reps: 60 kg" (`WatchSet.best`); it is never asked for a done, skipped or
+    /// stopped set.
+    public static func exercises(from content: WorkoutContent, unit: WeightUnit, workoutKind: WorkoutKind? = nil,
+                                 best: ((WorkoutItem, WorkoutSet) -> String?)? = nil) -> [WatchExercise] {
         var result: [WatchExercise] = []
         var groupIndex = 0
         for block in content.blocks {
@@ -481,7 +490,8 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
                              weightKg: set.effectiveWeight,
                              seconds: item.mode == .time ? set.effectiveSeconds : nil,
                              isTimed: item.mode == .time,
-                             outcome: set.isDone ? nil : set.outcome?.rawValue)
+                             outcome: set.isDone ? nil : set.outcome?.rawValue,
+                             best: set.isClosed ? nil : best?(item, set))
                 }
                 // A cardio phase shows its title ("Hard"); the device is in the detail and notes.
                 result.append(WatchExercise(

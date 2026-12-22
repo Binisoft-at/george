@@ -2911,7 +2911,8 @@ final class LiveWorkoutController {
             resumedAt: session.resumedAt, isPaused: session.resumedAt == nil,
             restEndsAt: restEndsAt, restTotalSeconds: restEndsAt == nil ? nil : restTotal,
             currentSetID: currentSet?.id,
-            exercises: WatchLiveState.exercises(from: content, unit: unit, workoutKind: session.kind),
+            exercises: WatchLiveState.exercises(from: content, unit: unit, workoutKind: session.kind,
+                                                best: { item, set in self.watchBest(for: set, of: item, workoutKind: session.kind) }),
             completedSets: content.completedSets, totalSets: content.totalSets,
             setStartedAt: pace.startedAt, lastSetEndedAt: pace.lastSetAt,
             plannedRestSeconds: Int(restBeforeNext), timedSetSeconds: timedTarget,
@@ -2941,6 +2942,17 @@ final class LiveWorkoutController {
         else { return nil }
         let label = last.label(mode: item.mode, unit: unit)
         return label.isEmpty || label == "—" ? nil : "Last " + label
+    }
+
+    /// "Best for 8 reps: 60 kg" for an open set on the watch's list, as the phone's set rows show it
+    /// (the owner wants it on every open working set): the heaviest weight done before for the reps
+    /// the set asks for. Nil for warm-ups, bands, timed sets, cardio phases and without a record.
+    private func watchBest(for set: WorkoutSet, of item: WorkoutItem, workoutKind: WorkoutKind?) -> String? {
+        guard item.isExerciseItem, item.mode == .reps, !set.isClosed, set.kind != .warmup,
+              !item.usesBand(workoutKind: workoutKind), let reps = set.targetRepsValue, reps > 0,
+              let best = PreviousPerformanceCache.shared.best(for: item.exerciseKey, reps: reps, store: store)
+        else { return nil }
+        return best.label(forReps: reps, unit: unit)
     }
 
     /// The rest a tick of the due set starts (the watch starts it at once on its own Done). Nil

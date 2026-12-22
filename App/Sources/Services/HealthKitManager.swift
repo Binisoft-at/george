@@ -13,10 +13,11 @@ import HealthKit
 /// Bevel reads it for strain. Heart rate comes from the Apple Watch app's live workout session.
 ///
 /// Reads: workouts from other apps/devices (e.g. tennis tracked on the watch) – kept in memory
-/// only, they count toward the weekly streak, Insights → Time by type and (Settings) muscle
-/// recovery and load – heart rate during a session, and body mass for calorie estimates. With
-/// Settings → Workout Coach → Health signals on, also HRV, resting heart rate, sleep and State of
-/// Mind (energy insights, the check-in hint) and the birth date (Your Profile, on request).
+/// only, they count toward the weekly streak, Progress → Stats & Records → Time by type and (Settings)
+/// muscle recovery and load – heart rate during a session, and body mass for calorie estimates. With
+/// Settings → Live Workout & Coach → "Use sleep and HRV from Apple Health" on (Progress → Energy calls
+/// it "Use Health signals"), also HRV, resting heart rate, sleep and State of Mind (energy insights,
+/// the check-in hint) and the birth date (Settings → Your Training → Your Profile, on request).
 @MainActor
 @Observable
 final class HealthKitManager {
@@ -93,7 +94,7 @@ final class HealthKitManager {
             HKQuantityType(.bodyMass),
             HKQuantityType(.workoutEffortScore),
             HKQuantityType(.estimatedWorkoutEffortScore),
-            // Energy & recovery (Insights → Energy, the workout check-in).
+            // Energy & recovery (Progress → Energy, the workout check-in).
             HKCharacteristicType(.dateOfBirth),
             HKQuantityType(.heartRateVariabilitySDNN),
             HKQuantityType(.restingHeartRate),

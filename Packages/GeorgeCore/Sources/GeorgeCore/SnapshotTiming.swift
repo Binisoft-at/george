@@ -2,7 +2,7 @@ import Foundation
 
 /// How the watch, its complication and the widgets read the phone's last snapshot at a later time –
 /// a timeline entry at midnight, the first day of a new week – without asking the phone again.
-/// (The iOS widget extension links GeorgeCore too; Shared/WidgetBridge.swift still mirrors these rules.)
+/// (The iOS widget extension links GeorgeCore too; Shared/WidgetBridge.swift calls these rules directly.)
 public enum SnapshotTiming {
     /// When a planned workout is, seen from a given day.
     public enum Plan: Equatable, Sendable {

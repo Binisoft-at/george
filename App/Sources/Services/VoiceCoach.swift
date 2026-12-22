@@ -7,7 +7,7 @@ import GeorgeCore
 import UIKit
 #endif
 
-/// What happens to your music while the coach speaks (Settings → Voice Coach).
+/// What happens to your music while the coach speaks (Settings → Live Workout & Coach → Voice Coach).
 enum MusicMode: String, CaseIterable, Identifiable {
     /// Lower the music while speaking (iOS decides how much).
     case duck
@@ -105,7 +105,7 @@ final class VoiceCoach: NSObject, AVSpeechSynthesizerDelegate, AVAudioPlayerDele
         }
     }
 
-    /// Settings → "Play a Sample": ignores the cue switches and the mute button.
+    /// Settings → Live Workout & Coach → Voice Coach → "Play a Sample": ignores the cue switches and the mute button.
     func preview(_ text: String) {
         stop()
         queue.append(Utterance(text: text, cue: .setUp, context: nil, priority: .high, createdAt: Date()))

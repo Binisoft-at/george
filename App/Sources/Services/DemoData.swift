@@ -32,7 +32,7 @@ enum DemoData {
         store.settings.birthYear = calendar.component(.year, from: today) - 34
         store.settings.experienceRaw = TrainingExperience.intermediate.rawValue
         store.settings.goalRaw = TrainingGoal.muscle.rawValue
-        // Nine weeks of energy check-ins with a four-week rhythm, so Insights → Energy has a pattern.
+        // Nine weeks of energy check-ins with a four-week rhythm, so Progress → Energy has a pattern.
         for (date, level) in energyHistory(calendar: calendar, today: today) {
             context.insert(EnergyCheckIn(level: level, source: "today", date: date))
         }

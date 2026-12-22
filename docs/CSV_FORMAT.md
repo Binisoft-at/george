@@ -297,7 +297,7 @@ never into `rpe`.
   touched yet are made again from the new plan (same week, date and title).
 - **All or nothing.** Problems that would make a wrong plan stop the import (the Import button stays
   off); nothing is written until there are none, and an import that fails half-way leaves nothing
-  behind. George saves a full backup before every import (Settings → Import & Export), and Undo
+  behind. George saves a full backup before every import (Settings → iCloud & Backups → Import & Export), and Undo
   right after the import puts everything back.
 - **One program from several files.** A plan too long for one file can come as one file per
   workout, each with the same head: the `# George program CSV v2` line, the header, the program row,
@@ -426,7 +426,7 @@ phase carries its intensity guide instead).
 
 ## Workout log export
 
-Settings → Import & Export → **Export Workout Log (CSV)** writes what you did, for Numbers, Excel or
+Settings → iCloud & Backups → Import & Export → **Export Workout Log (CSV)** writes what you did, for Numbers, Excel or
 another AI to analyse. It is a readable log, **not a backup**: it can't be imported back (your
 workouts live on your devices and in iCloud).
 

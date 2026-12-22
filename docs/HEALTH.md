@@ -49,11 +49,12 @@ rating you type in are your training log and sync normally.
 - **Heart rate** during a session (average/max) when the watch app wasn't used but the Watch recorded HR anyway.
 - **Body mass** for calorie estimates.
 - **HRV, resting heart rate and sleep** (daily, last ~4 months) – today's values against your 30-day
-  usual give the "take it easy today" hint in the energy check-in and the links in Insights → Energy.
-  Settings → Workout Coach → Health signals turns it off.
+  usual give the "take it easy today" hint in the energy check-in and the links in Progress → Energy.
+  Settings → Live Workout & Coach → *Use sleep and HRV from Apple Health* (or *Use Health signals* on
+  Progress → Energy) turns it off.
 - **State of Mind** (moods logged in the Health app) – optional, fills in days without an energy
   check-in on the Energy page.
-- **Date of birth** – only when you tap "Use Age from Apple Health" in Settings → Your Profile.
+- **Date of birth** – only when you tap "Use Age from Apple Health" in Settings → Your Training → Your Profile.
 
 None of these are stored in iCloud: signals and moods are read when needed and kept in memory, the
 age from Health is kept in this device's preferences.

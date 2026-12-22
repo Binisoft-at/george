@@ -65,7 +65,7 @@ struct SidebarView: View {
                 }
             }
 
-            Section("Insights") {
+            Section("Progress") {
                 row(.library, title: "Exercise Library", symbol: "books.vertical", count: nil)
                 row(.muscles, title: "Muscles", symbol: "figure.strengthtraining.traditional", count: nil, tint: .red)
                 row(.stats, title: "Stats & Records", symbol: "chart.xyaxis.line", count: nil)

@@ -111,7 +111,7 @@ extension GeorgeStore {
         return value
     }
 
-    /// Settings → Your Profile as a `TrainingProfile`, made again only when what it's made of changes.
+    /// Settings → Your Training → Your Profile as a `TrainingProfile`, made again only when what it's made of changes.
     func cachedProfile() -> TrainingProfile {
         let cal = calendar
         let s = settings

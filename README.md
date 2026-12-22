@@ -47,6 +47,11 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
 - **Apple Health** — workouts with the right activity type, calories, heart rate (via Watch) and effort score.
   See [docs/HEALTH.md](docs/HEALTH.md) for what Bevel can read.
 - **Apple Watch** — start workouts, check sets, rest countdown, heart rate on every live page (big in cardio phases, against the zone's guide); records the HealthKit workout.
+  Home leads with your next workout: Start (or Double Tap) and a 3-2-1 you can cancel. Start Workout is also in the
+  watch's Control Center, and on Apple Watch Ultra the Action button starts a workout, then logs the next set
+  (Action + side button pause and resume). Swipe between controls, the workout and Now Playing. Log weight with the
+  Digital Crown (2.5 kg / 5 lb steps), and undo a logged set. After Finish you see the watch's own summary with its
+  Apple Health status. A This Week complication sits beside the workout one.
 - **Widgets, Siri and Spotlight** — Home and Lock Screen widgets: *Up Next* (the next workout with
   one-tap Start, or the one running), *This Week* (streak, week strip, what's coming) and *Workout*
   (one template you pick, with its own Start). The running workout's Live Activity, Control Center

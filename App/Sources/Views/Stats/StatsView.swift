@@ -6,7 +6,7 @@ import GeorgeCore
 
 /// Progress → Stats & Records: "am I getting stronger?" – one calendar-week window for every tile
 /// and chart, each tile compared with the period before, the lifts with their trend, the records of
-/// the range. Muscular load and freshness live on Today and Muscles.
+/// the range. Muscular load and freshness live on the Progress overview and on Muscles.
 struct StatsView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(MuscleAnalytics.self) private var muscleAnalytics

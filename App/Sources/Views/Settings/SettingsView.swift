@@ -3,7 +3,7 @@ import BinisoftKit
 import SwiftData
 import GeorgeCore
 
-/// Settings as an index: "Your training" first, then one row per area with its state at a glance,
+/// Settings as an index: "Your Training" first, then one row per area with its state at a glance,
 /// each opening a page with the sections that used to sit in one long form. The pages are parts of
 /// this view, so Done, the tour and Import still close the Settings sheet (`dismiss`, `inMainWindow`).
 struct SettingsView: View {
@@ -41,7 +41,7 @@ struct SettingsView: View {
                     HStack(spacing: Space.s) {
                         IconTile(symbol: "figure.strengthtraining.traditional", tint: .secondary, size: 44)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Your training")
+                            Text("Your Training")
                                 .font(.headline)
                             Text(trainingSummary(settings))
                                 .font(.subheadline)

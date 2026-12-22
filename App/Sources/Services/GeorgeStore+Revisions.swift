@@ -22,7 +22,7 @@ extension GeorgeStore {
         ]
     }
 
-    /// The Workouts list's and Search's query: every workout but those in progress (a running workout
+    /// The History list's and Search's query: every workout but those in progress (a running workout
     /// saves on every set; those come from `activeSessions`), without its content – rows and the
     /// exercise-name search read the stored fields (`exerciseNames`), and a workout's content loads
     /// only when something reads it (a row's preview). `date` isn't stored: newest started first,

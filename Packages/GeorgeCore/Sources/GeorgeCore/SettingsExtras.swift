@@ -94,9 +94,9 @@ public struct SettingsExtras: Codable, Hashable, Sendable {
 
     /// Keys used by George.
     public enum Key {
-        /// Settings → Thalia → "Send to Thalia" (default on).
+        /// Settings → iCloud & Backups → Thalia → "Send to Thalia" (default on).
         public static let thaliaDeliver = "thalia.deliver"
-        /// Coach settings → "Show heart-rate guides" next to cardio phases (default on).
+        /// Settings → Live Workout & Coach → "Show heart-rate guides" next to cardio phases (default on).
         public static let cardioHRGuides = "cardio.hrGuides"
         /// The device that merges records sharing an id (`DuplicateMerge.MergeLease`): its install id,
         /// when it claimed that, and when it last merged (seconds since the reference date).

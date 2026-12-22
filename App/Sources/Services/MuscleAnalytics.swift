@@ -43,7 +43,7 @@ final class MuscleAnalytics {
     /// The build `engineIfReady()` started off the main thread, and its key: one build per key.
     @ObservationIgnored private var building: Task<Void, Never>?
     @ObservationIgnored private var buildingKey: EngineKey?
-    /// Settings → "Count other sports", mirrored so views refresh when it's switched.
+    /// Settings → Training → "Count other sports in muscle recovery", mirrored so views refresh when it's switched.
     private(set) var countsOtherSports = CoachPrefs.countOtherSports
     @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
     /// Set once the launch's history build (`SessionHistory.prewarm`) ended: observed, so cards that
@@ -102,7 +102,7 @@ final class MuscleAnalytics {
             firstWeekday: store.settings.weekStartsOn,
             timeZone: store.calendar.timeZone,
             setCeiling: Double(profile.weeklySets.upperBound),
-            // Recovery takes a little longer with age (Settings → Your Profile).
+            // Recovery takes a little longer with age (Settings → Your Training → Your Profile).
             recoveryScale: profile.recoveryScale,
             bandLow: band.lowerBound,
             bandHigh: band.upperBound,

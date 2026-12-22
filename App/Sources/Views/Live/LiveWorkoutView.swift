@@ -1995,6 +1995,7 @@ struct SupersetCell: View {
     let set: WorkoutSet
     let isCurrent: Bool
     @Environment(LiveWorkoutController.self) private var live
+    @Environment(GeorgeStore.self) private var store
     @Environment(\.liveActions) private var actions
     /// Mac: the keypad, as a popover on the cell.
     @State private var pad: ValuePadRequest?
@@ -2008,7 +2009,30 @@ struct SupersetCell: View {
         #endif
     }
 
+    /// The best weight for the set's reps on an open working set – the same rule as
+    /// `LiveExerciseCard.best(for:)` and `LiveSetRow.bestLine`, so sets in supersets and circuits show
+    /// it too. Long: "Best for 8 reps: 60 kg". Short, for a narrow cell: "Best 60 kg" (the set label
+    /// above has the reps), so the weight is never the part that's cut off.
+    private var bestText: (long: String, short: String)? {
+        guard item.isExerciseItem, item.mode == .reps, !set.isClosed, set.kind != .warmup,
+              !item.usesBand(workoutKind: live.session?.kind), let reps = set.targetRepsValue,
+              let best = PreviousPerformanceCache.shared.best(for: item.exerciseKey, reps: reps, store: store) else { return nil }
+        let weight = Format.weight(best.weightKg, unit: live.unit)
+        let short = best.reps > reps ? "Best \(weight) × \(best.reps)" : "Best \(weight)"
+        return (long: best.label(forReps: reps, unit: live.unit), short: short)
+    }
+
+    private func bestLabel(_ text: String) -> some View {
+        Label(text, systemImage: "trophy")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
     var body: some View {
+        let best = bestText
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 if isCurrent && !set.isDone {
@@ -2020,9 +2044,17 @@ struct SupersetCell: View {
                 Text(set.label(mode: item.mode, unit: live.unit))
                     .font(.subheadline.weight(isCurrent ? .bold : .medium))
                     .monospacedDigit()
-                    .lineLimit(2)
+                    // One line when the best line sits under it, so the cell keeps its 56-pt height.
+                    .lineLimit(best == nil ? 2 : 1)
                     .minimumScaleFactor(0.7)
                     .foregroundStyle(set.isDone || isCurrent ? Color.primary : Color.secondary)
+                if let best {
+                    // The full line where it fits; two or three exercises side by side get the short one.
+                    ViewThatFits(in: .horizontal) {
+                        bestLabel(best.long)
+                        bestLabel(best.short)
+                    }
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())

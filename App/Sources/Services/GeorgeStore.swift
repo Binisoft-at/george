@@ -741,7 +741,7 @@ final class GeorgeStore {
     }
 
     /// Planned sessions from the last 7 days that weren't done ("Missed"), most recent first. Older
-    /// ones stay in the Workouts list but no longer ask for attention.
+    /// ones stay in the History list but no longer ask for attention.
     func overdueSessions(limit: Int = 5) -> [WorkoutSession] {
         let startOfToday = calendar.startOfDay(for: Date())
         let earliest = calendar.addingDays(-7, to: startOfToday)

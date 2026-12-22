@@ -157,7 +157,7 @@ is written.
   notification, catalog, triggers. The 62 days' workouts are read on the main thread with their
   stored content; which parts were performed is decoded by the writer, off the main thread, and
   only for content that has parts.
-- Settings → **Thalia**: the switch "Send to Thalia" (on by default), when George last wrote, and a
+- Settings → iCloud & Backups → **Thalia**: the switch "Send to Thalia" (on by default), when George last wrote, and a
   hint that Thalia picks the workouts up when it is opened on this device. A template's page shows
   the Thalia measure that counts it (or its cardio parts), if Thalia's catalog has one.
 

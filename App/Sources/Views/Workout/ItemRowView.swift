@@ -237,7 +237,7 @@ struct ExerciseAnimation: View {
     let urls: [URL]
     let symbol: String
     var tint: Color = .accentColor
-    /// Settings → Show exercise pictures (off: the symbol only, no downloads).
+    /// Settings → Appearance → Show exercise images (off: the symbol only, no downloads).
     @AppStorage(Prefs.showImages) private var showImages = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 

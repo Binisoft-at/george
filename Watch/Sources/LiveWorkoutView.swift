@@ -60,9 +60,13 @@ struct LiveWorkoutView: View {
                     pendingFinish = PendingFinish(effort: effort)
                 }
             }
-            // Wrist down: the workout shows in Always On, never the controls (as in the Workout app).
+            // Wrist down: Always On shows the dimmed Metrics page, never the controls or the
+            // Exercises list (as in the Workout app).
             .onChange(of: isLuminanceReduced) { _, reduced in
-                if reduced, pane != .workout { pane = .workout }
+                if reduced {
+                    if pane != .workout { pane = .workout }
+                    if page != .metrics { page = .metrics }
+                }
             }
             .onChange(of: connector.lastLogged?.setID) { _, setID in
                 guard setID != nil else { return }
@@ -1196,28 +1200,71 @@ private struct SetPill: View {
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Image(systemName: symbol)
-                Text(workoutSet.index)
-                    .font(.footnote.weight(.bold))
-                    .monospacedDigit()
-                Text(workoutSet.label)
-                    .font(.footnote)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: 3) {
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    Image(systemName: symbol)
+                    Text(workoutSet.index)
+                        .font(.footnote.weight(.bold))
+                        .monospacedDigit()
+                    Text(workoutSet.label)
+                        .font(.footnote)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                    Spacer(minLength: 0)
+                }
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Capsule().fill(fill))
+                .overlay(Capsule().strokeBorder(isCurrent ? Color.white.opacity(0.85) : Color.clear, lineWidth: 2))
+                .contentShape(Capsule())
             }
-            .foregroundStyle(Color.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background(Capsule().fill(fill))
-            .overlay(Capsule().strokeBorder(isCurrent ? Color.white.opacity(0.85) : Color.clear, lineWidth: 2))
-            .contentShape(Capsule())
+            .buttonStyle(.plain)
+            .accessibilityLabel(Text(spokenLabel))
+            .accessibilityValue(Text(isCurrent ? "\(status), current" : status))
+            if let bestLine {
+                // The full line when it fits on one line, else "Best 60 kg" (the pill above has the
+                // reps), as in the phone's narrow cells: a small watch doesn't get two lines per set.
+                ViewThatFits(in: .horizontal) {
+                    bestLabel(bestLine, lines: 1)
+                    bestLabel(Self.shortBest(bestLine), lines: 1)
+                    // Never the weight cut off: it wraps.
+                    bestLabel(Self.shortBest(bestLine), lines: 2)
+                }
+                .padding(.horizontal, 10)
+                // Read with the set it belongs to, not as a stop of its own.
+                .accessibilityHidden(true)
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text("Set \(workoutSet.index), \(SpokenSet.spoken(workoutSet.label))"))
-        .accessibilityValue(Text(isCurrent ? "\(status), current" : status))
+    }
+
+    /// "Best for 8 reps: 60 kg" under an open working set (the phone writes it; nil from older phones).
+    private var bestLine: String? {
+        guard !workoutSet.isClosed, let best = workoutSet.best, !best.isEmpty else { return nil }
+        return best
+    }
+
+    private func bestLabel(_ text: String, lines: Int) -> some View {
+        Label(text, systemImage: "trophy")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
+            .lineLimit(lines)
+            .minimumScaleFactor(0.8)
+    }
+
+    /// "Best 60 kg" from "Best for 8 reps: 60 kg" ("Best 60 kg × 10" from "… 60 kg × 10"); the
+    /// line as it is when it has no ": ".
+    private static func shortBest(_ line: String) -> String {
+        guard let colon = line.range(of: ": ") else { return line }
+        return "Best " + String(line[colon.upperBound...])
+    }
+
+    private var spokenLabel: String {
+        let set = "Set \(workoutSet.index), \(SpokenSet.spoken(workoutSet.label))"
+        guard let bestLine else { return set }
+        return "\(set). \(SpokenSet.spoken(bestLine))"
     }
 
     private var status: String {

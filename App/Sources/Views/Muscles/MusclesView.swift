@@ -276,7 +276,7 @@ struct MusclesView: View {
             // While the history is shorter than the range, the average is over the weeks with data.
             let average = MuscleEngine.averageCaption(weeksCovered: analytics.engine.weeksCovered(in: interval),
                                                       rangeWeeks: max(1, interval.duration / (7 * 86_400)))
-            return "Hard sets per week against your target of \(target.lowerBound)–\(target.upperBound) per muscle (\(store.profile.headline); change it in Settings → Your Profile). \(average). Light blue: below, green: in target, amber: above. Secondary muscles count half a set; stretching, yoga and other sports don't count as sets."
+            return "Hard sets per week against your target of \(target.lowerBound)–\(target.upperBound) per muscle (\(store.profile.headline); change it in Settings → Your Training). \(average). Light blue: below, green: in target, amber: above. Secondary muscles count half a set; stretching, yoga and other sports don't count as sets."
         case .volume:
             return "Volume = reps × weight. Band and bodyweight sets add sets and load, not kilograms."
         case .load:

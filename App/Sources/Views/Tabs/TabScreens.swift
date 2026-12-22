@@ -454,8 +454,24 @@ private struct RotationRow: View {
 /// Progress tab: the overview of muscles, training, streak and energy. Each card pushes its full
 /// screen, which keeps its own title and controls.
 struct InsightsView: View {
+    @Environment(Router.self) private var router
+
     var body: some View {
         ProgressOverview()
+            #if os(iOS)
+            // The same + as History and Programs (the Mac sidebar has its own Create menu).
+            .toolbar {
+                ToolbarItem(placement: .georgeTrailing) {
+                    Button {
+                        router.showCreate = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Create")
+                    .help("Create")
+                }
+            }
+            #endif
     }
 }
 
@@ -465,6 +481,7 @@ struct InsightsView: View {
 struct SearchView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(ExerciseLibrary.self) private var library
+    @Environment(Router.self) private var router
     /// Everything but workouts in progress: a running workout saves on every set, and the search isn't
     /// fetched again for that (those in progress come from the store, see `allSessions`).
     @Query(GeorgeStore.listDescriptor) private var stored: [WorkoutSession]
@@ -568,6 +585,20 @@ struct SearchView: View {
                 ContentUnavailableView.search(text: searched)
             }
         }
+        #if os(iOS)
+        // The same + as History and Programs (the Mac sidebar has its own Create menu).
+        .toolbar {
+            ToolbarItem(placement: .georgeTrailing) {
+                Button {
+                    router.showCreate = true
+                } label: {
+                    Image(systemName: "plus")
+                }
+                .accessibilityLabel("Create")
+                .help("Create")
+            }
+        }
+        #endif
     }
 
     private struct Results {

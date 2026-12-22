@@ -517,7 +517,10 @@ struct RecapOverviewSection: View {
     var body: some View {
         Section {
             if let recap {
-                if finishedToday {
+                if belowHero && !hasDetail(recap) {
+                    // Under the page's hero with no muscles or records: nothing left to show, not an empty card.
+                    EmptyView()
+                } else if finishedToday {
                     content(recap)
                 } else {
                     compact(recap)
@@ -532,8 +535,9 @@ struct RecapOverviewSection: View {
         }
     }
 
-    /// "12/14 sets · 52 min · ≈318 kcal" and Show recap – for a workout finished before today. Share
-    /// is in the page's toolbar: no accent fill on a finished workout.
+    /// "12/14 sets · 52 min · ≈318 kcal" and Show recap – for a workout finished before today. Under
+    /// the page's own hero only the seal (or trophy) and Show recap: the hero already has time, sets
+    /// and volume. Share is in the page's toolbar: no accent fill on a finished workout.
     private func compact(_ recap: WorkoutRecap) -> some View {
         HStack(spacing: 12) {
             Image(systemName: recap.records.isEmpty ? "checkmark.seal.fill" : "trophy.fill")
@@ -541,10 +545,12 @@ struct RecapOverviewSection: View {
                 .foregroundStyle(recap.records.isEmpty ? BrandPalette.blue : BrandPalette.gold)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(summaryLine(recap))
-                    .font(.subheadline.weight(.semibold))
-                    .monospacedDigit()
-                    .lineLimit(2)
+                if !belowHero {
+                    Text(summaryLine(recap))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .lineLimit(2)
+                }
                 Button(showsRecap ? "Hide recap" : "Show recap") {
                     withAnimation(.snappy) { showsRecap.toggle() }
                 }
@@ -554,6 +560,11 @@ struct RecapOverviewSection: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 2)
+    }
+
+    /// What the recap adds below the page's own hero: the muscle map and the records.
+    private func hasDetail(_ recap: WorkoutRecap) -> Bool {
+        !recap.muscleSets.isEmpty || !recap.records.isEmpty
     }
 
     private func summaryLine(_ recap: WorkoutRecap) -> String {

@@ -199,7 +199,7 @@ public enum WorkoutPace {
         guard let average = pace.averageDelta, pace.gaps.count >= 2 else {
             tips.append("Tap Start when you begin a set – George then compares your real rest with the plan.")
             if let restRange {
-                tips.append("Rest guideline for you: \(Format.shortDuration(restRange.lowerBound))–\(Format.shortDuration(restRange.upperBound)) between sets (Settings → Your Profile).")
+                tips.append("Rest guideline for you: \(Format.shortDuration(restRange.lowerBound))–\(Format.shortDuration(restRange.upperBound)) between sets (Settings → Your Training).")
             }
             return tips
         }

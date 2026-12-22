@@ -295,7 +295,7 @@ extension GeorgeStore {
         } else {
             let entries = fetchEnergy().map { EnergyEntry(date: $0.date, level: $0.level) }
             let insights = EnergyAnalysis.analyze(entries: entries, calendar: calendar)
-            // Only a clear rhythm turns into advice on Today and in Plan Week (a weak one stays in Insights).
+            // Only a clear rhythm turns into advice on Today and in Plan Week (a weak one stays on Progress → Energy).
             let next: Date? = insights.cycle.flatMap { $0.strength >= 0.5 ? $0.nextLow : nil }
             low = next.map { calendar.startOfDay(for: $0) }
             lowEnergyCache = (revision: revision, day: today, value: low)

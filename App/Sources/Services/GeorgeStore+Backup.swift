@@ -13,7 +13,7 @@ extension Prefs {
     static let lastBackupAt = "lastBackupAt"
 }
 
-/// Full backups (Settings → Import & Export): the file you save, the automatic ones in
+/// Full backups (Settings → iCloud & Backups → Import & Export): the file you save, the automatic ones in
 /// Documents/Backups (weekly and before every import or restore, the last 8 kept), and restoring one
 /// by merging it back. iCloud sync is no backup – a deletion reaches every device within seconds.
 /// Nothing here touches the CloudKit schema: a backup is a plain file outside the synced store.

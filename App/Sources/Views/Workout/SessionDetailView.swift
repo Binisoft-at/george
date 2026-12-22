@@ -125,7 +125,8 @@ private struct SessionDocument: View {
                 heroSection
             }
             if session.status.isPerformed && !isLive {
-                RecapOverviewSection(session: session)
+                // Under the hero: no second ring and headline.
+                RecapOverviewSection(session: session, belowHero: headerIsLocked)
             }
             if !headerIsLocked {
                 headerSection
@@ -469,10 +470,13 @@ private struct SessionDocument: View {
         return figures
     }
 
-    /// "Tue 12 Nov · 18:04 · Effort 8/10".
+    /// "Tue 12 Nov · 18:04 · ≈318 kcal · Effort 8/10" – the energy here when volume took its figure.
     private var heroFactLine: String {
         var parts = [PlanText.day(session.date, calendar: store.calendar)]
         if let started = session.startedAt { parts.append(started.formatted(date: .omitted, time: .shortened)) }
+        if content.workingVolumeKg(workoutKind: session.kind) > 0, let energy = store.displayEnergy(for: session) {
+            parts.append(energy.text)
+        }
         if session.effort > 0 { parts.append("Effort \(session.effort)/10") }
         return parts.joined(separator: " · ")
     }

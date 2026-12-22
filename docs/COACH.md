@@ -30,7 +30,7 @@ Everything that makes live mode feel like training with a coach. Every extra can
   iPhone” – “It stops there too.”) and then ends it here as well. Undo brings back the record, not
   live mode – Continue Here picks it up again.
 - **Stretch, yoga, mobility – a calm flow**: per-side holds run side 1 → “Switch sides” → side 2;
-  the next hold starts by itself after the short rest (Settings → Live Workout & Coach → Auto-start holds); no
+  the next hold starts by itself after the short rest (Settings → Live Workout & Coach → *Next hold starts by itself*); no
   banners, nudges or questions between poses, one short line “Next: Lizard Pose, 45 seconds”.
 - **Questions only when they help**: the fatigue / reps-left card asks one thing at a time, saves
   each tap at once, never after holds or cardio, and its ⋯ menu has *Not in this workout* and
@@ -49,7 +49,7 @@ Everything that makes live mode feel like training with a coach. Every extra can
 - **Next time starts where last time ended** (George 1.4): a new workout's sets take the weights you
   really lifted in the same sets last time – in a normal week (or a workout without a plan) they
   replace the plan's weights; a deload or test week keeps its own weights and only fills empty ones.
-  Reps stay as planned (`WorkoutContent.applyPrevious`, Settings → *Start at last time's weights*).
+  Reps stay as planned (`WorkoutContent.applyPrevious`, Settings → Training → *Start at last time's weights*).
 - **Your best for these reps**: each working set still to do shows “🏆 Best for 8 reps: 82.5 kg”
   (“× 10” when it was done for more reps) – the heaviest weight ever done for at least the reps the set
   asks for, test weeks included; the keypad has it as a *best × 8* chip (`RepRecordIndex`).
@@ -94,7 +94,7 @@ Each set goes **ready → working → resting**:
 - **Start** is the moment you really begin – George compares that with the planned rest (gap =
   end of last set → start of this one) and keeps a running total: “2:10 behind plan”. Ticking a set
   without Start works too: the start is then estimated from the set's typical work time. Off in
-  Settings → Live Workout & Coach → *Start button between sets*.
+  Settings → Live Workout & Coach → *Start button*.
 - **The plan leads, swiping only looks** (v4). Swiping pages or tapping the strip shows another
   exercise without changing what's due; a "Just looking · Due now: Bench Press · Back" pill takes
   you back, and each exercise shows where it sits: *Due now*, *Later in the plan*, *Still open –
@@ -247,7 +247,7 @@ today's training reminder.
 
 Rest guidelines behind the tips: rests longer than ~60–90 s are at least as good for muscle growth
 as short ones (Singer et al. 2024, Bayesian meta-analysis; Grgic et al. 2017 review), heavy compound
-lifts profit from 2–3 min (Schoenfeld et al. 2016). Your range comes from Settings → Your training →
+lifts profit from 2–3 min (Schoenfeld et al. 2016). Your range comes from Settings → Your Training →
 Your Profile.
 
 ## Voice coach (v3)
@@ -275,7 +275,8 @@ Your Profile.
 ## Stretch & yoga (v3)
 
 The library has 162 stretches, 107 yoga poses (with Sanskrit names, Sun Salutation A/B and their
-parts, flows) and 56 mobility drills. **Plans → Stretch & Yoga Routines**: nine ready-made routines
+parts, flows) and 56 mobility drills. **Programs → Stretch & Yoga Routines** (Mac: sidebar →
+Stretch & Yoga): nine ready-made routines
 (Morning Mobility, Desk Break, After the Gym, After the Run, Hip Openers, Sun Salutation Flow,
 Evening Wind-Down, Tennis Warm-Up, Shoulders & Upper Back) – *Start Now* or *Add to My Templates*
 (program “Stretch & Yoga”), then edit, start or share like any template. Definitions:
@@ -309,7 +310,7 @@ and the key cues), a **George file** (`.csv` – opens straight in George as a t
 | **Smart questions** | After the last working set of an exercise (at most 4× per workout): how fatigued the muscles are, then "How many more reps could you have done?" 0 / 1 / 2 / 3+ → stored as RPE (10 − reps in reserve). One question at a time in the notice slot, with *Undo* for the tick that asked it. | `EffortRequest`, `FeedbackCard`, `LiveNoticeSlot` |
 | **What to try today** | Before the first set: "Go up: 65 kg × 8 – last time 3+ reps were left". Double progression with reps in reserve: add weight at the top of the rep range or with 3+ left, add a rep with 1–2 left, match an all-out set, go lighter after missed reps at full effort. Tap to apply to the open sets. | `ProgressionAdvisor`, `ProgressionChip` |
 | **Smart Trainer** (Settings → Smart Trainer, off by default) | Replaces "What to try today" with a card per exercise: weight, reps, number of sets and set type for today, from the rules the AI that wrote the program sends back (George coach CSV v1), the exercise's history, today's energy and the muscular load. Apply sets the open sets; "Not today" keeps the plan. Deload and test weeks follow the plan. See [SMART_TRAINER.md](SMART_TRAINER.md). | `SmartTrainer`, `SmartTrainerCard`, `SmartTrainerView` |
-| **Low-energy days** | Energy check-in before the first set (1–5, skipped if you answered on Today). 1–2 → *Calm*: no nudges, more slack, "Easy day". The ⋯ menu → Today's Pace switches any time. Motivation style Full / Calm / Off in Settings. | `CoachIntensity`, `EnergyCheckInCard` |
+| **Low-energy days** | Energy check-in before the first set (1–5, skipped if you answered on Today). 1–2 → *Calm*: no nudges, more slack, "Easy day". The ⋯ menu → Today's Pace switches any time. Celebrations (Lots / Subtle / None) in Settings → Live Workout & Coach. | `CoachIntensity`, `EnergyCheckInCard` |
 
 ## Finish
 
@@ -332,7 +333,7 @@ dusk – espresso, copper, amber – with an amber ring, 1.4),
 the ring fills up, check (or trophy) springs in with confetti, the numbers count up, records light up
 in gold, the muscles worked in a warm heat ramp on a solid body (never an X-ray look), and a line that fits the workout (`FinishQuote` – written for
 George: records, low-energy days, streaks, stopping early, long sessions). Then View Workout,
-"update the template?", and at the bottom **Done** (the accent) beside a clear-glass **Share**. Motivation *Calm* drops the confetti, *Off* shows it all at once
+"update the template?", and at the bottom **Done** (the accent) beside a clear-glass **Share**. Celebrations *Subtle* drops the confetti, *None* shows it all at once
 without animation.
 
 **Share** (v4): a picture – *Ember* (warm espresso to copper with amber light, the default since
@@ -363,7 +364,7 @@ Code: `GeorgeCore/Energy.swift`, `GeorgeCore/HealthSignals.swift`, `EnergyView.s
 
 ## Your profile – what's optimal for you
 
-Settings → Your training → Your Profile: birth year (or the age from Apple Health, kept on the device), experience and
+Settings → Your Training → Your Profile: birth year (or the age from Apple Health, kept on the device), experience and
 goal. From it (`TrainingProfile`):
 
 | | Example (intermediate, muscle) |
@@ -380,6 +381,9 @@ with the sources (Schoenfeld 2016/2017, Pelland 2024, ACSM 2009). Guidelines, no
 
 ## Settings → Live Workout & Coach
 
-Motivation (Full / Calm / Off) · Voice coach · "10 seconds" warning · Sound when rest ends · Haptics ·
-Nudge me when I dawdle · Ask how hard sets felt · Energy check-in · Start rest timer automatically ·
-Keep screen awake. Device-local (`Prefs`), defaults on.
+**Between Sets**: Start button · Start the rest timer by itself · Default rest · Next hold starts by
+itself · Keep screen awake. **Questions**: Energy check-in · Use sleep and HRV from Apple Health ·
+Ask how fatigued the muscles are · Ask how many reps were left. **Cardio**: Show heart-rate guides.
+**Feedback**: Voice Coach (its own page: the voice, when it speaks, the music) · Celebrations
+(Lots / Subtle / None) · Sound when rest ends · Haptics · Nudge when I'm over the rest. The switches
+are device-local (`Prefs`) and on by default; the default rest and the heart-rate guides sync.

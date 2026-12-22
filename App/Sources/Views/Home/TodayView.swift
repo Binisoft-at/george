@@ -60,16 +60,6 @@ struct TodayView: View {
         .navigationSubtitle(subtitle)
         #endif
         .toolbar {
-            #if os(iOS)
-            ToolbarItem(placement: .topBarLeading) {
-                Button {
-                    router.showSettings = true
-                } label: {
-                    Image(systemName: "gearshape")
-                }
-                .accessibilityLabel("Settings")
-            }
-            #endif
             ToolbarItem(placement: .georgeTrailing) {
                 Button {
                     router.showCreate = true

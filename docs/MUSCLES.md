@@ -4,9 +4,10 @@ George looks at your logged gym work per muscle. It only uses what you log in Ge
 weight, set type, RPE, the workout's effort rating). It does **not** use sleep, HRV, resting heart
 rate or cardio fitness, so it is not a general "recovery score".
 
-Where to find it: sidebar → **Insights → Muscles**, the cards at the top of **Stats & Records**,
-the **Targets** section of a template, **Muscles worked** on a logged workout, the post-workout
-summary, and the readiness hint on the **Up next** card. On the Mac and iPad (760 pt or wider) the
+Where to find it: **Progress** (the Muscles card opens the full screen; on the Mac: sidebar → Muscles)
+and its muscular load card, the sets-per-muscle chart in **Stats & Records**, the **Targets** section
+of a template, **Muscles worked** on a logged workout, the post-workout summary, and Today's
+**Recovery** tile and the coach line on Today's hero. On the Mac and iPad (760 pt or wider) the
 Muscles screen shows the metric, a larger body map and the filters on the left and the muscles on the right.
 
 ## From sets to muscles
@@ -80,7 +81,7 @@ sport uses – scaled by duration (per hour) and effort (5 = neutral) – but ne
 ## Sets per week
 
 The muscle screen and the per-muscle chart show fractional sets per week against your target band
-from Settings → Your Profile (e.g. 10–16 for an intermediate building muscle; defaults when not set).
+from Settings → Your Training → Your Profile (e.g. 10–16 for an intermediate building muscle; defaults when not set).
 While the history is shorter than the range, the average only counts the weeks with data (from the
 week of the first logged set: 8 weeks of 12 sets read 12 a week on 1Y, not 1.8), and the footer says
 so. The Load metric's rows show "Load 12" – effort-weighted load, never called sets.

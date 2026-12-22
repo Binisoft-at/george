@@ -922,9 +922,8 @@ struct TabStack<Root: View>: View {
 }
 
 extension AppTab {
-    /// Today puts the gear in its own toolbar (next to its tip); every other tab root gets it from
-    /// its stack (`TabStack`, `SplitTabStack`).
-    var showsSettingsGear: Bool { self != .today }
+    /// Every tab root gets the gear from its stack (`TabStack`, `SplitTabStack`).
+    var showsSettingsGear: Bool { true }
 }
 
 /// The Settings gear, leading on a tab root. Settings is a sheet on iPhone and iPad.

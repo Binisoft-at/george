@@ -1,6 +1,6 @@
 import Foundation
 
-/// When the voice coach speaks. Each can be switched off in Settings → Voice Coach.
+/// When the voice coach speaks. Each can be switched off in Settings → Live Workout & Coach → Voice Coach.
 public enum CoachCue: String, CaseIterable, Sendable, Identifiable {
     /// A set is due: "Bench Press, set 2 of 4: 8 reps at 60 kilos."
     case setUp

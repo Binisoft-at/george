@@ -10,9 +10,9 @@ handbook workflows are synced from it – change them there, never here.
 |---|---|
 | `George` (iOS/iPadOS) | Tab bar (Today · History · Programs · Progress · Search, sidebar on iPad with Settings at its foot), now-playing bar for the running workout. Embeds the watch app. |
 | `GeorgeMac` | Same sources: sidebar → list → detail like Notes (dashboards like Today, Muscles and Stats use the full width), live mode in a window of its own, menu commands and shortcuts. |
-| `GeorgeWatch` | Gets the running workout from the iPhone (WatchConnectivity), records it with HealthKit, shows sets and rest, logs reps/weight and steers the plan through `WatchCommandEnvelope`s (time + workout id; stale ones are dropped). No store of its own. |
+| `GeorgeWatch` | Gets the running workout from the iPhone (WatchConnectivity), records it with HealthKit, shows sets and rest, logs reps/weight and steers the plan through `WatchCommandEnvelope`s (time + workout id; stale ones are dropped). No store of its own. Home leads with the next-workout card (Start, Double Tap) and a cancellable 3-2-1 countdown sheet. A recording the phone started shows "Starting workout from iPhone…" for `WorkoutManager.orphanGrace` (30 s) before the "Recording on watch" row with End recording takes its place. Finish shows the watch's own summary (`WatchConnector.localFinish`) until the phone's arrives, with the Apple Health status from `WorkoutManager.lastSave`. Live is a pager Controls | Workout (Metrics ⇅ Exercises) | Now Playing with a floating `LiveActionBar`. |
 | `GeorgeWidgets` (iOS extension) | Home and Lock Screen widgets reading `Shared/WidgetBridge.swift`'s JSON in the App Group – Up Next, This Week (keeps the kind `Streak`) and the configurable Workout (one template with its own Start) – the Live Activity / Dynamic Island with its small card on Apple Watch and CarPlay (`Shared/WorkoutActivity.swift`; after Finish a "Workout saved" card for 15 minutes), and three controls (`StartWorkoutControl`, `NextSetControl`, `SkipRestControl` in `Widgets/Sources/WorkoutControls.swift`; every kind in `WidgetKinds`). The views live in `Shared/WidgetViews` (the app's widget gallery draws them too); buttons run the intents of `Shared/WorkoutIntents.swift` in the app (`LiveActivityIntent`s; the Start intents use `supportedModes` `.foreground(.immediate)`). Links GeorgeCore (`AppLink`, `LiveGlance`, `WidgetRelevanceRule`) and holds `WidgetPalette`. App side: `LiveActivityBridge`, `App/Sources/Intents` (App Intents, App Shortcuts, Spotlight, the Siri card – see "Widgets, Siri and Spotlight"). |
-| `GeorgeWatchWidgets` (watchOS extension) | The complication (rest countdown or next workout), the This Week complication (kind `GeorgeWeek`) and the watch's control (`OpenNextWorkoutIntent`, which asks the app for Home's start countdown through `WatchLaunchRequest`); data from `Watch/Sources/ComplicationBridge.swift`, Smart Stack rank by the time of day (GeorgeCore `WidgetRelevanceRule`). |
+| `GeorgeWatchWidgets` (watchOS extension) | The complication (rest countdown or next workout), the This Week complication (kind `GeorgeWeek`) and the watch's control `WatchStartControl` (kind `ComplicationBridge.controlKind`, WatchWidgets/Sources/GeorgeWatchControls.swift; labelled "Workout" while one runs, else the next workout's name, else "George"; reloaded from `ComplicationBridge.write`), whose button runs `OpenNextWorkoutIntent`, which asks the app for Home's start countdown through `WatchLaunchRequest`; data from `Watch/Sources/ComplicationBridge.swift`, Smart Stack rank by the time of day (GeorgeCore `WidgetRelevanceRule`). |
 | `Packages/GeorgeCore` | All logic without Apple UI frameworks: workout model and editing, CSV import/export, naming, streaks, stats, muscle analytics, body map, the tour catalog, the Binisoft exchange for Thalia. Tested on Linux in CI. |
 
 ## Data
@@ -115,16 +115,16 @@ handbook workflows are synced from it – change them there, never here.
   Today's Recovery tile and the hero's coach line and readiness wait until it is in (`MuscleAnalytics.historyIsReady`),
   and week lines and unit counts read only the workouts they need meanwhile; other callers still get
   it synchronously); the muscle engine and "last time" rebuild only
-  when its records really changed. Cards (Today, Muscles) take the engine from
-  `MuscleAnalytics.engineIfReady()`: the records, efforts and each exercise's muscles are read on the
-  main actor, the engine is built off it (one build per key) and kept only if its key still holds;
-  until then the card shows the engine before or a placeholder. Detail screens still use `engine`.
-  Lists of numbers fetch without the content (`sessionScalars`) and by
-  date (`fetchSessions(datedFrom:)`) instead of the whole log. No screen keeps an unfiltered query of
-  every workout: the Workouts list and Search query all but workouts in progress, without their content
-  (`GeorgeStore.listDescriptor`; those in progress come from `store.activeSessions` per revision), a
-  template's history queries its own performed workouts, and the CSV log export fetches when asked – a
-  running workout's sets don't fetch them again.
+  when its records really changed. Cards (Today's hero and Recovery tile, Progress's Muscles card,
+  the Muscular Load card) take the engine from `MuscleAnalytics.engineIfReady()`: the records,
+  efforts and each exercise's muscles are read on the main actor, the engine is built off it (one
+  build per key) and kept only if its key still holds; until then the card shows the engine before
+  or a placeholder. Detail screens still use `engine`. Lists of numbers fetch without the content
+  (`sessionScalars`) and by date (`fetchSessions(datedFrom:)`) instead of the whole log. No screen
+  keeps an unfiltered query of every workout: the History list and Search query all but workouts in
+  progress, without their content (`GeorgeStore.listDescriptor`; those in progress come from
+  `store.activeSessions` per revision), a template's history queries its own performed workouts, and
+  the CSV log export fetches when asked – a running workout's sets don't fetch them again.
 - What views ask for on every redraw is kept until its inputs change (`GeorgeStore+Caches.swift`):
   the calendar (per week start and time zone), the profile, the training days and the streak (per
   `revision`, settings and Apple Health workouts; a streak stays for the day until a workout dated later
@@ -138,7 +138,7 @@ handbook workflows are synced from it – change them there, never here.
 - Editing a finished workout or a template writes typed numbers once typing pauses (0.5 s), saved
   without a bump; the bump comes once when editing ends (leaving the screen or the app, Done, Start,
   Plan, Log, Share). A tick is written at once (the status follows it). The exercise picker searches
-  after a short pause (0.12 s) and reads its "Recently Used" once; the Workouts list filters 0.15 s
+  after a short pause (0.12 s) and reads its "Recently Used" once; the History list filters 0.15 s
   after typing and decodes a row's exercises only when its preview opens.
 - CloudKit schema: [`cloudkit/schema.ckdb`](../cloudkit/schema.ckdb).
 - Thalia exchange ([THALIA.md](THALIA.md)): `ThaliaSync` (App/Sources/Services/ThaliaExchange.swift)
@@ -202,6 +202,13 @@ Live mode, the voice coach, energy check-ins and the training profile are descri
 [COACH.md](COACH.md). Logic (pace, progression, effort prompts, energy cycles, Health readiness,
 profile targets, set editing) is in GeorgeCore and tested; the app holds only views and HealthKit.
 
+On iPhone and iPad, live mode is one `fullScreenCover` (`LiveCoverRoot`, open while
+`live.isPresented || live.summary != nil`) that crossfades into `FinishCelebrationView` once the
+workout ends; the finish sheet (`live.showFinishSheet`) opens over it at `.medium`. The Mac keeps
+live mode's own window and shows the celebration as a sheet. Notices go one at a time through
+`LiveNoticeSlot`. GeorgeCore `LiveGlance` and `GlanceCopy` give the coach bar, the watch, the Live
+Activity, the complications and Siri the same words.
+
 ## Navigation
 
 `Router` (App/Sources/Views/Root/RootView.swift) drives both layouts: `sidebar`/`detail` on the Mac,
@@ -239,8 +246,8 @@ name, focus, kind, program, priority, colour, days and tags are edited in `Templ
 (from the hero's title or ⋯ → Edit Details; `WeekdayPicker` lives there too).
 
 Settings (a sheet on iPhone/iPad, its own window on the Mac) opens from the gear on every tab root
-(`SettingsToolbarItem`; Today has its own) and from the foot of the iPad sidebar
-(`SettingsSidebarFooter`). It is an index – Your training first, then Training, Live Workout & Coach,
+(`SettingsToolbarItem`) and from the foot of the iPad sidebar (`SettingsSidebarFooter`). It is an
+index – Your Training first, then Training, Live Workout & Coach,
 Smart Trainer, Streak, Apple Health, Apple Watch, iCloud & Backups, Appearance, Help & Tour, About &
 Diagnostics – each row with its state at a glance and a page of the existing sections behind it.
 
@@ -389,6 +396,11 @@ Screens for `[screenshots]` runs are listed in [`Config/ci.env`](../Config/ci.en
   `StartGeorgeWorkoutIntent` (first press: starts the HealthKit recording, then asks the phone for the
   workout), `WatchPrimaryActionIntent` (Next Set), `GeorgePauseIntent` / `GeorgeResumeIntent`, and
   `OpenNextWorkoutIntent` for the watch's control, which only opens Home's start countdown.
+  `StartGeorgeWorkoutIntent` starts a `WatchWorkoutEntity`. Its default, "Next workout", is resolved
+  when the intent runs: the workout on Home's card, or else the first template.
+  `GeorgeWatchShortcuts` gives Siri on the watch "Start a workout in George" and "Next set in
+  George". If the phone never answers a start, or it is cancelled, the watch throws its recording away
+  (`StartRequest.recordsHere` → `WorkoutManager.discardUnmatchedRecording`).
 - **Spotlight**: `TemplateEntity` is an `IndexedEntity` (name; "Gym · 6 exercises · ~55 min";
   exercises, program and kind as keywords). When the templates change, the writer replaces them in the
   index `George.templates`; a result opens the template through `OpenTemplateIntent`. Shortcuts' template
@@ -411,7 +423,9 @@ Widgets, the Live Activity, notifications and the watch open George with an `App
 A link never starts a workout. Tapping the Live Activity where it has no link of its own
 (`NSUserActivityTypeLiveActivity`) and tapping a rest-over or next-phase notification
 (`NotificationDelegate.onOpenLive`) bring the running workout forward. App Intents that show a screen
-reach the app's router through `Router.current`.
+reach the app's router through `Router.current`. On the watch, `HomeView.onOpenURL` handles them:
+`live` and `live/finish` open the running workout when there is one; the others show Home unless a
+workout runs.
 
 ## Deliberate differences from the handbook
 

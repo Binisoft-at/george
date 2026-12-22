@@ -57,7 +57,7 @@ struct SyncHealthBanner: View {
     private func current(at now: Date) -> SyncHealth {
         // A save that failed just now is a data problem too (it also shows once as a toast).
         if store.lastSaveError != nil {
-            return SyncHealth(level: .critical, title: "Couldn't save – see App Log", detail: "Settings → Diagnostics → App Log.")
+            return SyncHealth(level: .critical, title: "Couldn't save – see App Log", detail: "Settings → About & Diagnostics → App Log.")
         }
         return SyncHealth.evaluate(sync.state, errorSince: store.syncErrorSince?.since, now: now)
     }
