@@ -3,7 +3,7 @@ import BinisoftKit
 import GeorgeCore
 
 /// A superset or circuit as a board (owner correction 2): one row per round, one column per exercise,
-/// a compact chip per set – the order it is done in, at a glance. A chip ticks the set in a workout
+/// a compact cell per set – the order it is done in, at a glance. A cell ticks the set in a workout
 /// (or opens it in a template), a long press edits it; an exercise's name opens the exercise.
 struct RoundBoardView<ItemMenu: View>: View {
     let block: WorkoutBlock
@@ -15,12 +15,15 @@ struct RoundBoardView<ItemMenu: View>: View {
     let onToggleSet: (UUID) -> Void
     let onEditSet: (_ setID: UUID, _ itemID: UUID) -> Void
     let onOpenItem: (UUID) -> Void
+    /// The block's (workout's) colour for the exercise labels; done sets keep the accent.
+    var tint: Color = .secondary
     @ViewBuilder let itemMenu: (WorkoutItem) -> ItemMenu
 
     @Environment(GeorgeStore.self) private var store
 
     var body: some View {
-        Grid(alignment: .topLeading, horizontalSpacing: 6, verticalSpacing: 6) {
+        // Cells carry their own 44-pt hit areas (padding outside the cell), so rows need no spacing.
+        Grid(alignment: .topLeading, horizontalSpacing: 6, verticalSpacing: 0) {
             GridRow {
                 Color.clear.frame(width: 1, height: 1)
                 ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
@@ -32,7 +35,7 @@ struct RoundBoardView<ItemMenu: View>: View {
                     Text(row.round < 0 ? "W" : "\(row.round + 1)")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.secondary)
-                        .frame(minWidth: 18, minHeight: 32)
+                        .frame(minWidth: 18, minHeight: 44)
                         .accessibilityLabel(row.title)
                     ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
                         cell(item, index: index, setIndices: row.cells.indices.contains(index) ? row.cells[index] : [], round: row)
@@ -48,19 +51,22 @@ struct RoundBoardView<ItemMenu: View>: View {
             onOpenItem(item.id)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
+                // The block's colour, not the accent (that stays the action and "done").
                 Text("\(letter)\(index + 1)")
                     .font(.caption2.weight(.heavy))
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
-                    .foregroundStyle(.white)
-                    .background(Color.accentColor, in: Capsule())
+                    .foregroundStyle(.primary)
+                    .background(tint.opacity(0.22), in: Capsule())
                 Text(item.name)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(item.isComplete && mode.isSession ? Color.secondary : Color.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            // A short name still gets a 44-pt target.
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
+            .padding(.bottom, Space.xxs)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -74,19 +80,20 @@ struct RoundBoardView<ItemMenu: View>: View {
             Text("—")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
-                .frame(maxWidth: .infinity, minHeight: 32)
+                .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityLabel("\(item.name), nothing in \(round.title.lowercased())")
         } else {
-            VStack(spacing: 4) {
+            VStack(spacing: 0) {
                 ForEach(setIndices.filter { item.sets.indices.contains($0) }, id: \.self) { setIndex in
-                    chip(item, set: item.sets[setIndex], label: "\(letter)\(index + 1)", round: round)
+                    setCell(item, set: item.sets[setIndex], label: "\(letter)\(index + 1)", round: round)
                 }
             }
             .frame(maxWidth: .infinity)
         }
     }
 
-    private func chip(_ item: WorkoutItem, set: WorkoutSet, label: String, round: RoundBoard.Row) -> some View {
+    /// One set of the board: a compact cell (the set, a check once done) with a 44-pt hit area.
+    private func setCell(_ item: WorkoutItem, set: WorkoutSet, label: String, round: RoundBoard.Row) -> some View {
         let text = set.label(mode: item.mode, unit: store.unit, preferActual: mode.isSession)
         let isDone = set.isDone && mode.isSession
         return HStack(spacing: 4) {
@@ -108,12 +115,14 @@ struct RoundBoardView<ItemMenu: View>: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 5)
-        .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(isDone ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.08))
         )
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        // The cell stays compact; the hit area around it is a full 44 pt tall.
+        .padding(.vertical, 5)
+        .contentShape(Rectangle())
         .onTapGesture {
             guard checkable else { return }
             if mode.isSession { onToggleSet(set.id) } else { onEditSet(set.id, item.id) }

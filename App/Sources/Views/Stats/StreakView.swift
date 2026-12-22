@@ -45,7 +45,7 @@ struct StreakView: View {
                             .multilineTextAlignment(.center)
                     }
                     WeekDotsView(week: summary.thisWeek, marks: store.dayMarks(for: summary.thisWeek))
-                        .padding(.top, 6)
+                        .padding(.top, Space.xs)
                     MacHealthNote(topic: .streak)
                 }
                 .frame(maxWidth: .infinity)
@@ -64,8 +64,8 @@ struct StreakView: View {
                         Label("Start a \(settings.rescueMinutes)-min rescue workout", systemImage: "lifepreserver")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.glassProminent)
-                    .tint(.orange)
+                    // The screen's one primary action: the brand accent, like every other start.
+                    .primaryActionStyle()
                     .disabled(live.isActive)
                 } footer: {
                     Text("A rescue workout counts double (once per week). Pick a ready-made mobility or stretch routine – or a short band circuit.")
@@ -96,8 +96,8 @@ struct StreakView: View {
 
             Section {
                 StreakHeatmap(history: summary.history, current: summary.thisWeek)
-                    .padding(.vertical, 6)
-                HStack(spacing: 14) {
+                    .padding(.vertical, Space.xs)
+                HStack(spacing: Space.s) {
                     legend(.orange, "Goal met")
                     legend(.cyan, "Saved")
                     legend(.gray, "Break")
@@ -138,7 +138,7 @@ struct StreakView: View {
     }
 
     private func legend(_ color: Color, _ title: String) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: Space.xxs) {
             RoundedRectangle(cornerRadius: 3).fill(color).frame(width: 10, height: 10)
             Text(title)
         }
@@ -149,17 +149,21 @@ struct StreakView: View {
 struct StreakHeatmap: View {
     let history: [WeekRecord]
     let current: CurrentWeek
+    /// Squares shown, this week's included: two rows of 13 on Streak, one row of 8 on Progress.
+    var weeks = 26
+    var columns = 13
 
     var body: some View {
-        let recent = Array(history.suffix(25))
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 13), spacing: 5) {
+        let recent = Array(history.suffix(max(0, weeks - 1)))
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: max(1, columns)), spacing: 5) {
             ForEach(recent) { week in
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
                     .fill(color(for: week))
                     .aspectRatio(1, contentMode: .fit)
                     .overlay {
                         Text("\(week.workoutDays)")
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.caption2.weight(.bold))
+                            .minimumScaleFactor(0.6)
                             .foregroundStyle(.white.opacity(week.workoutDays > 0 ? 0.9 : 0))
                     }
                     // One element per week, also for a week without workouts (its number is hidden).
@@ -172,7 +176,8 @@ struct StreakHeatmap: View {
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
                     Text("\(current.workoutDays)")
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.caption2.weight(.bold))
+                        .minimumScaleFactor(0.6)
                 }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(current.status == .onBreak ? "This week: break" : "This week so far: \(current.workoutDays) of \(current.goal) days")

@@ -59,7 +59,8 @@ typealias WorkoutLiveIntent = AppIntent
 struct StartNextWorkoutIntent: AppIntent {
     static let title: LocalizedStringResource = "Start Next Workout"
     static let description = IntentDescription("Starts today's planned workout, or the next workout of your program.")
-    static let openAppWhenRun = true
+    /// George comes to the front first: the workout starts in live mode there.
+    static let supportedModes: IntentModes = .foreground(.immediate)
 
     init() {}
 

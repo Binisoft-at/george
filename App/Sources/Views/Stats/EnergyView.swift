@@ -38,7 +38,7 @@ extension GeorgeStore {
     }
 }
 
-/// Insights → Energy: how energy goes over the weeks, the best and worst weekdays, a rhythm if
+/// Progress → Energy: how energy goes over the weeks, the best and worst weekdays, a rhythm if
 /// there is one, and how energy goes with your workouts, sleep and HRV.
 struct EnergyView: View {
     @Environment(GeorgeStore.self) private var store
@@ -71,7 +71,7 @@ struct EnergyView: View {
         GroundedList {
             Section {
                 EnergyTodayCard(compact: false)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                    .listRowInsets(EdgeInsets(top: Space.xs, leading: Space.s, bottom: Space.xs, trailing: Space.s))
             }
 
             if entries.isEmpty {
@@ -83,7 +83,7 @@ struct EnergyView: View {
                 Section {
                     EnergyWeeksChart(weeks: Array(insights.weeks.suffix(12)))
                         .frame(height: 170)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, Space.xs)
                     if let trend = insights.trendPerWeek, abs(trend) >= 0.1 {
                         Label(trend > 0 ? "Trending up over the last weeks" : "Trending down over the last weeks",
                               systemImage: trend > 0 ? "arrow.up.right" : "arrow.down.right")
@@ -127,11 +127,12 @@ struct EnergyView: View {
     private func rhythmSection(_ insights: EnergyInsights) -> some View {
         Section {
             if let cycle = insights.cycle {
-                HStack(spacing: 14) {
+                HStack(spacing: Space.s) {
+                    // Information, not an action: no accent.
                     Image(systemName: "waveform.path.ecg")
                         .font(.title)
-                        .foregroundStyle(Color.accentColor)
-                    VStack(alignment: .leading, spacing: 4) {
+                        .foregroundStyle(Tone.calmText)
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text("About every \(cycle.periodDays) days")
                             .font(.headline)
                         Text("A \(cycle.strengthText) rhythm in your energy.")
@@ -143,14 +144,14 @@ struct EnergyView: View {
                         }
                     }
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, Space.xxs)
             } else if let needMore = insights.needMoreData {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(needMore)
                         .font(.subheadline)
                     ProgressBar(progress: Double(insights.daysLogged) / Double(EnergyAnalysis.minimumDays))
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, Space.xxs)
             } else {
                 Label("No repeating rhythm so far – your energy doesn't follow a fixed cycle.", systemImage: "checkmark.circle")
                     .font(.subheadline)
@@ -269,7 +270,7 @@ struct EnergyView: View {
                 }
             }
         } icon: {
-            Image(systemName: symbol).foregroundStyle(Color.accentColor)
+            Image(systemName: symbol).foregroundStyle(.secondary)
         }
     }
 
@@ -303,7 +304,7 @@ struct EnergyTodayCard: View {
 
     var body: some View {
         let today = recent.first { $0.source != "health" && Calendar.current.isDateInToday($0.date) }
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.s) {
             HStack {
                 // The words in the primary colour (readable), the battery in the level's colour.
                 Label {
@@ -316,15 +317,14 @@ struct EnergyTodayCard: View {
                 .font(.headline)
                 Spacer()
                 if compact {
+                    // Content sits on a plain card: a quiet capsule, no glass.
                     Button {
-                        router.insights = .energy
                         router.show(.energy)
                     } label: {
-                        Image(systemName: "chart.line.uptrend.xyaxis")
+                        Label("Trends", systemImage: "chart.line.uptrend.xyaxis")
                     }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Energy insights")
+                    .buttonStyle(.georgeSecondary)
+                    .accessibilityLabel("Energy trends")
                 }
             }
             if let readiness = health.readiness, CoachPrefs.healthSignals {
@@ -341,7 +341,7 @@ struct EnergyTodayCard: View {
                 Haptics.success()
             }
         }
-        .padding(compact ? Space.m + 2 : 4)
+        .padding(compact ? Space.m + 2 : Space.xxs)
         .modifier(CardIf(enabled: compact))
     }
 }

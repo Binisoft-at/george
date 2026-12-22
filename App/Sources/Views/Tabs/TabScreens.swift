@@ -3,9 +3,12 @@ import BinisoftKit
 import SwiftData
 import GeorgeCore
 
-/// Workouts tab: every logged and planned workout, filtered by a segmented control.
+/// History tab: every logged and planned workout, filtered by a segmented control. It opens on Done
+/// and keeps the chosen filter for the scene.
 struct WorkoutsTabView: View {
     @Environment(Router.self) private var router
+    @SceneStorage("history.filter") private var storedFilter = WorkoutsFilter.done.rawValue
+    @State private var restored = false
 
     var body: some View {
         @Bindable var router = router
@@ -17,14 +20,30 @@ struct WorkoutsTabView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .padding(.vertical, 4)
+                .padding(.vertical, Space.xxs)
             ),
-            title: "Workouts"
+            title: "History"
         )
+        .onAppear(perform: restoreFilter)
+        .onChange(of: router.workoutsFilter) { _, filter in
+            storedFilter = filter.rawValue
+        }
+    }
+
+    /// Once per scene: the router starts on Done, so the stored filter comes back – unless another
+    /// screen already asked for one ("Planned Workouts" in Search), which then is the one kept.
+    private func restoreFilter() {
+        guard !restored else { return }
+        restored = true
+        if router.workoutsFilter == .done, let stored = WorkoutsFilter(rawValue: storedFilter) {
+            router.workoutsFilter = stored
+        } else {
+            storedFilter = router.workoutsFilter.rawValue
+        }
     }
 }
 
-/// Plans tab: the active program up front, all programs, templates and the exercise library.
+/// Programs tab: the active program's rotation up front, all programs, templates and the exercise library.
 struct PlansView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(Router.self) private var router
@@ -118,17 +137,16 @@ struct PlansView: View {
             }
         }
         .groupedList()
-        .navigationTitle("Plans")
+        .navigationTitle("Programs")
         .toolbar {
+            // The same + as History: the Create sheet holds New Template, New Program and Import CSV.
             ToolbarItem(placement: .georgeTrailing) {
-                Menu {
-                    Button { router.request(.newTemplate) } label: { Label("New Template", systemImage: "square.on.square") }
-                    Button { router.showNewProgram = true } label: { Label("New Program", systemImage: "folder.badge.plus") }
-                    Divider()
-                    Button { router.showImport = true } label: { Label("Import CSV…", systemImage: "square.and.arrow.down") }
+                Button {
+                    router.showCreate = true
                 } label: {
                     Image(systemName: "plus")
                 }
+                .accessibilityLabel("Create")
             }
         }
         .sheet(item: $editingProgram) { program in
@@ -144,7 +162,7 @@ struct PlansView: View {
                 programToDelete = nil
             }
         } message: {
-            Text("Templates are deleted. Logged workouts are kept under Workouts.")
+            Text("Templates are deleted. Logged workouts are kept under History.")
         }
     }
 
@@ -183,51 +201,56 @@ struct ProgramRow: View {
     var isActive = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            IconTile(symbol: program.symbol, tint: Color(hex: program.colorHex), size: 36)
+        HStack(spacing: Space.s) {
+            IconTile(symbol: program.symbol, tint: Color(hex: program.colorHex), size: 40)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                HStack(spacing: Space.xxs) {
                     Text(program.name).font(.headline).lineLimit(1)
+                    // A quiet mark, not a badge: the accent stays for actions and "done".
                     if isActive {
-                        Text("ACTIVE")
-                            .font(.system(size: 9, weight: .heavy))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .foregroundStyle(Color.accentColor)
-                            .background(Color.accentColor.opacity(0.15), in: Capsule())
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Active")
                     }
                     if program.isPinned {
                         Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary)
+                            .accessibilityLabel("Pinned")
                     }
                 }
                 Text("\(program.templates?.count ?? 0) templates · \(program.performedSessions.count) workouts")
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
         .opacity(program.isArchived ? 0.5 : 1)
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
+        .accessibilityElement(children: .combine)
     }
 }
 
-/// The active program with its templates as start-able cards, and "Plan this week".
+/// The active program: its whole rotation in order with the next one marked, a ▶︎ on each, and
+/// "Plan This Week".
 struct ActiveProgramCard: View {
     let program: Program
     @Environment(GeorgeStore.self) private var store
     @Environment(Router.self) private var router
-    @Environment(LiveWorkoutController.self) private var live
     @Environment(HealthKitManager.self) private var health
     @State private var showPlanWeek = false
 
+    /// Rows before "All n templates": a long rotation stays a card, not a second list.
+    private static let maxRows = 6
+
     var body: some View {
         let tint = Color(hex: program.colorHex)
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: Space.m) {
             Button {
                 router.show(.program(program.id))
             } label: {
                 HStack(spacing: Space.s) {
                     IconTile(symbol: program.symbol, tint: tint, size: 48, filled: true)
-                    VStack(alignment: .leading, spacing: 3) {
+                    VStack(alignment: .leading, spacing: 2) {
                         Eyebrow(text: "Active program")
                         Text(program.name)
                             .font(.title2.weight(.bold))
@@ -257,31 +280,16 @@ struct ActiveProgramCard: View {
                     router.request(.newTemplate)
                 } label: {
                     Label("Add the first template", systemImage: "plus")
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.georgeSecondary(.rounded))
             } else {
-                // Two and a half cards fit: the half one says the row scrolls; nothing spills over
-                // the card's edge.
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(templates) { template in
-                            TemplateCard(template: template)
-                                .containerRelativeFrame(.horizontal, count: 5, span: 2, spacing: 10)
-                        }
-                    }
-                    .scrollTargetLayout()
-                    .padding(.vertical, 2)
-                }
-                .scrollTargetBehavior(.viewAligned)
+                rotation(templates)
                 Button {
                     showPlanWeek = true
                 } label: {
                     Label("Plan This Week", systemImage: "calendar.badge.plus")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.georgeSecondary(.rounded))
             }
         }
         .padding(Space.l)
@@ -289,6 +297,51 @@ struct ActiveProgramCard: View {
         .sheet(isPresented: $showPlanWeek) {
             PlanWeekSheet()
         }
+    }
+
+    /// The rotation in order. With more than `maxRows`, the window keeps the next template in view
+    /// (one before it for context) and ends with "All n templates".
+    @ViewBuilder
+    private func rotation(_ templates: [WorkoutTemplate]) -> some View {
+        let next = store.suggestedTemplate(in: program)
+        let nextIndex = next.flatMap { next in templates.firstIndex { $0.id == next.id } }
+        let start = Self.windowStart(count: templates.count, next: nextIndex)
+        let shown = Array(Array(templates.enumerated()).dropFirst(start).prefix(Self.maxRows))
+        VStack(spacing: 0) {
+            ForEach(shown, id: \.element.id) { index, template in
+                if index > start {
+                    Divider().padding(.leading, RotationRow.textInset)
+                }
+                RotationRow(template: template, order: index + 1, isNext: template.id == next?.id)
+            }
+            if templates.count > Self.maxRows {
+                Divider().padding(.leading, RotationRow.textInset)
+                // A Button, not a ScreenLink: a link inside a list row would take over the whole row.
+                Button {
+                    router.show(.program(program.id))
+                } label: {
+                    HStack(spacing: Space.xs) {
+                        Text("All \(templates.count) templates")
+                        Spacer(minLength: Space.xs)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .padding(.leading, RotationRow.textInset)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressable)
+            }
+        }
+    }
+
+    private static func windowStart(count: Int, next: Int?) -> Int {
+        guard count > maxRows, let next, next >= maxRows else { return 0 }
+        return min(next - 1, count - maxRows)
     }
 
     /// The plan's units for its week, else the weekly goal as the streak counts it (days, not
@@ -301,88 +354,114 @@ struct ActiveProgramCard: View {
     }
 }
 
-/// Small card: tap to open, ▶︎ to start.
-struct TemplateCard: View {
+/// One template of the active rotation: its place (or "Next"), the name over its meta, when it was
+/// last done, and a quiet ▶︎. Tapping the row opens the template.
+private struct RotationRow: View {
     let template: WorkoutTemplate
+    let order: Int
+    let isNext: Bool
     @Environment(GeorgeStore.self) private var store
     @Environment(Router.self) private var router
     @Environment(LiveWorkoutController.self) private var live
     @Environment(ToastCenter.self) private var toasts
 
+    /// Where the name starts (the 28-pt place badge and its gap); the dividers start here too.
+    static let textInset: CGFloat = 40
+
     var body: some View {
-        let tint = Color(hex: template.displayColorHex)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                IconTile(symbol: template.kind.symbol, tint: tint, size: 30)
-                Spacer()
-                Button {
-                    store.requestStart(template, live: live, toasts: toasts)
-                } label: {
-                    Image(systemName: "play.fill")
-                        .font(.caption.weight(.bold))
-                        .frame(width: 28, height: 28)
+        let name = template.name.isEmpty ? "Untitled" : template.name
+        let meta = metaLine
+        let last = lastLine
+        HStack(spacing: Space.xs) {
+            Button {
+                router.open(.template(template.id))
+            } label: {
+                HStack(spacing: 0) {
+                    marker
+                        .frame(width: Self.textInset, alignment: .leading)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(name)
+                            .font(.headline)
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                        Text(meta)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: Space.xs)
+                    Text(last)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .fixedSize()
                 }
-                .buttonStyle(.glassProminent)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Start \(template.name)")
+                .frame(minHeight: 56)
+                .contentShape(Rectangle())
             }
-            Text(template.name.isEmpty ? "Untitled" : template.name)
-                .font(.headline)
+            .buttonStyle(.pressable)
+            .accessibilityLabel(RowFormat.spoken([isNext ? "Next" : "Number \(order)", name, meta, last]))
+
+            Button {
+                store.requestStart(template, live: live, toasts: toasts)
+            } label: {
+                Label("Start \(name)", systemImage: "play.fill")
+            }
+            .buttonStyle(.georgeIcon)
+        }
+    }
+
+    /// The place in the rotation on the raised ground, or "Next" in the template's colour.
+    @ViewBuilder
+    private var marker: some View {
+        if isNext {
+            let tint = Color(hex: template.displayColorHex)
+            Text("Next")
+                .font(.caption2.weight(.bold))
+                .foregroundStyle(.primary)
                 .lineLimit(1)
-            Text(template.subtitle.isEmpty ? template.summaryLine : template.subtitle)
-                .font(.caption)
+                .minimumScaleFactor(0.7)
+                .padding(.horizontal, Space.xxs + 2)
+                .frame(minHeight: 20)
+                .background(tint.opacity(0.22), in: Capsule())
+                .overlay(Capsule().strokeBorder(tint.opacity(0.55), lineWidth: 1))
+        } else {
+            Text("\(order)")
+                .font(.footnote.weight(.semibold))
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .lineLimit(2, reservesSpace: true)
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Ground.raised))
         }
-        .padding(12)
-        // The width comes from the row (two and a half cards per row).
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // A card of its own on the program's tinted hero: the card colour with a breath of the tint.
-        .background {
-            ZStack {
-                Ground.card
-                LinearGradient(colors: [tint.opacity(0.14), tint.opacity(0.03)], startPoint: .topLeading, endPoint: .bottomTrailing)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.tile, style: .continuous).strokeBorder(tint.opacity(0.18), lineWidth: 0.75)
-        }
-        .contentShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
-        .onTapGesture { router.open(.template(template.id)) }
+    }
+
+    /// "W9 · FULL BODY C · ~110 min" for a template of a plan, else "6 exercises · ~55 min".
+    private var metaLine: String {
+        if let line = store.startLine(for: template)?.text { return line }
+        return RowFormat.nonEmpty(RowFormat.join([
+            template.exerciseCount > 0 ? RowFormat.count(template.exerciseCount, "exercise") : nil,
+            template.estimatedMinutes > 0 ? "~\(template.estimatedMinutes) min" : nil,
+        ])) ?? "Empty"
+    }
+
+    /// From the latest performed workout: planning one also moves `lastUsedAt`, even to a day ahead.
+    private var lastLine: String {
+        guard let last = store.lastPerformedDate(of: template.id) else { return "New" }
+        return "Last: \(RowFormat.date(last, calendar: store.calendar))"
     }
 }
 
-/// Insights tab: Muscles, Progress (stats & records) and Streak behind one segmented control.
+/// Progress tab: the overview of muscles, training, streak and energy. Each card pushes its full
+/// screen, which keeps its own title and controls.
 struct InsightsView: View {
-    @Environment(Router.self) private var router
-
     var body: some View {
-        @Bindable var router = router
-        Group {
-            switch router.insights {
-            case .muscles: MusclesView()
-            case .progress: StatsView()
-            case .energy: EnergyView()
-            case .streak: StreakView()
-            }
-        }
-        .inlineTitle()
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                Picker("Insights", selection: $router.insights) {
-                    ForEach(InsightsSection.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 360)
-            }
-        }
+        ProgressOverview()
     }
 }
 
 /// Search tab: everything at once — workouts, templates, programs and exercises. Browses when empty.
 /// On an iPad at regular width the results are a list with the chosen one next to it
-/// (`SplitTabStack`), like Workouts and Plans.
+/// (`SplitTabStack`), like History and Programs.
 struct SearchView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(ExerciseLibrary.self) private var library
@@ -396,7 +475,7 @@ struct SearchView: View {
     /// `query` once typing pauses: the whole history isn't searched again on every keystroke.
     @State private var searched = ""
 
-    /// The stored workouts plus those in progress (fetched by status, 0–2 rows), as the Workouts list
+    /// The stored workouts plus those in progress (fetched by status, 0–2 rows), as the History list
     /// has them: a workout started or ended elsewhere comes through the revision.
     private var allSessions: [WorkoutSession] {
         let _ = store.revision

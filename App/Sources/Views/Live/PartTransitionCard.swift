@@ -4,7 +4,7 @@ import GeorgeCore
 
 /// Between the two parts of a workout: the strength part is done (or skipped) and the cardio waits
 /// – it never starts by itself. "Strength done · 20 sets · 68 min. Next: Cardio C · 4 × 4 · 38 min",
-/// with Start cardio, Skip cardio and Finish workout.
+/// with Skip cardio and Finish workout; the coach bar's primary (NEXT PART) starts the cardio.
 struct PartTransitionCard: View {
     let transition: LiveWorkoutController.PartTransition
     let onFinish: () -> Void
@@ -14,7 +14,7 @@ struct PartTransitionCard: View {
         VStack(spacing: 18) {
             Image(systemName: transition.doneSets > 0 ? "checkmark.seal.fill" : "forward.circle.fill")
                 .font(.system(size: 52))
-                .foregroundStyle(transition.doneSets > 0 ? Color.green : Color.secondary)
+                .foregroundStyle(transition.doneSets > 0 ? Color.accentColor : Color.secondary)
                 .accessibilityHidden(true)
             VStack(spacing: 4) {
                 Text(transition.doneSets > 0 ? "Strength done" : "Strength skipped")
@@ -37,30 +37,18 @@ struct PartTransitionCard: View {
                 }
             }
             .accessibilityElement(children: .combine)
+            // Start Cardio is the coach bar's primary, right below: one start, not two.
             VStack(spacing: 10) {
-                Button {
-                    live.startCardio()
-                } label: {
-                    Label("Start Cardio", systemImage: "play.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity, minHeight: 52)
-                }
-                .buttonStyle(.glassProminent)
                 Button {
                     live.skipOpenSets(of: .cardio)
                 } label: {
                     Label("Skip Cardio", systemImage: "forward.end")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.georgeSecondary(.rounded))
                 Button(action: onFinish) {
                     Label("Finish Workout", systemImage: "flag.checkered")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.glass)
-                .tint(.green)
+                .buttonStyle(.georgeSecondary(.rounded))
             }
         }
         .padding(20)

@@ -28,12 +28,17 @@ struct WorkoutEditorSections: View {
     /// later one. Nil for the live workout and plans: the latest before now ("Last:").
     var previousBefore: Date? = nil
     var excludingSessionID: UUID? = nil
+    /// The workout's own colour (identity: group labels, grouped rows, thumbnails); nil: its kind's.
+    /// Never the accent – that stays the action and "done".
+    var tint: Color? = nil
 
     @Environment(GeorgeStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
     /// Supersets and circuits as a board of rounds (true) or as rows per exercise.
     @AppStorage("editor.groupsByRound") private var groupsByRound = true
     @AppStorage(CollapsedOutline.key) private var collapsedRaw = ""
+
+    private var blockTint: Color { tint ?? defaultKind.color }
 
     var body: some View {
         // A long or structured workout gets an outline card and sections that fold away
@@ -78,7 +83,8 @@ struct WorkoutEditorSections: View {
                 VStack(spacing: 12) {
                     Image(systemName: "list.bullet.rectangle.portrait")
                         .font(.system(size: 36))
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Text("No exercises yet")
                         .font(.headline)
                     Text("Pick from 1,000+ gym, band, stretching and yoga exercises — or type your own.")
@@ -91,11 +97,9 @@ struct WorkoutEditorSections: View {
                         state.showPicker = true
                     } label: {
                         Label("Add Exercises", systemImage: "plus")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 4)
                     }
-                    .buttonStyle(.glassProminent)
+                    // Content, not floating chrome: no glass, and the page's Start bar stays its one accent fill.
+                    .buttonStyle(.georgeSecondary(.rounded, prominent: true))
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -141,7 +145,7 @@ struct WorkoutEditorSections: View {
         }
         let board = block.isPhaseBlock ? nil : block.roundBoard()
         if block.items.count > 1 || block.style.isGrouped {
-            BlockHeaderRow(block: block, letter: groupLetter(for: block.id), isEditing: isEditing,
+            BlockHeaderRow(block: block, letter: groupLetter(for: block.id), tint: blockTint, isEditing: isEditing,
                            slots: slotChoices(for: block), onSlot: { setSlot($0, of: block.id) },
                            byRound: board == nil ? nil : $groupsByRound) { updated in
                 content.updateBlock(id: block.id) { $0 = updated }
@@ -151,22 +155,24 @@ struct WorkoutEditorSections: View {
                 withAnimation(.snappy) { content.matchSetCounts(blockID: block.id) }
                 Haptics.success()
             }
-            .listRowBackground(Ground.card.overlay(Color.accentColor.opacity(0.08)))
+            // A group reads as one: a breath of the workout's colour behind its rows, never the accent.
+            .listRowBackground(Ground.card.overlay(blockTint.opacity(0.06)))
         }
         if let board, groupsByRound {
             RoundBoardView(
                 block: block, board: board, letter: groupLetter(for: block.id), mode: mode, checkable: isEditing,
                 onToggleSet: toggle,
                 onEditSet: { setID, itemID in state.editingSet = SetEditRequest(setID: setID, itemID: itemID) },
-                onOpenItem: { state.editingItemID = $0 }
+                onOpenItem: { state.editingItemID = $0 },
+                tint: blockTint
             ) { item in
                 itemMenu(item, in: block)
             }
-            .listRowBackground(Ground.card.overlay(Color.accentColor.opacity(0.05)))
+            .listRowBackground(Ground.card.overlay(blockTint.opacity(0.06)))
         } else {
             ForEach(block.items) { item in
                 itemRow(item, in: block)
-                    .listRowBackground(Ground.card.overlay(Color.accentColor.opacity(block.items.count > 1 ? 0.05 : 0)))
+                    .listRowBackground(Ground.card.overlay(blockTint.opacity(block.items.count > 1 ? 0.06 : 0)))
             }
             .onMove { source, destination in
                 content.moveItems(inBlock: block.id, fromOffsets: source, toOffset: destination)
@@ -255,7 +261,7 @@ struct WorkoutEditorSections: View {
             mode: mode,
             isGrouped: block.items.count > 1,
             groupLabel: block.items.count > 1 ? groupLetter(for: block.id) + String((block.items.firstIndex { $0.id == item.id } ?? 0) + 1) : nil,
-            tint: .accentColor,
+            tint: blockTint,
             previous: previousSets(for: item),
             onToggleSet: { setID in
                 if let onToggleSet { onToggleSet(setID) } else { content.toggleSet(id: setID) }
@@ -291,14 +297,15 @@ struct WorkoutEditorSections: View {
                 } label: {
                     Label("Set", systemImage: "plus")
                 }
-                .tint(.blue)
+                .tint(.gray)
                 if mode.isSession {
+                    // Done is the accent everywhere (green is a running clock).
                     Button {
                         content.setAllSets(of: item.id, done: !item.isComplete)
                     } label: {
                         Label(item.isComplete ? "Undo" : "All Done", systemImage: "checkmark.circle")
                     }
-                    .tint(.green)
+                    .tint(.accentColor)
                 }
             }
         }
@@ -464,6 +471,8 @@ final class LivePlanFacts {
 struct BlockHeaderRow: View {
     let block: WorkoutBlock
     let letter: String
+    /// The workout's colour for the group's symbol (identity, not an action).
+    var tint: Color = .secondary
     /// Off for a finished workout until Edit: the menu and Match sets wait; the layout can still change.
     var isEditing = true
     /// The (part, role) groups the block can move to.
@@ -476,76 +485,86 @@ struct BlockHeaderRow: View {
     var onMatch: (() -> Void)? = nil
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: block.style.symbol)
-                .foregroundStyle(.tint)
-            Text("\(block.style.displayName) \(letter)")
-                .font(.subheadline.weight(.semibold))
-            Text(detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Spacer()
-            if let byRound {
-                Picker("Show", selection: byRound) {
-                    Image(systemName: "square.grid.3x3").accessibilityLabel("By round").tag(true)
-                    Image(systemName: "list.bullet").accessibilityLabel("By exercise").tag(false)
+        VStack(alignment: .leading, spacing: Space.xs) {
+            HStack(spacing: 8) {
+                Image(systemName: block.style.symbol)
+                    .foregroundStyle(tint)
+                    .accessibilityHidden(true)
+                Text("\(block.style.displayName) \(letter)")
+                    .font(.subheadline.weight(.semibold))
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if let byRound {
+                    Picker("Show", selection: byRound) {
+                        Image(systemName: "square.grid.3x3").accessibilityLabel("By round").tag(true)
+                        Image(systemName: "list.bullet").accessibilityLabel("By exercise").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                    .help(byRound.wrappedValue ? "By round" : "By exercise")
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .fixedSize()
-                .help(byRound.wrappedValue ? "By round" : "By exercise")
+                optionsMenu
             }
+            // On a line of its own: the header row has no room for a full-size button next to the picker.
             if block.setCountsDiffer, let onMatch {
                 Button {
                     onMatch()
                 } label: {
                     Label("Match sets", systemImage: "equal.square")
-                        .font(.caption.weight(.semibold))
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
+                .buttonStyle(.georgeSecondary(prominent: true))
                 .accessibilityHint("Gives every exercise in this group \(block.maxSetCount) working sets")
                 .disabled(!isEditing)
             }
-            Menu {
-                Picker("Style", selection: Binding(get: { block.style }, set: { var b = block; b.style = $0; onChange(b) })) {
-                    ForEach(BlockStyle.allCases.filter { $0 != .single }) { style in
-                        Label(style.displayName, systemImage: style.symbol).tag(style)
-                    }
-                }
-                Menu("Rounds") {
-                    ForEach(1...10, id: \.self) { rounds in
-                        Button("\(rounds) rounds") { applyRounds(rounds) }
-                    }
-                }
-                Menu("Rest After Round") {
-                    ForEach([0, 15, 30, 45, 60, 75, 90, 120, 150, 180], id: \.self) { seconds in
-                        Button(seconds == 0 ? "No rest" : Format.shortDuration(seconds)) {
-                            var b = block
-                            b.restAfterRoundSeconds = seconds
-                            onChange(b)
-                        }
-                    }
-                }
-                // Nothing follows the last round: its rest (or recovery) is left out.
-                Toggle("Recovery Between Rounds", isOn: Binding(get: { block.roundRest == .betweenRounds }, set: { isOn in
-                    var b = block
-                    b.roundRest = isOn ? .betweenRounds : nil
-                    onChange(b)
-                }))
-                if let onSlot, !slots.isEmpty {
-                    SlotMenu(current: block.slot, hasParts: block.part != nil, choices: slots, onSelect: onSlot)
-                }
-                Divider()
-                Button("Ungroup", systemImage: "link.badge.plus", action: onUngroup)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .foregroundStyle(.secondary)
-            }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .disabled(!isEditing)
         }
+    }
+
+    private var optionsMenu: some View {
+        Menu {
+            Picker("Style", selection: Binding(get: { block.style }, set: { var b = block; b.style = $0; onChange(b) })) {
+                ForEach(BlockStyle.allCases.filter { $0 != .single }) { style in
+                    Label(style.displayName, systemImage: style.symbol).tag(style)
+                }
+            }
+            Menu("Rounds") {
+                ForEach(1...10, id: \.self) { rounds in
+                    Button("\(rounds) rounds") { applyRounds(rounds) }
+                }
+            }
+            Menu("Rest After Round") {
+                ForEach([0, 15, 30, 45, 60, 75, 90, 120, 150, 180], id: \.self) { seconds in
+                    Button(seconds == 0 ? "No rest" : Format.shortDuration(seconds)) {
+                        var b = block
+                        b.restAfterRoundSeconds = seconds
+                        onChange(b)
+                    }
+                }
+            }
+            // Nothing follows the last round: its rest (or recovery) is left out.
+            Toggle("Recovery Between Rounds", isOn: Binding(get: { block.roundRest == .betweenRounds }, set: { isOn in
+                var b = block
+                b.roundRest = isOn ? .betweenRounds : nil
+                onChange(b)
+            }))
+            if let onSlot, !slots.isEmpty {
+                SlotMenu(current: block.slot, hasParts: block.part != nil, choices: slots, onSelect: onSlot)
+            }
+            Divider()
+            Button("Ungroup", systemImage: "link.badge.plus", action: onUngroup)
+        } label: {
+            Image(systemName: "ellipsis.circle")
+                .foregroundStyle(.secondary)
+                // A small symbol, a full 44-pt target.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .disabled(!isEditing)
+        .accessibilityLabel("\(block.style.displayName) options")
     }
 
     /// Rounds count working sets: warm-ups, drop sets and a swapped exercise's replacement don't add one.

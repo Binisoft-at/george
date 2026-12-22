@@ -106,7 +106,8 @@ struct WeekPlanView: View {
             Section("Weeks") {
                 ForEach(weeks) { entry in
                     weekRow(entry)
-                        .listRowBackground(entry.isCurrent ? AnyView(Ground.card.overlay(Color.accentColor.opacity(0.12))) : AnyView(Ground.card))
+                        // The current week in a neutral shade: marked, without spending the accent.
+                        .listRowBackground(entry.isCurrent ? AnyView(Ground.card.overlay(Tone.selected.opacity(0.06))) : AnyView(Ground.card))
                 }
                 if let review = PlanText.reviewDays(of: plan, calendar: store.calendar) {
                     HStack {
@@ -125,17 +126,17 @@ struct WeekPlanView: View {
     }
 
     private func weekRow(_ entry: WeekEntry) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: Space.xs) {
                 Text("Week \(entry.week)")
                     .font(.subheadline.weight(.semibold))
                 if let badge = entry.badge {
                     Chip(text: badge, tint: Tone.infoText)
                 }
                 if entry.isCurrent {
-                    Chip(text: "This week", tint: .accentColor)
+                    Chip(text: "This week", systemImage: "calendar", tint: .secondary)
                 }
-                Spacer(minLength: 4)
+                Spacer(minLength: Space.xxs)
                 if let dates = entry.dates {
                     Text(dates)
                         .font(.caption)
@@ -154,7 +155,7 @@ struct WeekPlanView: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
         .accessibilityElement(children: .combine)
     }
 
@@ -223,10 +224,10 @@ private struct ZoneGuideRow: View {
     @Binding var draft: WeekPlanView.ZoneDraft
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             Text(kind.displayName)
                 .font(.subheadline.weight(.semibold))
-            HStack(spacing: 8) {
+            HStack(spacing: Space.xs) {
                 field("Zone", text: $draft.zone, width: 60)
                 field("RPE", text: $draft.rpe, width: 70)
                 field("HR guide", text: $draft.heartRate, width: 100)
@@ -237,7 +238,7 @@ private struct ZoneGuideRow: View {
                     .foregroundStyle(Tone.badText)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
     }
 
     private func field(_ title: String, text: Binding<String>, width: CGFloat) -> some View {

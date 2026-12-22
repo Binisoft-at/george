@@ -3,126 +3,6 @@ import BinisoftKit
 import SwiftData
 import GeorgeCore
 
-/// Planned workouts from the last week that weren't done: one slim row each, "Do today" or "Skip".
-/// They never take Today's hero – only today's plan does.
-struct MissedPlansCard: View {
-    @Environment(GeorgeStore.self) private var store
-    @Environment(LiveWorkoutController.self) private var live
-    @Environment(Router.self) private var router
-    @Environment(ToastCenter.self) private var toasts
-
-    var body: some View {
-        // Saved changes move the revision (a running workout's sets don't: no refetch on every tick).
-        let _ = store.revision
-        let missed = store.overdueSessions(limit: 3)
-        if !missed.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(missed.enumerated()), id: \.element.id) { index, session in
-                    if index > 0 { Divider().padding(.leading, 48) }
-                    row(session)
-                }
-            }
-            .surface(Radius.tile)
-        }
-    }
-
-    private func row(_ session: WorkoutSession) -> some View {
-        HStack(spacing: 10) {
-            Button {
-                router.open(.session(session.id))
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "calendar.badge.exclamationmark")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.orange)
-                        .frame(width: 24)
-                    // The name on its own line: next to Do today, ▶ and Skip, one line with the
-                    // date first cut the name off on an iPhone.
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(store.displayName(of: session))
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.8)
-                        Text(line(for: session))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    Spacer(minLength: 4)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            // "Do today" moves the plan to today (Today's hero then offers Start); ▶ starts it right away.
-            Button("Do today") {
-                moveToToday(session)
-            }
-            .font(.caption.weight(.semibold))
-            .buttonStyle(.glass)
-            Button {
-                live.requestStart(.session(session))
-            } label: {
-                Image(systemName: "play.fill")
-                    .font(.caption.weight(.semibold))
-                    .frame(width: 26, height: 26)
-            }
-            .buttonStyle(.glass)
-            .buttonBorderShape(.circle)
-            .accessibilityLabel("Start \(store.displayName(of: session)) now")
-            Button("Skip") {
-                skip(session)
-            }
-            .font(.caption)
-            .buttonStyle(.borderless)
-            .foregroundStyle(.secondary)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-    }
-
-    /// "Missed · Tue 10.11" (under the name), "Missed · Tue 10.11 · W5" for a session from a plan.
-    private func line(for session: WorkoutSession) -> String {
-        let date = store.plannedDay(of: session)
-        let calendar = store.calendar
-        let day = String(format: "%02d.%02d", calendar.component(.day, from: date), calendar.component(.month, from: date))
-        let missed = "Missed · \(date.formatted(.dateTime.weekday(.abbreviated))) \(day)"
-        guard let label = store.planInfo(for: session)?.stageLabel else { return missed }
-        return missed + " · " + label
-    }
-
-    /// Moves the missed plan to today (same time of day, an automatic title follows the date). Undo
-    /// puts it back on its day.
-    private func moveToToday(_ session: WorkoutSession) {
-        let name = store.displayName(of: session)
-        let calendar = store.calendar
-        let oldPlanned = session.plannedDate
-        let oldTitle = session.title
-        let previousDate = session.date
-        let day = store.plannedDay(of: session)
-        session.plannedDate = calendar.addingDays(calendar.daysBetween(day, Date()), to: day)
-        store.retitleIfAuto(session, previousDate: previousDate)
-        store.save()
-        Haptics.success()
-        toasts.show("Moved \(name) to today", symbol: "calendar") {
-            session.plannedDate = oldPlanned
-            session.title = oldTitle
-            store.save()
-        }
-    }
-
-    private func skip(_ session: WorkoutSession) {
-        let name = store.displayName(of: session)
-        store.setStatus(.skipped, for: [session])
-        Haptics.tap()
-        toasts.show("Skipped \(name)", symbol: "forward.fill") {
-            session.status = .planned
-            store.save()
-        }
-    }
-}
-
 /// After an update with new tour steps: a card on Today that offers them – never a full-screen
 /// tour that pops up by itself (maybe in the middle of the gym).
 struct WhatsNewCard: View {
@@ -133,24 +13,25 @@ struct WhatsNewCard: View {
         let schedule = TourSchedule()
         let steps = schedule.seenVersion > 0 ? schedule.stepsToOffer(GeorgeTour.catalog) : []
         if !dismissed && !steps.isEmpty {
-            HStack(spacing: 12) {
+            HStack(spacing: Space.s) {
                 Image(systemName: "sparkles")
                     .font(.title2)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("What's new in George")
-                        .font(.headline)
+                        .font(.cardTitle)
                     Text("A short tour of what changed – about a minute.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 4)
+                Spacer(minLength: Space.xxs)
+                // An accent label, not a fill: the hero's Start stays the one primary.
                 Button("Show Me") {
                     dismissed = true
                     router.tour = TourRequest(steps: steps, startAt: nil)
                 }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.georgeSecondary(prominent: true))
                 Button {
                     TourSchedule().markSeen(GeorgeTour.catalog)
                     withAnimation(.snappy) { dismissed = true }
@@ -158,11 +39,16 @@ struct WhatsNewCard: View {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
                         .foregroundStyle(.secondary)
+                        // A small glyph with a full 44-pt hit area.
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .accessibilityLabel("Dismiss")
             }
-            .padding(14)
+            .padding(.vertical, Space.s)
+            .padding(.leading, Space.m)
+            .padding(.trailing, Space.xxs)
             .surface(Radius.card)
         }
     }

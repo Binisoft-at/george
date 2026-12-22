@@ -184,7 +184,8 @@ struct TemplateQuery: EntityStringQuery {
 struct StartTemplateIntent: AppIntent {
     static let title: LocalizedStringResource = "Start Workout"
     static let description = IntentDescription("Starts one of your workout templates.")
-    static let openAppWhenRun = true
+    /// George comes to the front first: the workout starts in live mode there.
+    static let supportedModes: IntentModes = .foreground(.immediate)
 
     @Parameter(title: "Workout")
     var template: TemplateEntity
@@ -296,24 +297,43 @@ struct GeorgeShortcuts: AppShortcutsProvider {
 extension WidgetBridge {
     @MainActor private static var shortcutTemplatesKey: [String] = []
 
+    /// What the widgets show from the store, kept until the data, the history, the streak's days or
+    /// the day change. Never rebuilt while a workout runs: its sets save without moving the revisions,
+    /// and a logged set must not cost a fetch (the live view shows the workout, not these).
+    private struct StoreParts {
+        struct Key: Equatable {
+            var store: ObjectIdentifier
+            var revision: Int
+            var historyRevision: Int
+            var historyReady: Bool
+            var day: Date
+            var streakDots: [Bool]
+        }
+
+        var key: Key
+        var next: WidgetSnapshot.Workout?
+        var doneToday: WidgetSnapshot.Done?
+        var marks: [WidgetSnapshot.DayMark]?
+        var week: WidgetSnapshot.WeekTotals?
+        var upcoming: [WidgetSnapshot.Upcoming]
+    }
+
+    @MainActor private static var lastParts: StoreParts?
+    /// The next workout's exercise lines, per workout, edit, plan week and unit.
+    @MainActor private static var exerciseLinesCache: (key: String, lines: [String]?)?
+
     /// Writes the Home Screen widgets' snapshot from the controller's snapshot (`makeSnapshot()`) plus
-    /// the store's "next workout", reloading the widgets only when something changed. Also refreshes
-    /// Siri's list of template names when templates changed, and clears a Live Activity left over from
-    /// an earlier run when no workout is running. Cheap enough to call on every `syncWatch()`.
+    /// what the store says about today and this week, reloading the widgets only when something
+    /// changed. Also refreshes Siri's list of template names when templates changed, and clears a Live
+    /// Activity left over from an earlier run when no workout is running. Cheap enough to call on every
+    /// `syncWatch()`: while a workout runs it reads nothing from the store.
     @MainActor
     static func write(snapshot: WatchSnapshot) {
         // Screenshot and demo runs keep the real widgets as they are.
         guard !LaunchOptions.current.isDemo else { return }
-        let store = GeorgeIntents.store
-        let streak = snapshot.streak.map { streak in
-            WidgetSnapshot.Streak(
-                weeks: streak.weeks, doneDays: streak.doneDays, goal: streak.goal, headline: streak.headline,
-                dots: streak.dots, weekStart: streak.weekStart ?? (store?.calendar ?? .current).weekStart(for: Date())
-            )
-        }
-        let live = snapshot.live.map { WidgetSnapshot.Live(title: $0.title, symbol: $0.kind.symbol) }
-        let next = store.flatMap(nextWorkout(in:)) ?? nextWorkout(from: snapshot)
-        publish(WidgetSnapshot(next: next, streak: streak, live: live, updatedAt: snapshot.generatedAt))
+        #if os(iOS)
+        publish(widgetSnapshot(from: snapshot))
+        #endif
 
         LiveActivityBridge.shared.reconcile(hasLiveWorkout: snapshot.live != nil)
 
@@ -322,6 +342,58 @@ extension WidgetBridge {
             shortcutTemplatesKey = templatesKey
             GeorgeShortcuts.updateAppShortcutParameters()
         }
+    }
+
+    @MainActor
+    private static func widgetSnapshot(from snapshot: WatchSnapshot) -> WidgetSnapshot {
+        let store = GeorgeIntents.store
+        let now = Date()
+        let calendar = store?.calendar ?? .current
+        let parts = store.flatMap { storeParts(in: $0, streak: snapshot.streak, isLive: snapshot.live != nil, now: now) }
+        let streak = snapshot.streak.map { streak in
+            WidgetSnapshot.Streak(
+                weeks: streak.weeks, doneDays: streak.doneDays, goal: streak.goal, headline: streak.headline,
+                dots: streak.dots, weekStart: streak.weekStart ?? calendar.weekStart(for: now), marks: parts?.marks
+            )
+        }
+        let live = snapshot.live.map { state in
+            WidgetSnapshot.Live(title: state.title, symbol: state.kind.symbol, tintHex: liveColorHex(state),
+                                completedSets: state.completedSets, totalSets: state.totalSets)
+        }
+        return WidgetSnapshot(
+            next: parts?.next ?? nextWorkout(from: snapshot), streak: streak, live: live, updatedAt: snapshot.generatedAt,
+            doneToday: parts?.doneToday, week: parts?.week, upcoming: parts?.upcoming,
+            // Only a time the owner chose ranks the widgets by the hour.
+            trainingMinutes: ReminderScheduler.isEnabled ? ReminderScheduler.minutesAfterMidnight : nil
+        )
+    }
+
+    /// The store's part of the snapshot (`StoreParts`): the last one while a workout runs (none before
+    /// the first build), else rebuilt when its key moved.
+    @MainActor
+    private static func storeParts(in store: GeorgeStore, streak: WatchStreak?, isLive: Bool, now: Date) -> StoreParts? {
+        if isLive { return lastParts }
+        let calendar = store.calendar
+        let key = StoreParts.Key(
+            store: ObjectIdentifier(store), revision: store.revision, historyRevision: store.historyRevision,
+            historyReady: SessionHistory.shared.isReady(store), day: calendar.startOfDay(for: now), streakDots: streak?.dots ?? []
+        )
+        if let cached = lastParts, cached.key == key { return cached }
+        let templates = store.activeProgram?.orderedTemplates ?? []
+        let planned = store.plannedSessionsCached()
+            .filter { !store.isBlankPlan($0) }
+            .sorted { $0.createdAt < $1.createdAt }
+        let built = StoreParts(
+            key: key,
+            next: nextWorkout(in: store),
+            doneToday: doneToday(in: store, now: now),
+            marks: weekMarks(in: store, streak: streak, planned: planned, templates: templates, now: now),
+            // Week totals read the history index: only once it is built (never a build on the main thread here).
+            week: key.historyReady ? weekTotals(in: store, now: now) : nil,
+            upcoming: upcoming(in: store, planned: planned, templates: templates, now: now)
+        )
+        lastParts = built
+        return built
     }
 
     /// Same as "Start my workout": today's planned session, otherwise the program's suggestion.
@@ -335,35 +407,187 @@ extension WidgetBridge {
             // "Week 9 · 6 exercises · 110 min" for a session of a plan week.
             let week = session.contentReadState.isEditable ? content.origin?.selection.stage : nil
             let exercises = week == nil ? session.exerciseCount : content.exerciseItems.count
+            let lines = exerciseLines(key: "s\(session.id)-\(session.updatedAt.timeIntervalSinceReferenceDate)",
+                                      items: content.allItems, unit: store.unit)
             return WidgetSnapshot.Workout(
                 title: next.title,
                 detail: TemplateEntity.detail(exercises: exercises, minutes: minutes, program: nil, week: week),
                 symbol: session.kind.symbol, isPlanned: true, programName: session.program?.name ?? "",
-                plannedDay: store.calendar.startOfDay(for: store.plannedDay(of: session))
+                plannedDay: store.calendar.startOfDay(for: store.plannedDay(of: session)),
+                id: session.id, isSession: true, exercises: lines, tintHex: session.displayColorHex,
+                minutes: minutes, exerciseCount: exercises
             )
         case .template(let template):
+            let start = templateStart(template, store: store)
             return WidgetSnapshot.Workout(
                 title: template.name,
-                detail: templateDetail(template, store: store),
-                symbol: template.kind.symbol, isPlanned: false, programName: template.program?.name ?? ""
+                detail: TemplateEntity.detail(exercises: start.exercises, minutes: start.minutes, program: nil, week: start.week),
+                symbol: template.kind.symbol, isPlanned: false, programName: template.program?.name ?? "",
+                id: template.id, isSession: false, exercises: start.lines, tintHex: template.displayColorHex,
+                minutes: start.minutes, exerciseCount: start.exercises
             )
         }
     }
 
-    /// "Week 9 · 6 exercises · 110 min": the week a Start uses (the default stage) and its numbers; a
-    /// template without a plan as before.
+    /// What a Start of `template` runs: the week it uses (the default stage) with its numbers and
+    /// exercises; a template without a plan as it is.
     @MainActor
-    private static func templateDetail(_ template: WorkoutTemplate, store: GeorgeStore) -> String {
+    private static func templateStart(_ template: WorkoutTemplate, store: GeorgeStore) -> (week: Int?, exercises: Int, minutes: Int, lines: [String]?) {
+        let edited = template.updatedAt.timeIntervalSinceReferenceDate
         if store.programPlan(for: template) != nil, template.contentReadState.isEditable {
             let choice = store.stageChoice(for: template)
             if choice.label != nil, let week = choice.selection.stage {
                 let content = template.content
-                let exercises = content.prescription(forWeek: week).flatMap(\.items).filter(\.isExerciseItem).count
+                let items = content.prescription(forWeek: week).flatMap(\.items)
+                let exercises = items.filter(\.isExerciseItem).count
                 let minutes = Int((Double(content.estimatedSeconds(forWeek: week)) / 60).rounded())
-                return TemplateEntity.detail(exercises: exercises, minutes: minutes, program: nil, week: week)
+                let lines = exerciseLines(key: "t\(template.id)-\(edited)-w\(week)", items: items, unit: store.unit)
+                return (week: week, exercises: exercises, minutes: minutes, lines: lines)
             }
         }
-        return TemplateEntity.detail(exercises: template.exerciseCount, minutes: template.estimatedMinutes, program: nil)
+        let lines = exerciseLines(key: "t\(template.id)-\(edited)", items: template.content.allItems, unit: store.unit)
+        return (week: nil, exercises: template.exerciseCount, minutes: template.estimatedMinutes, lines: lines)
+    }
+
+    /// Up to four lines of what a Start runs ("Bench Press 3 × 8 · 60 kg"; a cardio phase reads "Hard ·
+    /// 4 × 4:00"). The content is decoded again only for another workout, an edit of it, another plan
+    /// week or unit.
+    @MainActor
+    private static func exerciseLines(key: String, items: @autoclosure () -> [WorkoutItem], unit: WeightUnit) -> [String]? {
+        let key = key + "-" + unit.rawValue
+        if let cached = exerciseLinesCache, cached.key == key { return cached.lines }
+        let lines = items().prefix(4).map { item in
+            item.isExerciseItem ? "\(item.displayName) \(item.prescription(unit: unit))" : item.prescription(unit: unit)
+        }
+        let result: [String]? = lines.isEmpty ? nil : lines
+        exerciseLinesCache = (key: key, lines: result)
+        return result
+    }
+
+    /// The workout done today (the latest), with what comes after today.
+    @MainActor
+    private static func doneToday(in store: GeorgeStore, now: Date) -> WidgetSnapshot.Done? {
+        guard let session = store.performedToday().first else { return nil }
+        let next = store.nextUp(after: now)
+        return WidgetSnapshot.Done(
+            title: store.displayName(of: session), symbol: session.kind.symbol, tintHex: session.displayColorHex,
+            minutes: Int((session.durationSeconds / 60).rounded()), sets: session.doneSetCount,
+            finishedAt: session.endedAt ?? session.date, nextTitle: next?.name, nextDay: next?.date
+        )
+    }
+
+    /// This week's strip as Today draws it (GeorgeCore `WeekAgenda`): the streak's done days (an
+    /// Apple Health workout counts, a too-short routine doesn't), planned, missed and scheduled days.
+    @MainActor
+    private static func weekMarks(in store: GeorgeStore, streak: WatchStreak?, planned: [WorkoutSession], templates: [WorkoutTemplate],
+                                  now: Date) -> [WidgetSnapshot.DayMark]? {
+        guard let streak, streak.dots.count == 7 else { return nil }
+        let calendar = store.calendar
+        let weekStart = calendar.startOfDay(for: streak.weekStart ?? calendar.weekStart(for: now))
+        let weekEnd = calendar.addingDays(7, to: weekStart)
+        // This week's workouts without their content, for the names of the done days.
+        let performed = store.fetchSessions(datedFrom: weekStart, scalarsOnly: true)
+            .filter { $0.status.isPerformed && $0.date < weekEnd }
+        var entries: [WeekAgenda.Entry] = []
+        for (index, didWorkout) in streak.dots.enumerated() where didWorkout {
+            let day = calendar.addingDays(index, to: weekStart)
+            let ofDay = performed.filter { calendar.isDate($0.date, inSameDayAs: day) }
+            if ofDay.isEmpty {
+                entries.append(WeekAgenda.Entry(id: UUID(), title: "workout", initial: "", colorHex: nil, day: day, state: .done))
+            }
+            for session in ofDay {
+                let name = store.displayName(of: session)
+                entries.append(WeekAgenda.Entry(id: session.id, title: name, initial: WidgetWords.initial(name),
+                                                colorHex: session.displayColorHex, day: day, state: .done))
+            }
+        }
+        for session in planned {
+            let day = store.plannedDay(of: session)
+            guard day >= weekStart, day < weekEnd else { continue }
+            let name = store.displayName(of: session)
+            entries.append(WeekAgenda.Entry(id: session.id, title: name, initial: WidgetWords.initial(name),
+                                            colorHex: session.displayColorHex, day: day, state: .planned))
+        }
+        var scheduled: [Int: (title: String, initial: String, colorHex: String?)] = [:]
+        for template in templates {
+            for weekday in template.scheduleDays where scheduled[weekday] == nil {
+                scheduled[weekday] = (title: template.name, initial: WidgetWords.initial(template.name), colorHex: template.displayColorHex)
+            }
+        }
+        let days = WeekAgenda.build(weekStart: weekStart, today: now, entries: entries, scheduled: scheduled,
+                                    lowEnergyWeekdays: [], calendar: calendar)
+        return days.map { day in
+            switch day.mark {
+            case .done:
+                return WidgetSnapshot.DayMark(kind: .done, isToday: day.isToday, label: day.accessibilityText)
+            case .planned(colorHex: let colorHex, initial: let initial):
+                return WidgetSnapshot.DayMark(kind: .planned, initial: initial, tintHex: colorHex, isToday: day.isToday, label: day.accessibilityText)
+            case .missed:
+                return WidgetSnapshot.DayMark(kind: .missed, isToday: day.isToday, label: day.accessibilityText)
+            case .scheduled(initial: let initial):
+                return WidgetSnapshot.DayMark(kind: .scheduled, initial: initial, isToday: day.isToday, label: day.accessibilityText)
+            case .none:
+                return WidgetSnapshot.DayMark(kind: .none, isToday: day.isToday, label: day.accessibilityText)
+            }
+        }
+    }
+
+    /// This week so far against last week up to the same weekday (a Tuesday isn't measured against a
+    /// whole week). Callers ask only once the history index is built.
+    @MainActor
+    private static func weekTotals(in store: GeorgeStore, now: Date) -> WidgetSnapshot.WeekTotals {
+        let calendar = store.calendar
+        let records = SessionHistory.shared.records(store)
+        let start = calendar.weekStart(for: now)
+        let current = StatsEngine.totals(of: records, in: DateInterval(start: start, end: calendar.addingDays(7, to: start)))
+        let lastStart = calendar.addingWeeks(-1, to: start)
+        let sameDays = calendar.daysBetween(start, now) + 1
+        let last = StatsEngine.totals(of: records, in: DateInterval(start: lastStart, end: calendar.addingDays(sameDays, to: lastStart)))
+        let compares = last.workouts > 0
+        return WidgetSnapshot.WeekTotals(
+            weekStart: start, workouts: current.workouts, sets: current.sets, volumeKg: current.volumeKg,
+            workoutsDelta: compares ? current.workouts - last.workouts : nil,
+            setsDelta: compares ? current.sets - last.sets : nil,
+            volumeDeltaKg: compares ? current.volumeKg - last.volumeKg : nil,
+            unit: store.unit
+        )
+    }
+
+    /// The next three training days from today (today only while nothing is done yet): planned
+    /// workouts, else the program's template for that weekday.
+    @MainActor
+    private static func upcoming(in store: GeorgeStore, planned: [WorkoutSession], templates: [WorkoutTemplate], now: Date,
+                                 limit: Int = 3) -> [WidgetSnapshot.Upcoming] {
+        let calendar = store.calendar
+        let today = calendar.startOfDay(for: now)
+        let trainedToday = !store.performedToday().isEmpty
+        var rows: [WidgetSnapshot.Upcoming] = []
+        for offset in 0..<8 where rows.count < limit {
+            if offset == 0 && trainedToday { continue }
+            let day = calendar.addingDays(offset, to: today)
+            let ofDay = planned.filter { calendar.isDate(store.plannedDay(of: $0), inSameDayAs: day) }
+            for session in ofDay where rows.count < limit {
+                rows.append(WidgetSnapshot.Upcoming(title: store.displayName(of: session), day: day, symbol: session.kind.symbol,
+                                                    tintHex: session.displayColorHex, isPlanned: true))
+            }
+            let weekday = calendar.component(.weekday, from: day)
+            if ofDay.isEmpty, let template = templates.first(where: { $0.scheduleDays.contains(weekday) }) {
+                rows.append(WidgetSnapshot.Upcoming(title: template.name, day: day, symbol: template.kind.symbol,
+                                                    tintHex: template.displayColorHex, isPlanned: false))
+            }
+        }
+        return rows
+    }
+
+    /// The running workout's colour: what the watch gets, else the session's own, else its kind's.
+    @MainActor
+    private static func liveColorHex(_ state: WatchLiveState) -> String {
+        if let hex = state.colorHex { return hex }
+        if let session = GeorgeIntents.live?.session, session.id == state.sessionID,
+           session.modelContext != nil, !session.isDeleted, let hex = session.colorHex {
+            return hex
+        }
+        return state.kind.colorHex
     }
 
     /// Without the store (never in practice): the suggested template of the snapshot.
@@ -372,7 +596,9 @@ extension WidgetBridge {
         return WidgetSnapshot.Workout(
             title: template.name,
             detail: TemplateEntity.detail(exercises: template.exerciseCount, minutes: template.estimatedMinutes, program: nil),
-            symbol: template.kind.symbol, isPlanned: false, programName: template.programName
+            symbol: template.kind.symbol, isPlanned: false, programName: template.programName,
+            id: template.id, isSession: false, tintHex: template.kind.colorHex,
+            minutes: template.estimatedMinutes, exerciseCount: template.exerciseCount
         )
     }
 }

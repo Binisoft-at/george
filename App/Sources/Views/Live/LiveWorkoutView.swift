@@ -10,7 +10,6 @@ import GeorgeCore
 struct LiveWorkoutView: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(GeorgeStore.self) private var store
-    @Environment(HealthKitManager.self) private var health
     @Environment(ToastCenter.self) private var toasts
     @AppStorage(Prefs.motivation) private var motivationRaw = MotivationStyle.full.rawValue
     @State private var showFinish = false
@@ -24,6 +23,15 @@ struct LiveWorkoutView: View {
     @State private var dropRequest: DropWeightRequest?
     @State private var swapItem: URLItemID?
     @State private var showCoachSettings = false
+    /// The bottom panel's height (notice and coach bar): toasts show above it.
+    @State private var bottomHeight: CGFloat = 132
+    /// The exercise strip steps aside while a page scrolls down (`pageScrolled`).
+    @State private var stripHidden = false
+    @State private var scrollTracker = ScrollTracker()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    /// Coach settings' "Keep screen awake" (also open from live mode's menu): a change applies at once.
+    @AppStorage(Prefs.keepAwake) private var keepAwake = true
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #else
@@ -44,7 +52,6 @@ struct LiveWorkoutView: View {
                     pager
                     bottomPanel
                 }
-                overlays
             } else {
                 MessageView(title: "No workout running", systemImage: "figure.walk")
             }
@@ -76,8 +83,10 @@ struct LiveWorkoutView: View {
             try? await Task.sleep(nanoseconds: 450_000_000)
             consumeRequests()
         }
-        // Delete Set / Remove Exercise with Undo, visible above live mode.
-        .toasts(toasts, bottomPadding: 140)
+        // Delete Set / Remove Exercise with Undo, visible above the coach bar and its notice.
+        .toasts(toasts, bottomPadding: bottomHeight + 8)
+        // The screen stays on only while live mode is on screen in the foreground.
+        .onChange(of: scenePhase, initial: true) { _, phase in live.scenePhaseChanged(phase) }
         .sheet(isPresented: $showCoachSettings) {
             CoachSettingsSheet()
         }
@@ -224,38 +233,21 @@ struct LiveWorkoutView: View {
     // MARK: Top bar
 
     private func topBar(_ session: WorkoutSession) -> some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             HStack(spacing: 12) {
                 hideButton
 
-                VStack(spacing: 2) {
+                VStack(spacing: 1) {
                     Text(session.title)
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .multilineTextAlignment(.center)
-                    if let origin = live.originLine {
-                        // The plan week this workout runs ("Week 9 of 12 · Adjusted").
-                        Text(origin)
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                    }
-                    let pageHasHeartRate = pageShowsHeartRate
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        let reading = pageHasHeartRate ? nil : live.liveHeartRate(at: context.date)
-                        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-                            Text(Format.clock(Int(live.elapsed(at: context.date))))
-                                .font(.metric(.title2))
-                                .monospacedDigit()
-                                .foregroundStyle(live.isPaused ? Color.secondary : Color.primary)
-                            if let reading {
-                                TopBarHeartRate(reading: reading)
-                                    .transition(.scale(scale: 0.85).combined(with: .opacity))
-                            }
-                        }
-                        .animation(.snappy, value: reading == nil)
+                    // The plan week this workout runs ("Week 9 of 12 · Adjusted") when it fits beside
+                    // the clock.
+                    ViewThatFits(in: .horizontal) {
+                        clockRow(origin: live.originLine)
+                        clockRow(origin: nil)
                     }
                 }
                 .frame(maxWidth: .infinity)
@@ -273,32 +265,59 @@ struct LiveWorkoutView: View {
                 )
                 #endif
 
-                Button {
-                    showAdd = true
-                } label: {
-                    Image(systemName: "plus")
-                        .font(.headline)
-                        .frame(width: 40, height: 40)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Add exercise")
-                .help("Add exercise")
-
+                // Add Exercise is the menu's first item (and the empty workout's button).
                 menu
             }
             if !live.content.isEmpty {
-                MomentumHeader(motivation: motivation) { showFinish = true }
+                MomentumHeader(motivation: motivation)
             }
             #if os(iOS)
             // iPad: the plan column on the left lists the exercises already – not a second time here.
-            if sizeClass != .regular {
+            if sizeClass != .regular && !stripHidden {
                 ExerciseStrip()
+                    .transition(reduceMotion ? AnyTransition.opacity : .move(edge: .top).combined(with: .opacity))
             }
             #endif
         }
         .padding(.horizontal)
-        .padding(.top, 8)
+        .padding(.top, 6)
+    }
+
+    /// The workout clock (it counts by itself, stopped while paused), the plan week, and the watch's
+    /// heart rate unless the page shows it big.
+    private func clockRow(origin: String?) -> some View {
+        let start = live.clockStart()
+        let hidesHeartRate = pageRunsPhase
+        return HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Text(timerInterval: start...start.addingTimeInterval(2 * 24 * 3600),
+                 pauseTime: live.isPaused ? start.addingTimeInterval(live.elapsed()) : nil,
+                 countsDown: false, showsHours: true)
+                .font(.system(.headline, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(live.isPaused ? Color.secondary : Color.primary)
+                .fixedSize()
+            if let origin {
+                Text(origin)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            if !hidesHeartRate && live.watchIsRecording {
+                // Only the reading redraws with the clock (it goes when the watch stops sending).
+                TimelineView(live.tickSchedule) { context in
+                    let reading = live.liveHeartRate(at: context.date)
+                    ZStack {
+                        if let reading {
+                            TopBarHeartRate(reading: reading)
+                                .transition(.scale(scale: 0.85).combined(with: .opacity))
+                        }
+                    }
+                    .animation(.snappy, value: reading == nil)
+                }
+                .fixedSize()
+            }
+        }
     }
 
     /// Minimise live mode (iPhone/iPad) or close its window (Mac) – the workout keeps running; the
@@ -408,6 +427,7 @@ struct LiveWorkoutView: View {
             // iPad: the whole plan on the left, the exercise on the right – not a stretched phone.
             splitPager(blocks)
         } else {
+            let focusedID = focusedPage?.id
             TabView(selection: pageSelection) {
                 ForEach(livePages) { page in
                     ScrollViewReader { proxy in
@@ -418,6 +438,9 @@ struct LiveWorkoutView: View {
                                 .padding(.bottom, 24)
                         }
                         .scrollIndicators(.hidden)
+                        .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { old, new in
+                            if page.id == focusedID { pageScrolled(from: old, to: new) }
+                        }
                         // Text scrolled up under the exercise strip fades out instead of being cut in half.
                         .mask {
                             VStack(spacing: 0) {
@@ -434,6 +457,12 @@ struct LiveWorkoutView: View {
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
             .animation(.snappy, value: live.focusedItemID)
+            // Another page starts at its top: the strip is back.
+            .onChange(of: focusedID) { _, _ in
+                scrollTracker.turn = 0
+                scrollTracker.goingUp = false
+                setStrip(hidden: false)
+            }
         }
         #else
         splitPager(blocks)
@@ -511,9 +540,56 @@ struct LiveWorkoutView: View {
 
     /// The page in view runs the cardio phase that's on: it shows the heart rate big against the
     /// phase's guide, so the top bar doesn't repeat it.
-    private var pageShowsHeartRate: Bool {
+    private var pageRunsPhase: Bool {
         guard let page = focusedPage, page.segment.isPhases, let current = live.currentSet?.id else { return false }
         return live.content.phaseSteps(of: page.segment).contains { $0.setID == current }
+    }
+
+    /// The page in view shows the current set's own countdown – a run of cardio phases, or a hold's
+    /// dial – so the coach bar says only what comes next and the time is on screen once. A rest
+    /// stays in the bar (with −15 s / +15 s).
+    private var pageShowsCountdown: Bool {
+        guard live.phase != .resting, let page = focusedPage, let current = live.currentSet?.id else { return false }
+        if page.segment.isPhases { return pageRunsPhase }
+        guard live.currentItem?.mode == .time else { return false }
+        return page.segment.blockIndices.contains { index in
+            live.content.blocks.indices.contains(index)
+                && live.content.blocks[index].items.contains { $0.sets.contains { $0.id == current } }
+        }
+    }
+
+    /// The exercise strip steps aside while a page scrolls down and comes back on the way up: hidden
+    /// past 60 pt going down, back within 16 pt of the top or after 12 pt up – so a little jitter
+    /// doesn't flicker it.
+    private func pageScrolled(from old: CGFloat, to new: CGFloat) {
+        let tracker = scrollTracker
+        // The strip's own change, or a jump to the set that's due, moves the page: not a scroll.
+        guard Date() >= tracker.quietUntil else {
+            tracker.turn = new
+            return
+        }
+        if new < 16 {
+            tracker.turn = new
+            tracker.goingUp = false
+            setStrip(hidden: false)
+            return
+        }
+        let goingUp = new < old
+        if goingUp != tracker.goingUp {
+            tracker.goingUp = goingUp
+            tracker.turn = old
+        }
+        if goingUp {
+            if tracker.turn - new > 12 { setStrip(hidden: false) }
+        } else if new > 60, new - tracker.turn > 4 {
+            setStrip(hidden: true)
+        }
+    }
+
+    private func setStrip(hidden: Bool) {
+        guard stripHidden != hidden else { return }
+        scrollTracker.quietUntil = Date().addingTimeInterval(0.4)
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .snappy) { stripHidden = hidden }
     }
 
     /// The page of the exercise being looked at (the first page when there's none).
@@ -538,9 +614,7 @@ struct LiveWorkoutView: View {
     }
 
     private func groupLetter(for blockID: UUID) -> String {
-        let grouped = live.content.blocks.filter { $0.style.isGrouped && $0.items.count > 1 }
-        let index = grouped.firstIndex { $0.id == blockID } ?? 0
-        return String(Character(UnicodeScalar(65 + (index % 26)) ?? "A"))
+        LiveLines.groupLetter(blockID: blockID, in: live.content)
     }
 
     /// Keeps the set that's due in view (its numbers and the tick start below the top of the page). A
@@ -553,6 +627,8 @@ struct LiveWorkoutView: View {
         // Before the first working set the Smart Trainer's card leads, the set right under it.
         let advice: String? = block.items.first { $0.sets.contains { $0.id == set.id } }
             .flatMap { $0.isExerciseItem && SmartTrainerRules.shared.showsCard(for: $0, live: live, store: store) ? "advice-\($0.id)" : nil }
+        // The jump isn't a scroll of the user's: the exercise strip stays.
+        scrollTracker.quietUntil = Date().addingTimeInterval(animated ? 1 : 0.6)
         // After the layout settles (the picture shrinks after the first set, rows change height).
         DispatchQueue.main.asyncAfter(deadline: .now() + (animated ? 0.35 : 0.1)) {
             if grouped {
@@ -576,59 +652,29 @@ struct LiveWorkoutView: View {
 
     // MARK: Bottom
 
-    @ViewBuilder
+    /// One notice (or the Undo) above the coach bar – nothing floats over the page any more.
     private var bottomPanel: some View {
         GlassEffectContainer(spacing: 12) {
             VStack(spacing: 10) {
-                if let notice = live.offPlanNotice {
-                    OffPlanCard(notice: notice)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if live.isViewingElsewhere {
-                    ViewingPill()
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                if let request = live.effortRequest {
-                    FeedbackCard(request: request)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                } else if let tick = live.undoableTick {
-                    UndoTickPill(tick: tick)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-                VoiceIntroBanner()
-                WatchStopNotice()
-                CoachBar(onExpand: { live.showPanel = true }, onFinish: { showFinish = true })
+                LiveNoticeSlot(motivation: motivation)
+                CoachBar(onExpand: { live.showPanel = true }, onFinish: { showFinish = true }, showsClock: !pageShowsCountdown)
                     .transition(.opacity)
             }
             .padding(.horizontal)
             .padding(.bottom, 8)
         }
         .animation(.snappy, value: live.restEndsAt)
-        .animation(.snappy, value: live.effortRequest)
-        .animation(.snappy, value: live.undoableTick)
-        .animation(.snappy, value: live.offPlanNotice)
-        .animation(.snappy, value: live.isViewingElsewhere)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height.rounded() } action: { bottomHeight = $0 }
+        .onChange(of: keepAwake) { _, _ in live.applyIdleTimer() }
     }
 
-    // MARK: Overlays
-
-    @ViewBuilder
-    private var overlays: some View {
-        VStack(spacing: 10) {
-            Spacer().frame(height: 150)
-            if live.needsEnergyCheckIn {
-                EnergyCheckInCard(readiness: CoachPrefs.healthSignals ? health.readiness : nil) { live.recordEnergy($0) }
-                    .padding(.horizontal)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            if let celebration = live.celebration {
-                CelebrationBanner(celebration: celebration, motivation: motivation)
-                    .padding(.horizontal)
-                    .transition(.move(edge: .top).combined(with: .opacity))
-            }
-            Spacer()
-        }
-        .animation(.spring(response: 0.4, dampingFraction: 0.75), value: live.celebration)
-        .animation(.snappy, value: live.needsEnergyCheckIn)
+    /// Where a page's scrolling last turned. A reference kept out of the view's state: scrolling
+    /// redraws nothing until the strip itself changes.
+    private final class ScrollTracker {
+        var turn: CGFloat = 0
+        var goingUp = false
+        /// Offsets until then come from the strip's own change or a jump to the due set.
+        var quietUntil = Date.distantPast
     }
 
     private func move(by offset: Int) {
@@ -1024,41 +1070,30 @@ struct LiveSetRow: View {
             HStack(spacing: 12) {
                 SetStateBadge(index: item.displayIndex(of: set), isDone: set.isDone, isCurrent: isCurrent)
                 VStack(alignment: .leading, spacing: 2) {
-                    if isCurrent && !set.isDone {
-                        Text("NOW")
+                    if isDue {
+                        // The due set's numbers are the tiles below – said once, not here too.
+                        Text(LiveLines.nowEyebrow(item: item, set: set))
                             .font(.caption2.weight(.heavy))
                             .tracking(1)
                             .foregroundStyle(Color.accentColor)
-                    }
-                    Text(set.label(mode: item.mode, unit: live.unit))
-                        .font(isCurrent ? .metric(.title3) : .body.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(set.isDone || isCurrent ? Color.primary : Color.secondary)
-                    if let closed = closedText {
-                        // Skipped or stopped (a part finished early, a phase): closed, not done.
-                        Text(closed)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(set.outcome == .stopped ? Color.orange : Color.secondary)
-                    }
-                    // Last time sits on the set that's due (the sets after it start from last
-                    // time's numbers already); the best for the reps stays on every set still to do.
-                    if let previous, showsHistory {
-                        Button {
-                            actions.history(item.exerciseKey, item.name)
-                        } label: {
-                            Label("Last: \(previous.label(mode: item.mode, unit: live.unit))", systemImage: "chart.line.uptrend.xyaxis")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .labelStyle(.titleAndIcon)
+                        dueMeta
+                    } else {
+                        Text(set.label(mode: item.mode, unit: live.unit))
+                            .font(set.isDone ? .subheadline.weight(.semibold) : .body.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(set.isDone ? Color.primary : Color.secondary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        if let closed = closedText {
+                            // Skipped or stopped (a part finished early, a phase): closed, not done.
+                            Text(closed)
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(set.outcome == .stopped ? Color.orange : Color.secondary)
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Shows this exercise's history")
-                    }
-                    if let best, let reps = set.targetRepsValue {
-                        Label(best.label(forReps: reps, unit: live.unit), systemImage: "trophy")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .labelStyle(.titleAndIcon)
+                        // The best for the reps stays on every set still to do.
+                        if let bestLine {
+                            bestLabel(bestLine)
+                        }
                     }
                 }
                 .contentShape(Rectangle())
@@ -1070,11 +1105,11 @@ struct LiveSetRow: View {
                 Spacer(minLength: 4)
                 CheckButton(isDone: set.isDone, isCurrent: isCurrent, burst: (MotivationStyle(rawValue: motivationRaw) ?? .full) == .full,
                             label: "\(item.displayName), set \(item.displayIndex(of: set)) of \(item.sets.count), \(set.label(mode: item.mode, unit: live.unit))",
-                            isSkipped: closedText != nil) {
+                            isSkipped: closedText != nil, isWaiting: isDue && live.primaryIsStart) {
                     live.toggleSet(set.id)
                 }
             }
-            if isCurrent && !set.isDone {
+            if isDue {
                 if item.mode == .time {
                     TimedSetDial(item: item, set: set)
                 }
@@ -1103,7 +1138,10 @@ struct LiveSetRow: View {
                 }
             }
         }
-        .padding(12)
+        // A done set is one 44-pt line; the others keep room around their numbers.
+        .padding(.horizontal, 12)
+        .padding(.vertical, set.isDone ? 0 : 12)
+        .frame(minHeight: set.isDone ? 44 : nil)
         .background {
             // The set that's due is lifted off the page: the card colour, an accent ring and a soft
             // accent glow; done sets keep a light accent wash, open ones stay quiet.
@@ -1129,7 +1167,55 @@ struct LiveSetRow: View {
         .animation(.snappy, value: isCurrent)
     }
 
-    private var showsHistory: Bool { isCurrent && !set.isDone }
+    private var isDue: Bool { isCurrent && !set.isDone }
+
+    /// "Best for 8 reps: 60 kg" (with "× 10" when it was done for more reps).
+    private var bestLine: String? {
+        guard let best, !set.isClosed, let reps = set.targetRepsValue else { return nil }
+        return best.label(forReps: reps, unit: live.unit)
+    }
+
+    private func bestLabel(_ text: String) -> some View {
+        Label(text, systemImage: "trophy")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .labelStyle(.titleAndIcon)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+
+    /// The due set's one meta line: last time (tap for the history) and the best for its reps – side
+    /// by side when they fit, else one under the other.
+    @ViewBuilder
+    private var dueMeta: some View {
+        let last = previous.map { $0.label(mode: item.mode, unit: live.unit) }
+        if last != nil || bestLine != nil {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) { dueMetaParts(last: last) }
+                VStack(alignment: .leading, spacing: 2) { dueMetaParts(last: last) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func dueMetaParts(last: String?) -> some View {
+        if let last {
+            Button {
+                actions.history(item.exerciseKey, item.name)
+            } label: {
+                Label("Last \(last)", systemImage: "chart.line.uptrend.xyaxis")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .labelStyle(.titleAndIcon)
+                    .lineLimit(1)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows this exercise's history")
+        }
+        if let bestLine {
+            bestLabel(bestLine)
+        }
+    }
 
     /// "Skipped", "Stopped 2:10" for a set closed without being done.
     private var closedText: String? {
@@ -1212,6 +1298,8 @@ struct CheckButton: View {
     var label: String = ""
     /// Closed without being done (skipped or stopped): a tap still logs it as done.
     var isSkipped = false
+    /// The due set waits for Start: its tick stays quiet so the coach bar's Start is the one accent.
+    var isWaiting = false
     let action: () -> Void
 
     @State private var burstTrigger = 0
@@ -1232,12 +1320,12 @@ struct CheckButton: View {
                         .foregroundStyle(.white, Color.accentColor)
                 } else {
                     Image(systemName: isSkipped ? "forward.circle" : "circle")
-                        .foregroundStyle(isCurrent ? Color.accentColor : Color.secondary.opacity(0.5))
+                        .foregroundStyle(isCurrent ? (isWaiting ? Color.primary.opacity(0.35) : Color.accentColor) : Color.secondary.opacity(0.5))
                 }
             }
                 .font(.system(size: isCurrent ? currentSize : openSize))
                 .contentTransition(.symbolEffect(.replace))
-                .frame(minWidth: 52, minHeight: 52)
+                .frame(minWidth: isDone ? 44 : 52, minHeight: isDone ? 44 : 52)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1407,6 +1495,8 @@ struct ValueTile: View {
     var canStep = true
     let onTap: () -> Void
     let onStep: (Int) -> Void
+    /// The set's numbers are the biggest on the page: read from the bench.
+    @ScaledMetric(relativeTo: .largeTitle) private var numberSize: CGFloat = 44
 
     var body: some View {
         HStack(spacing: 0) {
@@ -1414,8 +1504,7 @@ struct ValueTile: View {
             Button(action: onTap) {
                 VStack(spacing: 0) {
                     Text(text)
-                        .font(.largeTitle.weight(.bold))
-                        .fontDesign(.rounded)
+                        .font(.system(size: numberSize, weight: .bold, design: .rounded))
                         .monospacedDigit()
                         .contentTransition(.numericText())
                         .lineLimit(1)
@@ -1424,7 +1513,7 @@ struct ValueTile: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, minHeight: 56)
+                .frame(maxWidth: .infinity, minHeight: 68)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1458,7 +1547,7 @@ struct ValueTile: View {
         } label: {
             Image(systemName: symbol)
                 .font(.headline.weight(.bold))
-                .frame(width: 44, height: 56)
+                .frame(width: 48, height: 68)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1475,6 +1564,10 @@ struct SupersetCard: View {
     let block: WorkoutBlock
     let letter: String
 
+    /// The rounds done before the due one, folded into one line until tapped.
+    @State private var showsDoneRounds = false
+    /// The rounds after the next one, folded into "+2 more rounds" until tapped.
+    @State private var showsLaterRounds = false
     @Environment(LiveWorkoutController.self) private var live
     @Environment(ExerciseLibrary.self) private var library
     @Environment(\.liveActions) private var actions
@@ -1494,6 +1587,7 @@ struct SupersetCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
+            matchSetsButton
             HStack(alignment: .top, spacing: 10) {
                 ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
                     VStack(spacing: 6) {
@@ -1503,12 +1597,7 @@ struct SupersetCard: View {
                                     Button { actions.swap(item.id) } label: { Label("Swap Exercise…", systemImage: "arrow.triangle.swap") }
                                 }
                             }
-                        Text("\(letter)\(index + 1)")
-                            .font(.caption2.weight(.heavy))
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .foregroundStyle(.white)
-                            .background(Color.accentColor, in: Capsule())
+                        GroupLetterCapsule(text: "\(letter)\(index + 1)")
                         Text(item.name)
                             .font(.subheadline.weight(.semibold))
                             .multilineTextAlignment(.center)
@@ -1518,46 +1607,7 @@ struct SupersetCard: View {
                     .frame(maxWidth: .infinity)
                 }
             }
-            ForEach(Array(rounds.enumerated()), id: \.offset) { _, slots in
-                let isDue = slots.contains { slot in
-                    block.items.indices.contains(slot.itemIndex) && block.items[slot.itemIndex].sets.indices.contains(slot.setIndex)
-                        && block.items[slot.itemIndex].sets[slot.setIndex].id == live.currentSet?.id
-                }
-                VStack(alignment: .leading, spacing: 6) {
-                    // Warm-ups come first as a lead-in (round -1), then the rounds.
-                    Text(roundTitle(slots))
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                    if isDue && stacksCurrentRound {
-                        VStack(spacing: 6) {
-                            ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
-                                HStack(spacing: 8) {
-                                    Text("\(letter)\(index + 1)")
-                                        .font(.caption2.weight(.heavy))
-                                        .foregroundStyle(Color.accentColor)
-                                        .frame(minWidth: 24, alignment: .leading)
-                                    Text(item.name)
-                                        .font(.subheadline.weight(.semibold))
-                                        .lineLimit(2)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                    cells(of: item, in: slots)
-                                        .frame(maxWidth: 170)
-                                }
-                            }
-                        }
-                    } else {
-                        HStack(spacing: 10) {
-                            ForEach(block.items) { item in
-                                cells(of: item, in: slots)
-                            }
-                        }
-                    }
-                    // What's due is edited right under its round, not at the bottom of the board.
-                    if isDue, let current = currentItemInBlock, let set = live.currentSet {
-                        nowTiles(current, set)
-                    }
-                }
-            }
+            roundsBoard
             HStack {
                 ForEach(block.items) { item in
                     Button {
@@ -1572,6 +1622,166 @@ struct SupersetCard: View {
             }
         }
         .padding(.top, 10)
+    }
+
+    /// The rounds. With a set of this block due: the rounds done fold into one line, the due round
+    /// shows in full (arrows in the order they're done, NOW on the due cell, its numbers under it),
+    /// the next one is dimmed and the rest fold into "+2 more rounds" – the due round is on screen
+    /// without scrolling. Otherwise every round shows.
+    @ViewBuilder
+    private var roundsBoard: some View {
+        let rows = rounds
+        if let due = rows.firstIndex(where: isDueRound) {
+            let doneBefore = rows.indices.filter { $0 < due && isClosed(rows[$0]) }
+            let openBefore = rows.indices.filter { $0 < due && !isClosed(rows[$0]) }
+            if !doneBefore.isEmpty {
+                doneSummary(doneBefore.map { rows[$0] })
+                if showsDoneRounds {
+                    ForEach(doneBefore, id: \.self) { index in
+                        roundView(rows[index], isDue: false)
+                    }
+                }
+            }
+            ForEach(openBefore, id: \.self) { index in
+                roundView(rows[index], isDue: false)
+            }
+            roundView(rows[due], isDue: true)
+            if rows.indices.contains(due + 1) {
+                roundView(rows[due + 1], isDue: false)
+                    .opacity(0.6)
+            }
+            let later = Array(rows.indices.filter { $0 > due + 1 })
+            if !later.isEmpty {
+                if showsLaterRounds {
+                    ForEach(later, id: \.self) { index in
+                        roundView(rows[index], isDue: false)
+                            .opacity(0.6)
+                    }
+                } else {
+                    Button {
+                        withAnimation(.snappy) { showsLaterRounds = true }
+                    } label: {
+                        Label("+\(later.count) more \(later.count == 1 ? "round" : "rounds")", systemImage: "chevron.down")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        } else {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, slots in
+                roundView(slots, isDue: false)
+            }
+        }
+    }
+
+    private func roundView(_ slots: [WorkoutContent.RoundSlot], isDue: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // Warm-ups come first as a lead-in (round -1), then the rounds.
+            Text(roundTitle(slots))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            if isDue && stacksCurrentRound {
+                VStack(spacing: 6) {
+                    ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
+                        HStack(spacing: 8) {
+                            Text("\(letter)\(index + 1)")
+                                .font(.caption2.weight(.heavy))
+                                .foregroundStyle(Color.accentColor)
+                                .frame(minWidth: 24, alignment: .leading)
+                            Text(item.name)
+                                .font(.subheadline.weight(.semibold))
+                                .lineLimit(2)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                            cells(of: item, in: slots)
+                                .frame(maxWidth: 170)
+                        }
+                    }
+                }
+            } else {
+                HStack(spacing: isDue ? 4 : 10) {
+                    ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
+                        // The due round reads in the order it's done: A1 → A2.
+                        if isDue && index > 0 {
+                            Image(systemName: "arrow.right")
+                                .font(.caption.weight(.bold))
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        cells(of: item, in: slots)
+                    }
+                }
+            }
+            // What's due is edited right under its round, not at the bottom of the board.
+            if isDue, let current = currentItemInBlock, let set = live.currentSet {
+                nowTiles(current, set)
+            }
+        }
+    }
+
+    /// "Rounds 1–2 · A1 15 × 16 kg · A2 20": the rounds done, with the last one's numbers. A tap
+    /// unfolds them.
+    private func doneSummary(_ rows: [[WorkoutContent.RoundSlot]]) -> some View {
+        Button {
+            withAnimation(.snappy) { showsDoneRounds.toggle() }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Color.accentColor)
+                Text(summaryText(rows))
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                Spacer(minLength: 4)
+                Image(systemName: showsDoneRounds ? "chevron.up" : "chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(showsDoneRounds ? "Folds the rounds done" : "Shows the rounds done")
+    }
+
+    private func summaryText(_ rows: [[WorkoutContent.RoundSlot]]) -> String {
+        let numbers = rows.compactMap { $0.first?.round }.filter { $0 >= 0 }.map { $0 + 1 }
+        let hasWarmup = rows.contains { $0.first?.round ?? 0 < 0 }
+        var title: String
+        if let low = numbers.min(), let high = numbers.max() {
+            title = low == high ? "Round \(low)" : "Rounds \(low)–\(high)"
+            if hasWarmup { title = "Warm-up, " + title.lowercased() }
+        } else {
+            title = "Warm-up"
+        }
+        let last = (rows.last ?? []).filter { $0.follower == 0 && block.items.indices.contains($0.itemIndex) }.compactMap { slot -> String? in
+            let item = block.items[slot.itemIndex]
+            guard item.sets.indices.contains(slot.setIndex) else { return nil }
+            let label = item.sets[slot.setIndex].label(mode: item.mode, unit: live.unit)
+            return "\(letter)\(slot.itemIndex + 1) \(label)"
+        }
+        return ([title] + last).joined(separator: " · ")
+    }
+
+    private func isDueRound(_ slots: [WorkoutContent.RoundSlot]) -> Bool {
+        guard let current = live.currentSet?.id else { return false }
+        return slots.contains { slot in
+            block.items.indices.contains(slot.itemIndex) && block.items[slot.itemIndex].sets.indices.contains(slot.setIndex)
+                && block.items[slot.itemIndex].sets[slot.setIndex].id == current
+        }
+    }
+
+    /// Every set of the round is done, skipped or stopped.
+    private func isClosed(_ slots: [WorkoutContent.RoundSlot]) -> Bool {
+        slots.allSatisfy { slot in
+            block.items.indices.contains(slot.itemIndex) && block.items[slot.itemIndex].sets.indices.contains(slot.setIndex)
+                && block.items[slot.itemIndex].sets[slot.setIndex].isClosed
+        }
     }
 
     /// A round's sets of one exercise (a set and its drop sets), or a dash when it has none.
@@ -1612,16 +1822,21 @@ struct SupersetCard: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            if block.setCountsDiffer {
-                Button {
-                    withAnimation(.snappy) { live.edit { $0.matchSetCounts(blockID: block.id) } }
-                    Haptics.success()
-                } label: {
-                    Label("Match sets", systemImage: "equal.square")
-                        .font(.subheadline.weight(.semibold))
-                }
-                .buttonStyle(.glassProminent)
+        }
+    }
+
+    /// The exercises have different set counts: one tap evens them out (a full-width bar under the
+    /// header, quieter than the coach bar's primary).
+    @ViewBuilder
+    private var matchSetsButton: some View {
+        if block.setCountsDiffer {
+            Button {
+                withAnimation(.snappy) { live.edit { $0.matchSetCounts(blockID: block.id) } }
+                Haptics.success()
+            } label: {
+                Label("Match sets", systemImage: "equal.square")
             }
+            .buttonStyle(.georgeSecondary(.rounded, prominent: true))
         }
     }
 
@@ -1655,9 +1870,14 @@ struct SupersetCard: View {
 
     private func nowTiles(_ current: WorkoutItem, _ set: WorkoutSet) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Now: \(current.name)")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.accentColor)
+            HStack(spacing: 8) {
+                if let index = block.items.firstIndex(where: { $0.id == current.id }) {
+                    GroupLetterCapsule(text: "\(letter)\(index + 1)")
+                }
+                Text(current.name)
+                    .font(.headline)
+                    .lineLimit(2)
+            }
             if let notes = current.notes, !notes.isEmpty {
                 Text(notes)
                     .font(.caption)
@@ -1710,16 +1930,24 @@ struct SupersetCell: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(set.label(mode: item.mode, unit: live.unit))
-                .font(.subheadline.weight(isCurrent ? .bold : .medium))
-                .monospacedDigit()
-                .lineLimit(2)
-                .minimumScaleFactor(0.7)
-                .foregroundStyle(set.isDone || isCurrent ? Color.primary : Color.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-                .onTapGesture { openPad() }
-                .modifier(ValuePadPopover(request: $pad))
+            VStack(alignment: .leading, spacing: 0) {
+                if isCurrent && !set.isDone {
+                    Text("NOW")
+                        .font(.caption2.weight(.heavy))
+                        .tracking(1)
+                        .foregroundStyle(Color.accentColor)
+                }
+                Text(set.label(mode: item.mode, unit: live.unit))
+                    .font(.subheadline.weight(isCurrent ? .bold : .medium))
+                    .monospacedDigit()
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(set.isDone || isCurrent ? Color.primary : Color.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture { openPad() }
+            .modifier(ValuePadPopover(request: $pad))
             Button {
                 live.toggleSet(set.id)
             } label: {
@@ -1979,19 +2207,18 @@ struct UndoTickPill: View {
         HStack(spacing: 10) {
             Image(systemName: "checkmark.circle.fill")
                 .foregroundStyle(Color.accentColor)
+                .accessibilityHidden(true)
             Text(tick.text)
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Spacer(minLength: 4)
-            Button("Undo") { live.undoLastTick() }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.glass)
+            LiveUndoButton(text: tick.text) { live.undoLastTick() }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
         .glassEffect(.regular, in: Capsule())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 }
 

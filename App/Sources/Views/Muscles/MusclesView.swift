@@ -139,7 +139,7 @@ struct MusclesView: View {
             metricPicker
             BodyMapPair(fill: { colors[$0] ?? MusclePalette.empty }, onTap: { router.open(.muscle($0.rawValue)) })
                 .frame(height: wide ? 420 : 300)
-                .padding(.vertical, 8)
+                .padding(.vertical, Space.xs)
             bucketChips
             periodControl
         }
@@ -188,12 +188,12 @@ struct MusclesView: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
     }
 
     private var bucketChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            HStack(spacing: Space.xs) {
                 FilterChip(title: "All", isSelected: bucketFilter == nil) { bucketFilter = nil }
                 ForEach(MuscleValues.buckets(for: metric), id: \.self) { bucket in
                     FilterChip(title: bucket, isSelected: bucketFilter == bucket, dot: MuscleValues.bucketColor(bucket)) {
@@ -208,38 +208,35 @@ struct MusclesView: View {
     @ViewBuilder
     private var periodControl: some View {
         if metric == .freshness {
+            // Quiet round steppers: glass is for floating controls, not for a list's content.
             HStack {
-                Button { dayOffset += 1 } label: { Image(systemName: "chevron.left") }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
-                    .accessibilityLabel("Previous day")
+                Button { dayOffset += 1 } label: { Label("Previous day", systemImage: "chevron.left") }
+                    .buttonStyle(.georgeIcon)
                 Spacer()
                 Text(dayTitle)
                     .font(.subheadline.weight(.semibold))
                 Spacer()
-                Button { dayOffset = max(0, dayOffset - 1) } label: { Image(systemName: "chevron.right") }
-                    .buttonStyle(.glass)
-                    .buttonBorderShape(.circle)
+                Button { dayOffset = max(0, dayOffset - 1) } label: { Label("Next day", systemImage: "chevron.right") }
+                    .buttonStyle(.georgeIcon)
                     .disabled(dayOffset == 0)
-                    .accessibilityLabel("Next day")
             }
         } else {
-            VStack(spacing: 8) {
-                HStack(spacing: 8) {
-                    Button { offset += 1 } label: { Image(systemName: "chevron.left") }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
-                        .accessibilityLabel("Earlier")
+            VStack(spacing: Space.xs) {
+                HStack(spacing: Space.xs) {
+                    Button { offset += 1 } label: { Label("Earlier", systemImage: "chevron.left") }
+                        .buttonStyle(.georgeIcon)
+                    Spacer(minLength: 0)
+                    // A menu, not a second segmented control: the metric above is the screen's one.
                     Picker("Range", selection: $range) {
                         ForEach(MuscleRange.allCases) { Text($0.title).tag($0) }
                     }
-                    .pickerStyle(.segmented)
+                    .pickerStyle(.menu)
                     .labelsHidden()
-                    Button { offset = max(0, offset - 1) } label: { Image(systemName: "chevron.right") }
-                        .buttonStyle(.glass)
-                        .buttonBorderShape(.circle)
+                    .fixedSize()
+                    Spacer(minLength: 0)
+                    Button { offset = max(0, offset - 1) } label: { Label("Later", systemImage: "chevron.right") }
+                        .buttonStyle(.georgeIcon)
                         .disabled(offset == 0)
-                        .accessibilityLabel("Later")
                 }
                 Text(intervalTitle)
                     .font(.caption)
@@ -400,7 +397,7 @@ struct MuscleRow: View {
     let value: MuscleValue
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.s) {
             BodyFigure(side: value.group.preferredSide, fill: { $0 == value.group ? value.color : MusclePalette.empty.opacity(0.6) })
                 .frame(width: 22, height: 48)
             VStack(alignment: .leading, spacing: 2) {
@@ -413,7 +410,7 @@ struct MuscleRow: View {
             Spacer()
             LevelBars(level: value.level, color: value.color)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
     }
 }
 

@@ -131,8 +131,8 @@ struct WorkoutMuscleMap: View {
         let top: [MuscleGroup] = sets.filter { $0.value > 0 }
             .sorted { $0.value != $1.value ? $0.value > $1.value : (order[$0.key] ?? 0) < (order[$1.key] ?? 0) }
             .prefix(6).map { $0.key }
-        HStack(alignment: .center, spacing: 16) {
-            BodyMapPair(fill: { palette((sets[$0] ?? 0) / maxSets) }, spacing: 4)
+        HStack(alignment: .center, spacing: Space.m) {
+            BodyMapPair(fill: { palette((sets[$0] ?? 0) / maxSets) }, spacing: Space.xxs)
                 .frame(height: 150)
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(.subheadline.weight(.semibold))
@@ -144,7 +144,7 @@ struct WorkoutMuscleMap: View {
                     HStack(spacing: 6) {
                         Circle().fill(palette(value / maxSets)).frame(width: 8, height: 8)
                         Text(group.displayName).font(.caption)
-                        Spacer(minLength: 4)
+                        Spacer(minLength: Space.xxs)
                         Text(Format.number((value * 10).rounded() / 10) + " sets")
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -154,7 +154,7 @@ struct WorkoutMuscleMap: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, Space.xxs)
     }
 }
 

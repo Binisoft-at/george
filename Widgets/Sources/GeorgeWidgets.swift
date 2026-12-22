@@ -1,9 +1,11 @@
-import WidgetKit
+import AppIntents
+import GeorgeCore
 import SwiftUI
+import WidgetKit
 
 /// George's widget extension: Home and Lock Screen widgets (they read the small snapshot the app
-/// writes to the shared App Group, see WidgetBridge), the running workout's Live Activity, and
-/// the "Start workout" control for Control Center, the Lock Screen and the Action Button.
+/// writes to the shared App Group, see WidgetBridge), the running workout's Live Activity, and the
+/// controls for Control Center, the Lock Screen and the Action Button (WorkoutControls.swift).
 @main
 struct GeorgeWidgetBundle: WidgetBundle {
     var body: some Widget {
@@ -11,31 +13,137 @@ struct GeorgeWidgetBundle: WidgetBundle {
         StreakWidget()
         WorkoutLiveActivity()
         StartWorkoutControl()
+        NextSetControl()
+        SkipRestControl()
     }
 }
 
-/// Colours and small pieces every widget shares.
+/// The widgets' colours, forwarded from `WidgetPalette` (Shared/WidgetPalette.swift), which the app's
+/// widget gallery draws with too. Each has one meaning.
 enum WidgetStyle {
-    /// The brand blue of the app icon (light and dark variants in the asset catalog).
-    static let accent = Color("GeorgeBlue")
+    /// The brand blue: Start, Done and Open – never decoration.
+    static let accent = WidgetPalette.accent
+    /// The streak.
+    static let flame = WidgetPalette.flame
+    /// A rest.
+    static let rest = WidgetPalette.rest
+    /// The plain widget ground (the app's card ground).
+    static let ground = WidgetPalette.ground
+
+    /// The streak's flame and done days, glow on top (as on Today's week strip).
+    static var flameGradient: LinearGradient {
+        LinearGradient(colors: [WidgetPalette.flameGlow, WidgetPalette.flame], startPoint: .top, endPoint: .bottom)
+    }
+
+    /// A workout's own colour ("#RRGGBB"): its identity. A quiet grey when it has none.
+    static func kind(hex: String?) -> Color {
+        WidgetPalette.tint(hex: hex, fallback: .gray)
+    }
 }
 
-/// A round badge with the workout kind's symbol.
+/// A round badge with the workout's symbol on its own colour. On a tinted or clear Home Screen and on
+/// the Lock Screen (accented, vibrant) the glyph stands on a quiet disc instead, so it stays visible;
+/// only the glyph takes the tint.
 struct KindBadge: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.widgetFamily) private var family
     let symbol: String
     var size: CGFloat = 36
+    /// The workout's colour; nil for its kind's, found by the symbol (the Live Activity passes none).
+    var tintHex: String? = nil
 
     var body: some View {
-        Image(systemName: symbol)
+        let glyph = Image(systemName: symbol)
             .font(.system(size: size * 0.45, weight: .semibold))
-            .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(WidgetStyle.accent.gradient, in: Circle())
-            .widgetAccentable()
+        Group {
+            if renderingMode == .fullColor {
+                glyph
+                    .foregroundStyle(.white)
+                    .widgetAccentable()
+                    .background(tint.gradient, in: Circle())
+            } else {
+                glyph
+                    .widgetAccentable()
+                    .background { quietDisc }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private var tint: Color {
+        WidgetStyle.kind(hex: tintHex ?? WorkoutKind.presets.first(where: { $0.symbol == symbol })?.colorHex)
+    }
+
+    /// The system's own disc on the Lock Screen; elsewhere (an accessory background shows nothing
+    /// there) a faint circle.
+    @ViewBuilder
+    private var quietDisc: some View {
+        switch family {
+        case .accessoryCircular, .accessoryRectangular, .accessoryInline:
+            AccessoryWidgetBackground()
+                .clipShape(Circle())
+        default:
+            Circle().fill(.quaternary)
+        }
     }
 }
 
-/// This week's days as dots (filled = trained), today ringed.
+/// The streak's flame, in its gradient (the tint takes it on a tinted Home Screen).
+struct FlameGlyph: View {
+    var size: CGFloat = 20
+
+    var body: some View {
+        Image(systemName: "flame.fill")
+            .font(.system(size: size, weight: .semibold))
+            .foregroundStyle(WidgetStyle.flameGradient)
+            .widgetAccentable()
+            .accessibilityHidden(true)
+    }
+}
+
+/// A widget's small capitals ("TODAY", "UP NEXT").
+struct WidgetEyebrow: View {
+    let text: String
+
+    var body: some View {
+        Text(text.uppercased())
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+    }
+}
+
+/// Start: the one accent-filled control of Up Next. Runs `StartNextWorkoutIntent`, which brings George
+/// to the front with the workout started.
+struct StartWorkoutButton: View {
+    var body: some View {
+        Button(intent: StartNextWorkoutIntent()) {
+            Label("Start", systemImage: "play.fill")
+                .font(.subheadline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.capsule)
+        .tint(WidgetStyle.accent)
+    }
+}
+
+/// "Open" in the accent: the running workout's live mode. A small widget opens it with its one tap
+/// (`widgetURL`); a medium one wraps this in a `Link`.
+struct OpenWorkoutLabel: View {
+    var body: some View {
+        Label("Open", systemImage: "arrow.up.forward")
+            .font(.subheadline.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 34)
+            // Accentable: on a tinted Home Screen the capsule takes the tint and the words stay light.
+            .background { Capsule().fill(WidgetStyle.accent).widgetAccentable() }
+    }
+}
+
+/// This week's days as dots (flame = trained), today ringed. One VoiceOver sentence per day.
 struct StreakDots: View {
     let streak: WidgetSnapshot.Streak
     let date: Date
@@ -44,19 +152,20 @@ struct StreakDots: View {
 
     var body: some View {
         let dots = streak.dots(on: date)
-        let today = streak.todayIndex(on: date)
         let letters = streak.letters()
+        // Today from the marks: it moves on into a new week too.
+        let marks = streak.dayMarks(on: date)
         HStack(spacing: dotSize * 0.45) {
             ForEach(0..<7, id: \.self) { index in
                 let done = index < dots.count && dots[index]
                 VStack(spacing: 2) {
                     Circle()
-                        .fill(done ? AnyShapeStyle(WidgetStyle.accent) : AnyShapeStyle(.quaternary))
+                        .fill(done ? AnyShapeStyle(WidgetStyle.flameGradient) : AnyShapeStyle(.quaternary))
                         .frame(width: dotSize, height: dotSize)
                         .overlay {
-                            if today == index {
+                            if marks[index].isToday {
                                 Circle()
-                                    .strokeBorder(WidgetStyle.accent, lineWidth: 1.5)
+                                    .strokeBorder(Color.secondary, lineWidth: 1.5)
                                     .padding(-3)
                             }
                         }
@@ -67,9 +176,107 @@ struct StreakDots: View {
                             .foregroundStyle(.secondary)
                     }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(marks[index].label)
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(streak.doneDays(on: date)) of \(streak.goal) training days this week")
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// This week as Today's strip draws it: the letter, the date (today in an inverted capsule) and the
+/// day's mark. One VoiceOver sentence per day.
+struct WeekStripView: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let streak: WidgetSnapshot.Streak
+    let date: Date
+    var markSize: CGFloat = 20
+
+    var body: some View {
+        let calendar = Calendar.current
+        let marks = streak.dayMarks(on: date, calendar: calendar)
+        let letters = streak.letters(calendar: calendar)
+        let start = streak.weekStart(on: date, calendar: calendar)
+        HStack(spacing: 0) {
+            ForEach(0..<7, id: \.self) { index in
+                let mark = marks[index]
+                let day = calendar.date(byAdding: .day, value: index, to: start) ?? start
+                VStack(spacing: 3) {
+                    Text(letters[index])
+                        .font(.caption2.weight(mark.isToday ? .heavy : .semibold))
+                        .foregroundStyle(mark.isToday ? Color.primary : Color.secondary)
+                    Text("\(calendar.component(.day, from: day))")
+                        .font(.system(.footnote, design: .rounded, weight: .semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(mark.isToday && invertsToday ? WidgetStyle.ground : Color.primary)
+                        .padding(.horizontal, 5)
+                        .frame(minWidth: 22)
+                        .background {
+                            if mark.isToday {
+                                if invertsToday {
+                                    Capsule().fill(Color.primary)
+                                } else {
+                                    Capsule().strokeBorder(Color.primary, lineWidth: 1.5)
+                                }
+                            }
+                        }
+                    DayMarkView(mark: mark, size: markSize)
+                }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(mark.label)
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    /// A tinted or clear Home Screen draws everything in one colour: a filled capsule would hide the
+    /// date, so today gets a ring there.
+    private var invertsToday: Bool { renderingMode == .fullColor }
+}
+
+/// A day's mark: a flame disc with a check when trained, a ring in the workout's colour around its
+/// initial when planned, the initial alone when the program schedules it, a dashed ring when missed.
+struct DayMarkView: View {
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    let mark: WidgetSnapshot.DayMark
+    var size: CGFloat = 20
+
+    var body: some View {
+        Group {
+            switch mark.kind {
+            case .done:
+                if renderingMode == .fullColor {
+                    ZStack {
+                        Circle().fill(WidgetStyle.flameGradient)
+                        Image(systemName: "checkmark")
+                            .font(.system(size: size * 0.45, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                } else {
+                    // One tinted shape with the check cut out, so it reads in a single colour.
+                    Image(systemName: "checkmark.circle.fill")
+                        .resizable()
+                        .widgetAccentable()
+                }
+            case .planned:
+                ZStack {
+                    Circle().strokeBorder(WidgetStyle.kind(hex: mark.tintHex), lineWidth: 2)
+                    Text(mark.initial ?? "")
+                        .font(.system(size: size * 0.46, weight: .bold, design: .rounded))
+                        .foregroundStyle(.primary)
+                }
+            case .scheduled:
+                Text(mark.initial ?? "")
+                    .font(.system(size: size * 0.46, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+            case .missed:
+                Circle().strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+            case .none:
+                Color.clear
+            }
+        }
+        .frame(width: size, height: size)
     }
 }

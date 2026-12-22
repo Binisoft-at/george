@@ -21,7 +21,7 @@ struct GeorgeApp: App {
     /// Finished workouts for Thalia (shared App Group, this device; docs/THALIA.md).
     @State private var thalia: ThaliaSync
     @State private var toasts = ToastCenter()
-    @State private var router = Router()
+    @State private var router: Router
 
     let container: ModelContainer
     let mode: StorageMode
@@ -45,6 +45,10 @@ struct GeorgeApp: App {
         _watch = State(initialValue: watch)
         let live = LiveWorkoutController(store: store, health: health, watch: watch, library: library)
         _live = State(initialValue: live)
+        // Made here, so App Intents that show a screen reach it (`Router.current`).
+        let router = Router()
+        _router = State(initialValue: router)
+        Router.current = router
         // Siri, Shortcuts, widgets and Live Activity buttons reach the app through here.
         GeorgeIntents.register(store: store, live: live)
         // The watch link and the running workout come up at launch, not with the window: when iOS
@@ -63,6 +67,10 @@ struct GeorgeApp: App {
             case .template(let template): live.requestStart(.template(template))
             case nil: live.requestStart(.empty(program: store.activeProgram, kind: nil, rescue: false))
             }
+        }
+        // A rest-over or next-phase notification tapped: back to the running workout.
+        NotificationDelegate.shared.onOpenLive = { [live] in
+            if live.isActive { live.isPresented = true }
         }
         _muscles = State(initialValue: MuscleAnalytics(store: store, library: library, health: health))
         _importRefresher = State(initialValue: CloudImportRefresher(store: store))
@@ -299,7 +307,12 @@ struct GeorgeCommands: Commands {
         }
         CommandMenu("Go") {
             goItem("Today", "1", .today)
+            // iPad: named like its tab; the Mac sidebar keeps "Workouts".
+            #if os(iOS)
+            goItem("History", "2", .allSessions)
+            #else
             goItem("Workouts", "2", .allSessions)
+            #endif
             goItem("Templates", "3", .templates)
             goItem("Muscles", "4", .muscles)
             goItem("Stats & Records", "5", .stats)

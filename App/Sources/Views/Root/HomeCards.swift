@@ -3,105 +3,565 @@ import BinisoftKit
 import SwiftData
 import GeorgeCore
 
-/// Compact weekly-streak card at the top of the sidebar.
-struct StreakCard: View {
+/// Today's first block: the hero – or, with nothing to start yet and nothing done, the first-run
+/// checklist in its place. Until the first workout is done, the checklist follows the hero (until it
+/// is dismissed).
+struct TodayHeroBlock: View {
     @Environment(GeorgeStore.self) private var store
-    @Environment(HealthKitManager.self) private var health
-    @Environment(Router.self) private var router
+    @Environment(MuscleAnalytics.self) private var muscles
     @Environment(LiveWorkoutController.self) private var live
-    @Environment(ToastCenter.self) private var toasts
-    @State private var showRescue = false
+    @Environment(HealthKitManager.self) private var health
+    @AppStorage(ChecklistPrefs.dismissed) private var checklistDismissed = false
 
     var body: some View {
-        let summary = store.streakSummary(healthEntries: health.externalWorkouts)
-        // Saved changes move the revision (a running workout's sets don't: no refetch on every tick).
-        let _ = store.revision
-        VStack(alignment: .leading, spacing: Space.m) {
-            HStack(alignment: .center, spacing: Space.s) {
-                let burning = summary.currentWeeks > 0
-                Image(systemName: "flame.fill")
-                    .font(.title2.weight(.semibold))
-                    .foregroundStyle(burning
-                        ? AnyShapeStyle(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .top, endPoint: .bottom))
-                        : AnyShapeStyle(Color.secondary))
-                    .symbolEffect(.bounce, value: summary.currentWeeks)
-                    .frame(width: 48, height: 48)
-                    .background((burning ? Tone.flame : Color.secondary).opacity(0.13), in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(alignment: .firstTextBaseline, spacing: 5) {
-                        Text("\(summary.currentWeeks)")
-                            .font(.metric(.largeTitle))
-                            .monospacedDigit()
-                            .contentTransition(.numericText())
-                        Text(summary.currentWeeks == 1 ? "week" : "weeks")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                    }
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    if summary.thisWeek.status == .onBreak {
-                        // A break week: calm, nothing to chase.
-                        Label(summary.headline, systemImage: "bed.double.fill")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    } else {
-                        // On the Mac (no Apple Health) no alarm the iPhone wouldn't raise.
-                        Text(MacHealth.headline(summary, store: store))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
+        // Saved changes (workouts, templates) move the revision; a running workout's sets don't. Sets
+        // of a workout on another device move `liveRevision` (the "On your Mac" hero).
+        let _ = (store.revision, store.liveRevision)
+        // Worked out once per redraw from cached reads (GeorgeStore+Today).
+        let hero = store.todayHero(live: live, muscles: muscles, healthEntries: health.externalWorkouts)
+        let hasPerformed = store.gettingStarted().hasPerformed
+        VStack(alignment: .leading, spacing: Space.l) {
+            if case .start = hero, !hasPerformed {
+                GetStartedChecklist(isHero: true)
+            } else {
+                // `.start` after workouts were done (no program, or none with exercises): a free start.
+                UpNextCard(state: hero)
+                if !checklistDismissed && !hasPerformed {
+                    GetStartedChecklist(isHero: false)
                 }
-                Spacer(minLength: 0)
-                SavesBadge(credits: summary.credits, max: summary.maxCredits)
             }
-            WeekDotsView(week: summary.thisWeek, marks: store.dayMarks(for: summary.thisWeek)) { date, templateID in
-                plan(templateID, on: date)
+        }
+    }
+}
+
+/// The hero: what the day is about (eyebrow), the workout large, its facts, one coach line and one
+/// Start – with every other way to train behind ⋯. Running, on another device, planned today, done
+/// today, a rest day or the program's suggestion (`GeorgeStore.TodayHero`).
+struct UpNextCard: View {
+    let state: GeorgeStore.TodayHero
+
+    @Environment(GeorgeStore.self) private var store
+    @Environment(MuscleAnalytics.self) private var muscles
+    @Environment(LiveWorkoutController.self) private var live
+    @Environment(Router.self) private var router
+    @Environment(HealthKitManager.self) private var health
+    @Environment(ExerciseLibrary.self) private var library
+    @Environment(ToastCenter.self) private var toasts
+    @State private var showPlanWeek = false
+
+    var body: some View {
+        let heroLook = look(for: state)
+        VStack(alignment: .leading, spacing: Space.m) {
+            content
+        }
+        .padding(Space.l)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .heroSurface(tint: heroLook.tint, symbol: heroLook.symbol)
+        .animation(.snappy, value: heroLook.symbol)
+        .sheet(isPresented: $showPlanWeek) {
+            PlanWeekSheet()
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch state {
+        case .running(let session):
+            running(session)
+        case .otherDevice(let other):
+            otherDevice(other)
+        case .planned(let planned):
+            plannedToday(planned)
+        case .done(let done):
+            doneToday(done)
+        case .rest(let reason, let suggestion):
+            restDay(reason: reason, suggestion: suggestion)
+        case .suggestion(let suggestion):
+            upNext(suggestion)
+        case .start:
+            // Before the first workout `TodayHeroBlock` shows the checklist instead.
+            freeStart()
+        }
+    }
+
+    /// The hero's wash and watermark: the workout's own colour and symbol (still its colour once it
+    /// is done – the seal carries "done"), calm teal on a rest day.
+    private func look(for state: GeorgeStore.TodayHero) -> (tint: Color, symbol: String) {
+        switch state {
+        case .running(let session), .otherDevice(let session), .planned(let session):
+            return (Color(hex: session.displayColorHex), session.kind.symbol)
+        case .done(let session):
+            return (Color(hex: session.displayColorHex), "checkmark.seal.fill")
+        case .rest:
+            return (Tone.rest, "moon.zzz.fill")
+        case .suggestion(let template):
+            return (Color(hex: template.displayColorHex), template.kind.symbol)
+        case .start:
+            return (.secondary, "sparkles")
+        }
+    }
+
+    // MARK: States
+
+    @ViewBuilder
+    private func running(_ session: WorkoutSession) -> some View {
+        let done = live.content.completedSets
+        let total = live.content.totalSets
+        eyebrow(GlanceCopy.inProgress, kind: session.kind, colorHex: session.displayColorHex)
+        titleBlock(store.displayName(of: session),
+                   facts: "\(done) of \(total) sets" + (live.currentItem.map { " · next: \($0.name)" } ?? "")) {
+            live.isPresented = true
+        }
+        // How far it is, like live mode's bar – in the workout's colour: the accent is the Continue.
+        ProgressBar(progress: Double(done) / Double(max(1, total)), tint: Color(hex: session.displayColorHex))
+        primaryButton("Continue Workout") { live.isPresented = true }
+    }
+
+    /// Running on another device: no second Start here – continue it here.
+    @ViewBuilder
+    private func otherDevice(_ other: WorkoutSession) -> some View {
+        // The stored counts: the other device's content isn't decoded on every synced set.
+        eyebrow("On \(ThisDevice.ownerName(of: other))", kind: other.kind, colorHex: other.displayColorHex)
+        titleBlock(store.displayName(of: other), facts: "\(other.doneSetCount) of \(other.setCount) sets · running there now") {
+            router.open(.session(other.id))
+        }
+        ProgressBar(progress: Double(other.doneSetCount) / Double(max(1, other.setCount)), tint: Color(hex: other.displayColorHex))
+        primaryButton("Continue Here") { live.continueHere(other) }
+    }
+
+    @ViewBuilder
+    private func plannedToday(_ planned: WorkoutSession) -> some View {
+        let name = store.displayName(of: planned)
+        let notes = store.heroNotes(for: planned, muscles: muscles, healthEntries: health.externalWorkouts)
+        eyebrow(GlanceCopy.plannedToday, kind: planned.kind, colorHex: planned.displayColorHex, program: planned.program?.name)
+        titleBlock(name, facts: store.heroFacts(for: planned), preview: Self.previewText(planned.previewNames(limit: 3))) {
+            router.open(.session(planned.id))
+        }
+        coach(notes.coach, fresher: notes.readiness?.fresher?.template)
+        HStack(spacing: Space.s) {
+            primaryButton("Start \(name)") { live.requestStart(.session(planned)) }
+            otherWorkoutMenu(template: planned.templateID, session: planned.id, fresher: notes.readiness?.fresher)
+        }
+    }
+
+    @ViewBuilder
+    private func upNext(_ suggestion: WorkoutTemplate) -> some View {
+        let notes = store.heroNotes(for: suggestion, muscles: muscles, healthEntries: health.externalWorkouts)
+        eyebrow(GlanceCopy.upNext, kind: suggestion.kind, colorHex: suggestion.displayColorHex, program: suggestion.program?.name)
+        titleBlock(suggestion.name, facts: store.heroFacts(for: suggestion), preview: Self.previewText(suggestion.previewNames(limit: 3))) {
+            router.open(.template(suggestion.id))
+        }
+        coach(notes.coach, fresher: notes.readiness?.fresher?.template)
+        HStack(spacing: Space.s) {
+            primaryButton("Start \(suggestion.name)") { store.requestStart(suggestion, live: live, toasts: toasts) }
+            otherWorkoutMenu(template: suggestion.id, fresher: notes.readiness?.fresher)
+        }
+    }
+
+    /// A workout was done today: what it was, the seal, what's next – training again is behind ⋯.
+    @ViewBuilder
+    private func doneToday(_ done: WorkoutSession) -> some View {
+        let next = store.nextUpCached()
+        eyebrow(GlanceCopy.doneToday, kind: done.kind, colorHex: done.displayColorHex)
+        HStack(alignment: .center, spacing: Space.s) {
+            titleBlock(store.displayName(of: done), facts: doneLine(done)) {
+                router.open(.session(done.id))
             }
-            // The active program's plan: its week's gym and cardio units ("Week 9 · Gym 2 of 3 · Cardio 1 of 3").
-            if let units = store.programWeekUnitsLine() {
-                Label(units, systemImage: "calendar")
-                    .font(.caption.weight(.medium))
+            DoneSeal(sessionID: done.id)
+                .id(done.id)
+        }
+        // Same rule as the streak and the week strip: a short routine is done, but no training day yet.
+        if !TrainingDays.isTrainingDay(Date(), in: store.trainingEntries(healthEntries: health.externalWorkouts), calendar: store.calendar) {
+            Label("Doesn't count toward your streak yet (min \(store.settings.minimumMinutes) min)", systemImage: "info.circle")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        HStack(spacing: Space.s) {
+            if let next {
+                Label(nextText(next), systemImage: "arrow.forward.circle")
+                    .font(Font.meta.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
-            MacHealthNote(topic: .streak)
-            if summary.thisWeek.status == .rescueAvailable && !live.isActive && MacHealth.offersRescue(store) {
-                Button {
-                    showRescue = true
-                } label: {
-                    Label("Rescue workout · \(store.settings.rescueMinutes) min", systemImage: "lifepreserver")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.glassProminent)
-                .tint(.orange)
-            }
-        }
-        .padding(Space.l)
-        .surface(Radius.card)
-        .contentShape(Rectangle())
-        .onTapGesture { router.show(.streak) }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
-        .sheet(isPresented: $showRescue) {
-            RescueSheet()
+            Spacer(minLength: 0)
+            otherWorkoutMenu(lead: MenuLead(title: "Train Again", symbol: "arrow.clockwise") { trainAgain(next) },
+                             session: next?.session?.id)
         }
     }
 
-    /// A tap on a coming day's letter plans the template scheduled for it.
-    private func plan(_ templateID: UUID, on date: Date) {
-        guard let template = store.template(id: templateID) else { return }
-        let session = store.makeSession(from: template, date: date, start: false)
-        Haptics.success()
-        toasts.show("Planned \(template.name) for \(store.shortDay(date))", symbol: "calendar.badge.checkmark") {
-            store.removePlanned([session])
+    /// Goal met, nothing scheduled or tired muscles: a rest day, with a short stretch instead – and
+    /// the suggestion first behind ⋯. No accent fill.
+    @ViewBuilder
+    private func restDay(reason: String, suggestion: WorkoutTemplate) -> some View {
+        let next = store.nextUpCached()
+        HStack(spacing: Space.xs) {
+            IconTile(symbol: "moon.zzz.fill", tint: Tone.rest, size: 20)
+            Eyebrow(text: GlanceCopy.restDay)
+        }
+        titleBlock("Rest day", facts: next.map(nextText) ?? "Next: \(suggestion.name)")
+        Label {
+            Text(reason)
+                .foregroundStyle(.primary)
+        } icon: {
+            Image(systemName: "leaf.fill")
+                .foregroundStyle(Tone.calmText)
+        }
+        .font(.coach)
+        .lineLimit(2)
+        .fixedSize(horizontal: false, vertical: true)
+        HStack(spacing: Space.s) {
+            if let routine = Self.stretchRoutine {
+                Button {
+                    let template = store.templateForRoutine(routine, catalog: library.catalog).template
+                    live.requestStart(.template(template))
+                } label: {
+                    Label(stretchTitle(routine), systemImage: "figure.flexibility")
+                }
+                .buttonStyle(.georgeSecondary(.rounded))
+            } else {
+                Spacer(minLength: 0)
+            }
+            otherWorkoutMenu(lead: MenuLead(title: "Start \(suggestion.name) Anyway", symbol: "play.fill", templateID: suggestion.id) {
+                store.requestStart(suggestion, live: live, toasts: toasts)
+            })
+        }
+    }
+
+    /// No program workout to suggest, but workouts were done: an empty workout, everything else behind ⋯.
+    @ViewBuilder
+    private func freeStart() -> some View {
+        HStack(spacing: Space.xs) {
+            IconTile(symbol: "sparkles", tint: .secondary, size: 20)
+            Eyebrow(text: "Today")
+        }
+        titleBlock("Train your way", facts: "No program workout is up next")
+        HStack(spacing: Space.s) {
+            primaryButton("Start Empty Workout", symbol: "bolt.fill") {
+                live.requestStart(.empty(program: store.cachedActiveProgram(), kind: nil, rescue: false))
+            }
+            otherWorkoutMenu(showsEmpty: false)
+        }
+    }
+
+    // MARK: Pieces
+
+    /// The workout's kind icon and what the hero is about, in the secondary colour (the accent stays
+    /// the action), with the program.
+    private func eyebrow(_ text: String, kind: WorkoutKind, colorHex: String?, program: String? = nil) -> some View {
+        HStack(spacing: Space.xs) {
+            KindIcon(kind: kind, colorHex: colorHex, size: 20)
+            Eyebrow(text: [text, program].compactMap { $0 }.joined(separator: " · "))
+        }
+    }
+
+    /// The name large, its facts and the first exercises; a tap shows the details.
+    @ViewBuilder
+    private func titleBlock(_ title: String, facts: String?, preview: String? = nil, onOpen: (() -> Void)? = nil) -> some View {
+        if let onOpen {
+            Button(action: onOpen) {
+                titleText(title, facts: facts, preview: preview)
+            }
+            .buttonStyle(.pressable)
+            .accessibilityHint("Shows the details")
+        } else {
+            titleText(title, facts: facts, preview: preview)
+        }
+    }
+
+    private func titleText(_ title: String, facts: String?, preview: String?) -> some View {
+        VStack(alignment: .leading, spacing: Space.xxs) {
+            // Two lines, shrinking a little before anything is cut off.
+            Text(title)
+                .font(.heroTitle)
+                .foregroundStyle(.primary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .allowsTightening(true)
+            if let facts, !facts.isEmpty {
+                Text(facts)
+                    .font(.meta)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+            if let preview {
+                Text(preview)
+                    .font(.fact)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+    }
+
+    /// The one coach sentence: its tone colours the symbol only. A fresher workout gets its button
+    /// on the same line when it fits.
+    @ViewBuilder
+    private func coach(_ line: TodayCoachLine.Line?, fresher: WorkoutTemplate?) -> some View {
+        if let line {
+            let label = Label {
+                Text(line.text)
+                    .foregroundStyle(.primary)
+            } icon: {
+                Image(systemName: Self.symbol(for: line.tone))
+                    .foregroundStyle(Self.color(for: line.tone))
+            }
+            .font(.coach)
+            .lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
+            if let fresher, case .startFresher(let id)? = line.action, fresher.id == id {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.s) {
+                        label
+                        Spacer(minLength: 0)
+                        fresherButton(fresher)
+                    }
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        label
+                        fresherButton(fresher)
+                    }
+                }
+            } else {
+                label
+            }
+        }
+    }
+
+    private func fresherButton(_ template: WorkoutTemplate) -> some View {
+        Button {
+            store.requestStart(template, live: live, toasts: toasts)
+        } label: {
+            Label("Do \(template.name) instead", systemImage: "arrow.triangle.swap")
+        }
+        .buttonStyle(.georgeSecondary)
+    }
+
+    /// The state's one primary: 52 pt, the accent, as wide as the row allows.
+    private func primaryButton(_ title: String, symbol: String = "play.fill", action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: symbol)
+                .font(.headline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, Space.xs)
+        }
+        .primaryActionStyle()
+    }
+
+    /// What ⋯ starts first in a state ("Train Again", "Start UPPER Anyway").
+    private struct MenuLead {
+        let title: String
+        let symbol: String
+        var templateID: UUID? = nil
+        let action: () -> Void
+    }
+
+    /// ⋯ next to the primary: a fresher workout, the program's other templates, the planned ones, an
+    /// empty workout, stretching, any template or planning the week. Every start asks first when a
+    /// workout is already running (`requestStart`).
+    private func otherWorkoutMenu(lead: MenuLead? = nil, template excluded: UUID? = nil, session excludedSession: UUID? = nil,
+                                  fresher: (template: WorkoutTemplate, score: Double)? = nil, showsEmpty: Bool = true) -> some View {
+        let program = store.cachedActiveProgram()
+        let others = (program?.orderedTemplates ?? []).filter { template in
+            // Empty templates (just created) aren't offered; neither is one the menu names already.
+            template.isPlannable && template.id != excluded && template.id != fresher?.template.id && template.id != lead?.templateID
+        }
+        let planned = Array(store.upcomingSessions(limit: 6).filter { $0.id != excludedSession }.prefix(4))
+        return Menu {
+            if let lead {
+                Button(action: lead.action) {
+                    Label(lead.title, systemImage: lead.symbol)
+                }
+            }
+            if let fresher {
+                Button {
+                    store.requestStart(fresher.template, live: live, toasts: toasts)
+                } label: {
+                    Label("Fresher: \(fresher.template.name) · \(Int((fresher.score * 100).rounded())) % ready", systemImage: "arrow.triangle.swap")
+                }
+            }
+            if !others.isEmpty {
+                Section {
+                    ForEach(others) { template in
+                        Button {
+                            store.requestStart(template, live: live, toasts: toasts)
+                        } label: {
+                            Label(template.name, systemImage: template.kind.symbol)
+                        }
+                    }
+                }
+            }
+            if !planned.isEmpty {
+                Section("Planned") {
+                    ForEach(planned) { session in
+                        Button {
+                            live.requestStart(.session(session))
+                        } label: {
+                            Label("\(store.displayName(of: session)) · \(store.shortDay(store.plannedDay(of: session)))", systemImage: "calendar")
+                        }
+                    }
+                }
+            }
+            Section {
+                if showsEmpty {
+                    Button {
+                        live.requestStart(.empty(program: program, kind: nil, rescue: false))
+                    } label: {
+                        Label("Empty Workout", systemImage: "bolt")
+                    }
+                }
+                Button {
+                    router.show(.routines)
+                } label: {
+                    Label("Stretch & Yoga…", systemImage: "figure.flexibility")
+                }
+                Button {
+                    router.createStep = .start
+                    router.showCreate = true
+                } label: {
+                    Label("Choose a Template…", systemImage: "square.on.square")
+                }
+                Button {
+                    showPlanWeek = true
+                } label: {
+                    Label("Plan This Week…", systemImage: "calendar.badge.plus")
+                }
+            }
+        } label: {
+            // `.georgeIcon`'s look drawn here: a menu's label doesn't take a custom button style on
+            // every platform (the Mac draws a pop-up button), a plain one it does.
+            Image(systemName: "ellipsis")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 50, height: 50)
+                .background(Circle().fill(Ground.raised))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .accessibilityLabel("Other workout")
+        .help("Other workout")
+    }
+
+    // MARK: Text
+
+    /// "Bench Press · Barbell Row · Squat +3"; nil without exercises.
+    private static func previewText(_ preview: (names: [String], more: Int)) -> String? {
+        guard !preview.names.isEmpty else { return nil }
+        return preview.names.joined(separator: " · ") + (preview.more > 0 ? " +\(preview.more)" : "")
+    }
+
+    private func doneLine(_ session: WorkoutSession) -> String {
+        var parts: [String] = []
+        if session.durationSeconds > 0 { parts.append(Format.minutes(session.durationSeconds)) }
+        if session.setCount > 0 {
+            parts.append("\(session.doneSetCount)/\(session.setCount) sets")
+        } else if let energy = store.displayEnergy(for: session) {
+            // Measured when the Watch recorded it, else George's estimate ("≈").
+            parts.append(energy.text)
+        }
+        return parts.isEmpty ? session.kind.displayName : parts.joined(separator: " · ")
+    }
+
+    /// "Next: UPPER tomorrow", "Next: LOWER · Sat", "Next: FULL" (the rotation, no day).
+    private func nextText(_ next: GeorgeStore.NextUp) -> String {
+        guard let date = next.date else { return "Next: \(next.name)" }
+        let day = store.shortDay(date)
+        return day == "tomorrow" ? "Next: \(next.name) tomorrow" : "Next: \(next.name) · \(day)"
+    }
+
+    /// Done today and going again: what's next, else the program's suggestion, else Create.
+    private func trainAgain(_ next: GeorgeStore.NextUp?) {
+        if let session = next?.session {
+            live.requestStart(.session(session))
+        } else if let template = next?.template ?? store.suggestedTemplate(in: store.cachedActiveProgram()) {
+            store.requestStart(template, live: live, toasts: toasts)
+        } else {
+            router.showCreate = true
+        }
+    }
+
+    /// A short routine for the time of day: mobility in the morning, a wind-down at night.
+    private static var stretchRoutine: Routine? {
+        let hour = Calendar.current.component(.hour, from: Date())
+        let id = hour < 11 ? "morning-mobility" : (hour >= 19 ? "evening-wind-down" : "hip-openers")
+        return RoutineLibrary.routine(id: id) ?? RoutineLibrary.all.first
+    }
+
+    /// "Stretch · 10 min" – the routine's minutes worked out once per routine, not on every redraw.
+    private func stretchTitle(_ routine: Routine) -> String {
+        if let minutes = StretchMinutes.byID[routine.id] { return "Stretch · \(minutes) min" }
+        let seconds = routine.content(using: library.catalog).estimatedSeconds()
+        // An empty catalog (still loading) has no minutes yet: asked again next time.
+        guard seconds > 0 else { return "Stretch" }
+        let minutes = max(1, Int((Double(seconds) / 60).rounded()))
+        StretchMinutes.byID[routine.id] = minutes
+        return "Stretch · \(minutes) min"
+    }
+
+    private static func symbol(for tone: TodayCoachLine.Tone) -> String {
+        switch tone {
+        case .caution: return "exclamationmark.circle.fill"
+        case .calm: return "leaf.fill"
+        case .good: return "checkmark.circle.fill"
+        }
+    }
+
+    private static func color(for tone: TodayCoachLine.Tone) -> Color {
+        switch tone {
+        case .caution: return Tone.cautionText
+        case .calm: return Tone.calmText
+        case .good: return Tone.goodText
         }
     }
 }
+
+/// The ready-made routines' minutes (they never change while the app runs).
+@MainActor
+private enum StretchMinutes {
+    static var byID: [String: Int] = [:]
+}
+
+/// Done today's seal: the accent check drawn on once per workout – not again on every return to Today.
+/// A soft accent ring, not a fill: a done day has no accent fill (it has no primary either).
+private struct DoneSeal: View {
+    let sessionID: UUID
+    @State private var drawn: Bool
+
+    init(sessionID: UUID) {
+        self.sessionID = sessionID
+        _drawn = State(initialValue: DoneSealMemory.drawn.contains(sessionID))
+    }
+
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.accentColor.opacity(0.14))
+            Circle().strokeBorder(Color.accentColor.opacity(0.45), lineWidth: 2)
+            CheckGlyph(done: drawn, size: 24, tint: .accentColor)
+        }
+        .frame(width: 56, height: 56)
+        .accessibilityHidden(true)
+        .task(id: sessionID) {
+            guard !drawn else { return }
+            // A beat after the card shows, so the stroke is seen.
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            DoneSealMemory.drawn.insert(sessionID)
+            drawn = true
+        }
+    }
+}
+
+/// Workouts whose seal has drawn on since launch.
+@MainActor
+private enum DoneSealMemory {
+    static var drawn = Set<UUID>()
+}
+
+// MARK: - Streak pieces (the streak screen)
 
 struct SavesBadge: View {
     let credits: Int
@@ -204,524 +664,5 @@ struct WeekDotsView: View {
         if dot.didWorkout { return "\(day): trained" }
         if let mark { return "\(day): \(mark.isPlanned ? "planned" : "scheduled") \(mark.initial)" }
         return day
-    }
-}
-
-/// "Up next" card: continue the running workout, today's planned one, what was done today, a rest
-/// day, or the rotation suggestion – plus the energy forecast when a low day is coming.
-struct UpNextCard: View {
-    @Environment(GeorgeStore.self) private var store
-    @Environment(MuscleAnalytics.self) private var muscles
-    @Environment(LiveWorkoutController.self) private var live
-    @Environment(Router.self) private var router
-    @Environment(HealthKitManager.self) private var health
-    @Environment(ExerciseLibrary.self) private var library
-    @Environment(ToastCenter.self) private var toasts
-    @State private var showPlanWeek = false
-    /// Readiness numbers kept between redraws (`readinessInfo(for:)`).
-    @State private var readinessCache = UpNextReadinessCache()
-
-    var body: some View {
-        // Saved changes (workouts, templates) move the revision; a running workout's sets don't. Sets
-        // of a workout on another device move `liveRevision` (the "On your Mac" hero).
-        let _ = (store.revision, store.liveRevision)
-        // Worked out once per redraw: the content and the card's colour both follow it.
-        let state = heroState()
-        let heroLook = look(for: state)
-        VStack(alignment: .leading, spacing: Space.m) {
-            content(for: state)
-            energyForecast
-        }
-        .padding(Space.l)
-        .heroSurface(tint: heroLook.tint, symbol: heroLook.symbol)
-        .animation(.snappy, value: heroLook.symbol)
-        .sheet(isPresented: $showPlanWeek) {
-            // Only the energy hint opens it here: the low day starts out lighter.
-            PlanWeekSheet(preferLighter: true)
-        }
-    }
-
-    /// What Today's hero shows, in order of importance.
-    private enum HeroState {
-        case running(WorkoutSession)
-        /// Running on another iPhone, iPad or Mac (synced).
-        case otherDevice(WorkoutSession)
-        case planned(WorkoutSession)
-        case done(WorkoutSession)
-        case rest(reason: String, suggestion: WorkoutTemplate)
-        case suggestion(WorkoutTemplate)
-        case start
-    }
-
-    private func heroState() -> HeroState {
-        if let session = live.session { return .running(session) }
-        if let other = live.workoutOnOtherDevice { return .otherDevice(other) }
-        if let planned = store.plannedToday().first { return .planned(planned) }
-        if let done = store.performedToday().first { return .done(done) }
-        if let suggestion = store.suggestedTemplate(in: store.activeProgram) {
-            if let reason = restReason(for: suggestion) { return .rest(reason: reason, suggestion: suggestion) }
-            return .suggestion(suggestion)
-        }
-        return .start
-    }
-
-    /// The hero's wash and watermark: the workout's own colour and symbol, calm colours otherwise.
-    private func look(for state: HeroState) -> (tint: Color, symbol: String) {
-        switch state {
-        case .running(let session), .otherDevice(let session), .planned(let session):
-            return (Color(hex: session.displayColorHex), session.kind.symbol)
-        case .done:
-            return (.green, "checkmark.seal.fill")
-        case .rest:
-            return (.indigo, "moon.zzz.fill")
-        case .suggestion(let template):
-            return (Color(hex: template.displayColorHex), template.kind.symbol)
-        case .start:
-            return (.accentColor, "sparkles")
-        }
-    }
-
-    @ViewBuilder
-    private func content(for state: HeroState) -> some View {
-        switch state {
-        case .running(let session):
-            hero(
-                eyebrow: "In progress", eyebrowSymbol: "waveform.path.ecg", eyebrowTint: Tone.goodText,
-                title: session.title,
-                subtitle: "\(live.content.completedSets) of \(live.content.totalSets) sets done" + (live.currentItem.map { " · next: \($0.name)" } ?? ""),
-                progress: Double(live.content.completedSets) / Double(max(1, live.content.totalSets)),
-                buttonTitle: "Continue Workout", symbol: "play.fill",
-                onOpen: { live.isPresented = true }
-            ) {
-                live.isPresented = true
-            }
-        case .otherDevice(let other):
-            // No second Start here – continue it here.
-            hero(
-                eyebrow: "On \(ThisDevice.ownerName(of: other))", eyebrowSymbol: "iphone.and.arrow.forward", eyebrowTint: Tone.goodText,
-                title: other.title,
-                subtitle: "\(other.content.completedSets) of \(other.content.totalSets) sets done · running there now",
-                buttonTitle: "Continue Here", symbol: "play.fill",
-                onOpen: { router.open(.session(other.id)) }
-            ) {
-                live.continueHere(other)
-            }
-        case .planned(let planned):
-            hero(
-                eyebrow: "Planned today", eyebrowSymbol: "calendar", eyebrowTint: .accentColor,
-                title: planned.title,
-                // From a plan: its week and minutes ("W9 · FULL BODY C · ~110 min").
-                subtitle: store.plannedLine(for: planned) ?? (planned.subtitle.isEmpty ? planned.summaryLine : planned.subtitle),
-                buttonTitle: "Start Workout", symbol: "play.fill",
-                onOpen: { router.open(.session(planned.id)) }
-            ) {
-                live.requestStart(.session(planned))
-            }
-        case .done(let done):
-            doneToday(done)
-        case .rest(let reason, let suggestion):
-            restDay(reason: reason, suggestion: suggestion)
-        case .suggestion(let suggestion):
-            hero(
-                eyebrow: "Up next" + (suggestion.program.map { " · \($0.name)" } ?? ""), eyebrowSymbol: "sparkles", eyebrowTint: .accentColor,
-                title: suggestion.name,
-                // A plan template: the week a Start runs ("W9 · FULL BODY C · ~110 min").
-                subtitle: store.startLine(for: suggestion)?.text
-                    ?? (suggestion.subtitle.isEmpty ? suggestion.summaryLine : suggestion.subtitle),
-                buttonTitle: "Start \(suggestion.name)", symbol: "play.fill",
-                onOpen: { router.open(.template(suggestion.id)) }
-            ) {
-                store.requestStart(suggestion, live: live, toasts: toasts)
-            }
-            readiness(for: suggestion)
-            otherTemplates(excluding: suggestion)
-        case .start:
-            getStarted
-        }
-    }
-
-    @ViewBuilder
-    private var getStarted: some View {
-        VStack(alignment: .leading, spacing: Space.xs) {
-            header("Get started", symbol: "sparkles", tint: .accentColor)
-            Text("Set up your first program")
-                .font(.title.weight(.bold))
-                .padding(.top, Space.xxs)
-            Text("Programs hold templates — reusable workouts like UPPER or LOWER. Create one, import a plan (e.g. written by an AI), or try a sample.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-            Button {
-                router.showCreate = true
-            } label: {
-                Label("Create", systemImage: "plus")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-            }
-            .buttonStyle(.glassProminent)
-            HStack {
-                Button {
-                    router.showImport = true
-                } label: {
-                    Label("Import CSV", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
-                }
-                Menu {
-                    ForEach(GeorgeStore.SampleProgram.allCases) { sample in
-                        Button {
-                            if let program = store.loadSampleProgram(sample) {
-                                toasts.show("Added \u{201C}\(program.name)\u{201D}", symbol: "wand.and.stars")
-                            }
-                        } label: {
-                            Label {
-                                Text(sample.title)
-                                Text(sample.detail)
-                            } icon: {
-                                Image(systemName: sample.symbol)
-                            }
-                        }
-                    }
-                } label: {
-                    Label("Sample Program", systemImage: "wand.and.stars").frame(maxWidth: .infinity)
-                }
-                .menuStyle(.button)
-            }
-            .buttonStyle(.glass)
-    }
-
-    // MARK: Done today / rest day
-
-    /// A workout was done today: what it was, what's next – and a quiet way to train again anyway.
-    @ViewBuilder
-    private func doneToday(_ done: WorkoutSession) -> some View {
-        let next = store.nextUp()
-        Button {
-            router.open(.session(done.id))
-        } label: {
-            HStack(alignment: .center, spacing: Space.s) {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    header("Done today", symbol: "checkmark.seal.fill", tint: Tone.goodText)
-                    Text(store.displayName(of: done))
-                        .font(.title.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
-                        .padding(.top, Space.xxs)
-                    Text(doneLine(done))
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                // The seal of a done day: a filled check that pops in once.
-                Image(systemName: "checkmark")
-                    .font(.title2.weight(.heavy))
-                    .foregroundStyle(.white)
-                    .frame(width: 56, height: 56)
-                    .background(Color.green.gradient, in: Circle())
-                    .shadow(color: .green.opacity(0.35), radius: 10, y: 4)
-                    .symbolEffect(.bounce, value: done.id)
-                    .accessibilityHidden(true)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.pressable)
-        // Same rule as the streak and the week dots: a short routine is done, but no training day yet.
-        if !TrainingDays.isTrainingDay(Date(), in: store.trainingEntries(healthEntries: health.externalWorkouts), calendar: store.calendar) {
-            Label("Doesn't count toward your streak yet (min \(store.settings.minimumMinutes) min)", systemImage: "info.circle")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        if let next {
-            HStack(spacing: 10) {
-                Label(nextText(next), systemImage: "arrow.forward.circle")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-                Spacer(minLength: 4)
-                Button("Start anyway") { start(next) }
-                    .font(.subheadline)
-                    .buttonStyle(.glass)
-            }
-        }
-    }
-
-    /// Goal met, nothing scheduled or tired muscles: a rest day, with a stretch routine instead.
-    @ViewBuilder
-    private func restDay(reason: String, suggestion: WorkoutTemplate) -> some View {
-        let next = store.nextUp()
-        VStack(alignment: .leading, spacing: Space.xs) {
-            header("Recovery", symbol: "moon.zzz.fill", tint: Tone.calmText)
-            Text("Rest day")
-                .font(.title.weight(.bold))
-                .padding(.top, Space.xxs)
-            Text(next.map(nextText) ?? "Next: \(suggestion.name)")
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Text(reason)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, Space.xxs)
-        }
-        HStack(spacing: 8) {
-            Button {
-                stretchInstead()
-            } label: {
-                Label("Stretch instead", systemImage: "figure.flexibility")
-                    .font(.subheadline.weight(.semibold))
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glass)
-            .tint(.green)
-            Button {
-                store.requestStart(suggestion, live: live, toasts: toasts)
-            } label: {
-                Label("Start \(suggestion.name)", systemImage: "play.fill")
-                    .font(.subheadline)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.glass)
-        }
-    }
-
-    private func doneLine(_ session: WorkoutSession) -> String {
-        var parts: [String] = []
-        if session.durationSeconds > 0 { parts.append(Format.minutes(session.durationSeconds)) }
-        if session.setCount > 0 {
-            parts.append("\(session.doneSetCount)/\(session.setCount) sets")
-        } else if let energy = store.displayEnergy(for: session) {
-            // Measured when the Watch recorded it, else George's estimate ("≈").
-            parts.append(energy.text)
-        }
-        return parts.isEmpty ? session.kind.displayName : parts.joined(separator: " · ")
-    }
-
-    private func nextText(_ next: GeorgeStore.NextUp) -> String {
-        "Next: \(next.name)" + (next.date.map { " · \(store.shortDay($0))" } ?? "")
-    }
-
-    private func start(_ next: GeorgeStore.NextUp) {
-        if let session = next.session {
-            live.requestStart(.session(session))
-        } else if let template = next.template {
-            store.requestStart(template, live: live, toasts: toasts)
-        }
-    }
-
-    /// Why today is a rest day (nil: it isn't). Only when the week has room to spare.
-    private func restReason(for suggestion: WorkoutTemplate) -> String? {
-        let week = store.streakSummary(healthEntries: health.externalWorkouts).thisWeek
-        if week.status == .onBreak { return "Break week – your streak is safe. Rest as long as you need." }
-        if week.neededDays == 0 {
-            return "Weekly goal met – \(week.effectiveDays) of \(week.goal) days. Rest is part of the plan."
-        }
-        let available = week.remainingDays - (week.workedOutToday ? 1 : 0)
-        guard week.neededDays < available else { return nil }
-        let more = "\(week.neededDays) more day\(week.neededDays == 1 ? "" : "s") this week"
-        if store.isUnscheduledDay(in: store.activeProgram) {
-            return "Nothing is scheduled today – \(more), with room to spare."
-        }
-        let info = readinessInfo(for: suggestion)
-        if info.score < 0.7, !info.fatigued.isEmpty, info.fresher == nil {
-            return "Muscles \(Int((info.score * 100).rounded())) % ready – recovery is training too (\(more))."
-        }
-        return nil
-    }
-
-    /// The suggestion's readiness, its tired muscles and a fresher template – worked out once per
-    /// suggestion, saved change, change of the muscle analytics and quarter hour, not twice per redraw
-    /// (with every template of the program decoded each time).
-    private func readinessInfo(for suggestion: WorkoutTemplate) -> UpNextReadinessCache.Info {
-        // At launch, until the history is in (read off the main thread), nothing is said about muscles.
-        guard muscles.historyIsReady else { return UpNextReadinessCache.Info(score: 1, fatigued: [], fresher: nil) }
-        let key = UpNextReadinessCache.Key(template: suggestion.id, revision: store.revision, engine: muscles.engineKey,
-                                           quarterHour: Int(Date().timeIntervalSinceReferenceDate / 900))
-        if let info = readinessCache.info(for: key) { return info }
-        let content = suggestion.content
-        let fatigued = muscles.fatiguedTargets(of: content, kind: suggestion.kind)
-        let score = muscles.readiness(of: content, kind: suggestion.kind)
-        // Only offered next to tired muscles.
-        let fresher = fatigued.isEmpty ? nil : fresherAlternative(to: suggestion, score: score)
-        let info = UpNextReadinessCache.Info(score: score, fatigued: fatigued, fresher: fresher)
-        readinessCache.keep(info, for: key)
-        return info
-    }
-
-    /// A short routine for the time of day, started like any template.
-    private func stretchInstead() {
-        let hour = Calendar.current.component(.hour, from: Date())
-        let id = hour < 11 ? "morning-mobility" : (hour >= 19 ? "evening-wind-down" : "hip-openers")
-        guard let routine = RoutineLibrary.routine(id: id) ?? RoutineLibrary.all.first else { return }
-        let result = store.templateForRoutine(routine, catalog: library.catalog)
-        live.requestStart(.template(result.template))
-    }
-
-    // MARK: Energy forecast
-
-    @ViewBuilder
-    private var energyForecast: some View {
-        if live.session == nil, let low = store.expectedLowEnergyDay(within: 3) {
-            Button {
-                showPlanWeek = true
-            } label: {
-                // A tendency, not a forecast: "Energy often dips around Wed – plan it lighter?"
-                let day = store.shortDay(low)
-                let when = day == "today" || day == "tomorrow" ? day : "around \(day)"
-                Label("Energy often dips \(when) – plan it lighter?", systemImage: "battery.25percent")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Tone.cautionText)
-                    .multilineTextAlignment(.leading)
-            }
-            .buttonStyle(.plain)
-        }
-    }
-
-    private func header(_ text: String, symbol: String, tint: Color) -> some View {
-        Eyebrow(text: text, symbol: symbol, tint: tint)
-    }
-
-    /// The hero: what it is about (eyebrow), the workout's name large, a line on what it holds – and
-    /// one big button. The card's colour and watermark come from the workout (`look(for:)`).
-    private func hero(
-        eyebrow: String, eyebrowSymbol: String, eyebrowTint: Color,
-        title: String, subtitle: String, progress: Double? = nil,
-        buttonTitle: String, symbol: String, onOpen: @escaping () -> Void, action: @escaping () -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: Space.l) {
-            Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    HStack(alignment: .center) {
-                        header(eyebrow, symbol: eyebrowSymbol, tint: eyebrowTint)
-                        Spacer(minLength: Space.xs)
-                        Image(systemName: "chevron.right")
-                            .font(.footnote.weight(.bold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
-                            .background(Color.primary.opacity(0.06), in: Circle())
-                            .accessibilityHidden(true)
-                    }
-                    Text(title)
-                        .font(.title.weight(.bold))
-                        .foregroundStyle(.primary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.75)
-                        .padding(.top, Space.xxs)
-                    Text(subtitle)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                    if let progress {
-                        // A running workout: how far it is, like live mode's bar.
-                        ProgressBar(progress: progress)
-                            .padding(.top, Space.xs)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.pressable)
-            .accessibilityHint("Shows the details")
-            Button(action: action) {
-                Label(buttonTitle, systemImage: symbol)
-                    .font(.headline)
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-            }
-            .buttonStyle(.glassProminent)
-            .tint(.accentColor)
-        }
-    }
-
-    /// Shown only when muscles the suggestion targets are still recovering, with a fresher alternative.
-    @ViewBuilder
-    private func readiness(for suggestion: WorkoutTemplate) -> some View {
-        let info = readinessInfo(for: suggestion)
-        if !info.fatigued.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                ReadinessHint(fatigued: info.fatigued, readiness: info.score, compact: true)
-                if let fresher = info.fresher {
-                    Button {
-                        store.requestStart(fresher.template, live: live, toasts: toasts)
-                    } label: {
-                        Label("Fresher: \(fresher.template.name) · \(Int((fresher.score * 100).rounded())) % ready", systemImage: "arrow.triangle.swap")
-                            .font(.caption.weight(.semibold))
-                    }
-                    .buttonStyle(.glass)
-                }
-            }
-        }
-    }
-
-    private func fresherAlternative(to suggestion: WorkoutTemplate, score: Double) -> (template: WorkoutTemplate, score: Double)? {
-        let others = (store.activeProgram?.orderedTemplates ?? []).filter { $0.id != suggestion.id && $0.isPlannable }
-        let scored = others.compactMap { template -> (template: WorkoutTemplate, score: Double)? in
-            let content = template.content
-            guard !muscles.plannedLoad(content, kind: template.kind).isEmpty else { return nil }
-            return (template: template, score: muscles.readiness(of: content, kind: template.kind))
-        }
-        guard let best = scored.max(by: { $0.score < $1.score }), best.score >= score + 0.15 else { return nil }
-        return best
-    }
-
-    /// Quick-start chips for the other templates of the active program.
-    @ViewBuilder
-    private func otherTemplates(excluding suggestion: WorkoutTemplate) -> some View {
-        // Empty templates (just created) aren't offered as a quick start.
-        let others = (store.activeProgram?.orderedTemplates ?? []).filter { $0.id != suggestion.id && $0.isPlannable }
-        if !others.isEmpty {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(others) { template in
-                        Button {
-                            store.requestStart(template, live: live, toasts: toasts)
-                        } label: {
-                            Label(template.name, systemImage: "play.fill")
-                                .font(.caption.weight(.semibold))
-                        }
-                        .buttonStyle(.glass)
-                    }
-                }
-            }
-            .scrollClipDisabled()
-        }
-    }
-}
-
-/// Up next's readiness numbers, kept between redraws: the rest-day check and the readiness hint asked
-/// for the same numbers on every redraw, decoding every template of the program each time.
-final class UpNextReadinessCache {
-    struct Key: Equatable {
-        var template: UUID
-        /// Saved changes (a template edited, the program changed).
-        var revision: Int
-        /// The muscle analytics (the log, the profile, other sports).
-        var engine: MuscleAnalytics.EngineKey
-        /// Muscles recover as time goes by: worked out again every quarter of an hour.
-        var quarterHour: Int
-    }
-
-    struct Info {
-        var score: Double
-        var fatigued: [MuscleFreshness]
-        var fresher: (template: WorkoutTemplate, score: Double)?
-    }
-
-    private var keptKey: Key?
-    private var kept: Info?
-
-    func info(for key: Key) -> Info? {
-        guard key == keptKey, let kept else { return nil }
-        // A fresher template deleted meanwhile is looked for again.
-        if let template = kept.fresher?.template, template.modelContext == nil || template.isDeleted { return nil }
-        return kept
-    }
-
-    func keep(_ info: Info, for key: Key) {
-        keptKey = key
-        kept = info
     }
 }

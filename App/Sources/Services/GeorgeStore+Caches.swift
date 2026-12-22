@@ -3,7 +3,7 @@ import SwiftData
 import BinisoftKit
 import GeorgeCore
 
-/// What Today, the streak card, Up next and the reminders ask for on every redraw, kept until what it
+/// What Today, the week card, Up next and the reminders ask for on every redraw, kept until what it
 /// is made of changes. Before, each redraw built a new calendar on every use (inside loops too),
 /// fetched every workout several times and ran the streak over the whole log. Used by the store only
 /// (on the main actor).
@@ -62,6 +62,41 @@ final class StoreCaches {
     var suggestions: [SuggestionKey: Suggestion] = [:]
     /// Gym and cardio units per interval (`GeorgeStore.unitCounts(in:)`), for one version of the history.
     var units: (version: Int, values: [DateInterval: UnitCounts])?
+
+    // MARK: Today (GeorgeStore+Today)
+
+    /// What Today's week, status line, energy tile and recent rows are made of: the saved data, the
+    /// history and the day.
+    struct TodayKey: Equatable {
+        var revision: Int
+        var history: Int
+        var day: Date
+    }
+
+    /// The notes on the hero's workout: per workout, saved change, muscle engine (nil until one is
+    /// ready), quarter hour (muscles recover as time goes by) and Apple Health workouts (the streak).
+    struct HeroKey: Equatable {
+        var id: UUID
+        var revision: Int
+        var engine: MuscleAnalytics.EngineKey?
+        var quarterHour: Int
+        var health: [ActivityEntry]
+    }
+
+    /// `activeProgram` – a fetch on every call – per revision.
+    var activeProgram: (revision: Int, program: Program?)?
+    /// This week's agenda, for one week and the days that count for the streak.
+    var todayWeek: (key: TodayKey, weekStart: Date, counted: Set<Date>, value: GeorgeStore.TodayWeek)?
+    var weekStatus: (key: TodayKey, health: [ActivityEntry], value: (long: String, short: String))?
+    /// A few hero workouts (the suggestion, today's plan, a fresher one) by id.
+    var heroNotes: [UUID: (key: HeroKey, value: GeorgeStore.HeroNotes)] = [:]
+    /// Each template's latest performed workout, per version of the history.
+    var lastPerformed: (history: Int, dates: [UUID: Date])?
+    var energyToday: (key: TodayKey, level: Int?)?
+    var recentPerformed: (key: TodayKey, limit: Int, sessions: [WorkoutSession])?
+    var gettingStarted: (revision: Int, value: GeorgeStore.GettingStarted)?
+    var nextUp: (key: TodayKey, value: GeorgeStore.NextUp?)?
+    var recovery: (engine: MuscleAnalytics.EngineKey, quarterHour: Int, value: GeorgeStore.RecoveryGlance)?
 }
 
 extension GeorgeStore {
@@ -172,6 +207,19 @@ extension GeorgeStore {
         AppLog.debug("Planned sessions fetched (#\(caches.plannedSessionFetches), revision \(revision), \(rows.count) rows)", category: "store")
         #endif
         return rows
+    }
+
+    /// The active program (`activeProgram`), fetched again only when something was saved: Today's
+    /// hero, its menu and the week card ask for it on every redraw.
+    func cachedActiveProgram() -> Program? {
+        if let cached = caches.activeProgram, cached.revision == revision {
+            guard let program = cached.program else { return nil }
+            // Deleted or archived meanwhile (an import that hasn't moved the revision yet): looked up again.
+            if program.modelContext != nil && !program.isDeleted && !program.isArchived { return program }
+        }
+        let program = activeProgram
+        caches.activeProgram = (revision: revision, program: program)
+        return program
     }
 
     /// The template for a day (`uncachedSuggestedTemplate`), kept per revision, program and day.

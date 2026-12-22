@@ -4,27 +4,102 @@ import TipKit
 import BinisoftKit
 import GeorgeCore
 
+// MARK: - Live clock
+
+/// The schedule every live clock redraws on: once a second, on the second the running countdown ends
+/// on (`LiveWorkoutController.tickAnchor`), so a number changes exactly when its second runs out;
+/// once a minute in low-frequency mode (Always On); and once only while paused, so a paused screen
+/// stands still instead of redrawing the same numbers.
+struct LiveTickSchedule: TimelineSchedule, Equatable {
+    var anchor: Date
+    var isPaused: Bool
+
+    func entries(from startDate: Date, mode: TimelineScheduleMode) -> Entries {
+        let step: TimeInterval = mode == .lowFrequency ? 60 : 1
+        // The last boundary at or before the start, on the anchor's fraction of a second.
+        let steps = (startDate.timeIntervalSince(anchor) / step).rounded(.down)
+        return Entries(upcoming: anchor.addingTimeInterval(steps * step), step: isPaused ? nil : step)
+    }
+
+    struct Entries: Sequence, IteratorProtocol {
+        var upcoming: Date?
+        let step: TimeInterval?
+
+        mutating func next() -> Date? {
+            guard let date = upcoming else { return nil }
+            upcoming = step.map { date.addingTimeInterval($0) }
+            return date
+        }
+    }
+}
+
+extension LiveWorkoutController {
+    /// The schedule live mode's clocks redraw on right now.
+    var tickSchedule: LiveTickSchedule { LiveTickSchedule(anchor: tickAnchor, isPaused: isPaused) }
+}
+
+/// Whole seconds as the live clocks show them. A tick lands on the boundary itself, where the
+/// difference of two dates can come out a hair short or long – the margin keeps the number steady.
+enum LiveSeconds {
+    /// Seconds left of a countdown (rounded up: "0:01" until it is over).
+    static func left(_ seconds: Double) -> Int { max(0, Int((seconds - 0.01).rounded(.up))) }
+    /// Seconds gone on a clock that counts up.
+    static func gone(_ seconds: Double) -> Int { max(0, Int((seconds + 0.01).rounded(.down))) }
+}
+
+extension LiveWorkoutController.Lateness {
+    /// The words' colour: accent on time, orange late, red very late.
+    var textTint: Color {
+        switch self {
+        case .onTime: return .accentColor
+        case .late: return Tone.cautionText
+        case .veryLate: return Tone.badText
+        }
+    }
+
+    /// The ring's colour (a stroke, so the plain status colours).
+    var ringTint: Color {
+        switch self {
+        case .onTime: return .accentColor
+        case .late: return Tone.warning
+        case .veryLate: return .red
+        }
+    }
+}
+
 // MARK: - Coach bar (bottom of live mode)
 
-/// The bar at the bottom of live mode, one per phase:
-/// - resting: the rest ring, what's up next, Start now
-/// - ready: NOW + the set, how long you've been waiting against the planned rest, big Start
-/// - working: the set's timer (a countdown for timed sets), Done
-/// Tap it (or swipe up) for the full panel with pace, controls and what's next.
+/// The bar at the bottom of live mode: one eyebrow and one name, one big number and one line, and the
+/// one primary in a ring that shows how far the state has run.
+/// - resting: the rest left (teal) with −15 s / +15 s, what's up next, Start
+/// - ready: NOW (GET READY before the first set) and how late the set is against the planned rest
+/// - working: the set's time, or a hold's countdown, and Done
+/// - paused: the frozen workout clock and Resume
+/// While the page in view runs the countdown itself (a cardio phase, a hold), the bar only says what
+/// comes next. Tap it (or swipe up) for the full panel with pace, controls and what's next.
 struct CoachBar: View {
     let onExpand: () -> Void
     let onFinish: () -> Void
+    /// False while the page in view shows the running countdown: the time is on screen once.
+    var showsClock = true
     @Environment(LiveWorkoutController.self) private var live
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(Prefs.startButton) private var startButtonOn = true
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
-            content(at: context.date)
+        Group {
+            if live.currentSet == nil {
+                finishBar
+            } else {
+                TimelineView(live.tickSchedule) { context in
+                    bar(at: context.date)
+                }
+            }
         }
         .background {
-            // ␣ starts or completes the current set on a keyboard (Mac, iPad); paused, it resumes.
-            Button("") { live.primaryAction() }
+            // ␣ drives the primary on a keyboard (Mac, iPad): start, done, resume, start the cardio.
+            Button("") { primary() }
                 .keyboardShortcut(.space, modifiers: [])
                 .opacity(0)
                 .accessibilityHidden(true)
@@ -36,201 +111,451 @@ struct CoachBar: View {
         )
     }
 
+    // MARK: States without a set
+
     @ViewBuilder
-    private func content(at date: Date) -> some View {
-        if live.currentSet == nil {
-            if live.content.isEmpty {
-                // An empty workout: add exercises, or just track the time and finish.
-                HStack(spacing: 10) {
-                    Button(action: onFinish) {
-                        Label("Finish", systemImage: "flag.checkered")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                    }
-                    .buttonStyle(.glass)
-                    Button {
-                        live.requestAddExercise = true
-                    } label: {
-                        Label("Add Exercise", systemImage: "plus")
-                            .font(.headline)
-                            .frame(maxWidth: .infinity, minHeight: 52)
-                    }
-                    .buttonStyle(.glassProminent)
-                }
-            } else {
+    private var finishBar: some View {
+        if live.content.isEmpty {
+            // An empty workout: add exercises, or just track the time and finish.
+            HStack(spacing: 10) {
                 Button(action: onFinish) {
-                    Label("Finish Workout", systemImage: "flag.checkered")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 52)
+                    Label("Finish", systemImage: "flag.checkered")
+                        .frame(minHeight: 32)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(.green)
+                .buttonStyle(.georgeSecondary(.rounded))
+                Button {
+                    live.requestAddExercise = true
+                } label: {
+                    Label("Add Exercise", systemImage: "plus")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 52)
+                }
+                .primaryActionStyle()
             }
         } else {
-            let snapshot = live.paceSnapshot(at: date)
-            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
-            layout {
-                Button(action: onExpand) {
-                    HStack(spacing: 12) {
-                        PhaseRing(date: date)
-                            .frame(width: 58, height: 58)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(headline(at: date))
-                                .font(.caption.weight(.heavy))
-                                .foregroundStyle(tint(snapshot))
-                                .lineLimit(1)
-                            Text(live.currentItem?.displayName ?? "")
-                                .font(.headline)
-                                .foregroundStyle(.primary)
-                                .lineLimit(2)
-                            Text(setLine)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                            if let detail = detail(at: date, snapshot: snapshot) {
-                                // The long form when it fits, otherwise the short one – never "…".
-                                ViewThatFits(in: .horizontal) {
-                                    Text(detail.long)
-                                    Text(detail.short)
-                                }
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+            // Every set is done: the one thing left, in the accent like every primary.
+            Button(action: onFinish) {
+                Label("Finish Workout", systemImage: "flag.checkered")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 52)
+            }
+            .primaryActionStyle()
+        }
+    }
+
+    // MARK: The bar
+
+    /// What the bar shows at one moment.
+    private struct Readout {
+        var eyebrow: String
+        var eyebrowTint: Color = .accentColor
+        /// "A2" before the name when a superset hands over to its next exercise.
+        var letter: String? = nil
+        var name: String
+        /// The one big number and its colour; nil shows none.
+        var number: String? = nil
+        var numberTint: Color = .primary
+        var countsDown = false
+        /// The long form when it fits, otherwise the short one – never "…".
+        var line: (long: String, short: String)? = nil
+        /// The ring around the primary (0…1); nil draws none.
+        var progress: Double? = nil
+        var ringTint: Color = .accentColor
+        /// Resting: eyebrow and name share a line, ±15 s sit next to the number.
+        var resting = false
+    }
+
+    @ViewBuilder
+    private func bar(at date: Date) -> some View {
+        let readout = readout(at: date)
+        Group {
+            if typeSize.isAccessibilitySize {
+                // Large text: one column, a full-width primary, a bar instead of the ring.
+                VStack(alignment: .leading, spacing: 10) {
+                    texts(readout)
+                    if readout.resting { restButtons }
+                    if let progress = readout.progress {
+                        ProgressBar(progress: progress, tint: readout.ringTint, height: 6, animated: false)
+                            .accessibilityHidden(true)
+                    }
+                    primaryButton(fullWidth: true)
+                }
+                .padding(14)
+            } else {
+                HStack(spacing: 12) {
+                    texts(readout)
+                    primaryButton(fullWidth: false)
+                        .overlay {
+                            if let progress = readout.progress {
+                                ProgressRing(progress: progress, tint: readout.ringTint, lineWidth: 4)
+                                    .padding(-7)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
                             }
                         }
-                        .fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                    }
-                    .contentShape(Rectangle())
+                        .padding(7)
                 }
-                .buttonStyle(.plain)
-                .accessibilityHint("Shows pace, controls and what's next")
-
-                primaryButton
-                    .frame(maxWidth: typeSize.isAccessibilitySize ? .infinity : nil)
+                .padding(.leading, 16)
+                .padding(.trailing, 8)
+                .padding(.vertical, 6)
             }
-            .padding(12)
-            .floatingGlass(cornerRadius: 28, tint: live.isPaused ? .gray : (live.phase == .resting ? .teal : nil))
+        }
+        .floatingGlass(cornerRadius: 28)
+        // The number and the ring step once a second without animating; only a new state (a rest
+        // starts or changes, a set or hold starts, pause) rolls the number and eases the ring.
+        .animation(reduceMotion ? nil : .snappy, value: segmentKey)
+    }
+
+    private func texts(_ readout: Readout) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            if readout.resting {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    eyebrow(readout)
+                    name(readout)
+                }
+            } else {
+                eyebrow(readout)
+                HStack(spacing: 6) {
+                    if let letter = readout.letter {
+                        GroupLetterCapsule(text: letter)
+                    }
+                    name(readout)
+                }
+            }
+            if let number = readout.number {
+                HStack(spacing: 8) {
+                    Text(number)
+                        .font(.glanceNumber)
+                        .monospacedDigit()
+                        .foregroundStyle(readout.numberTint)
+                        .contentTransition(.numericText(countsDown: readout.countsDown))
+                        .lineLimit(1)
+                        .fixedSize()
+                    if readout.resting && !typeSize.isAccessibilitySize {
+                        Spacer(minLength: 4)
+                        restButtons
+                    }
+                }
+            }
+            if let line = readout.line {
+                ViewThatFits(in: .horizontal) {
+                    Text(line.long)
+                    Text(line.short)
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onExpand)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Pace and controls", onExpand)
+    }
+
+    private func eyebrow(_ readout: Readout) -> some View {
+        Text(readout.eyebrow)
+            .font(.caption2.weight(.heavy))
+            .tracking(0.5)
+            .foregroundStyle(readout.eyebrowTint)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .fixedSize(horizontal: readout.resting, vertical: false)
+    }
+
+    private func name(_ readout: Readout) -> some View {
+        Text(readout.name)
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+    }
+
+    /// −15 s and +15 s while resting: quiet capsules next to the number (the short labels when tight).
+    private var restButtons: some View {
+        ViewThatFits(in: .horizontal) {
+            restButtonPair(minus: "−15 s", plus: "+15 s")
+            restButtonPair(minus: "−15", plus: "+15")
+        }
+    }
+
+    private func restButtonPair(minus: String, plus: String) -> some View {
+        HStack(spacing: 6) {
+            Button(minus) { live.addRest(-15) }
+                .accessibilityLabel("15 seconds less rest")
+            Button(plus) { live.addRest(15) }
+                .accessibilityLabel("15 seconds more rest")
+        }
+        .buttonStyle(.georgeSecondary)
+        .fixedSize()
+    }
+
+    /// The bar's one primary – what Space does too.
+    private func primary() {
+        if live.isPaused {
+            live.resume()
+        } else if live.partTransition != nil {
+            live.startCardio()
+        } else {
+            live.primaryAction()
         }
     }
 
     @ViewBuilder
-    private var primaryButton: some View {
+    private func primaryButton(fullWidth: Bool) -> some View {
         let _ = startButtonOn
+        let style = CoachPrimaryStyle(fullWidth: fullWidth)
         if live.isPaused {
-            Button {
-                live.resume()
-            } label: {
-                buttonLabel("play.fill", "Resume")
-            }
-            .buttonStyle(.glassProminent)
-            .accessibilityLabel("Resume the workout")
+            Button(action: primary) { Label("Resume", systemImage: "play.fill") }
+                .buttonStyle(style)
+                .accessibilityLabel("Resume the workout")
+        } else if live.partTransition != nil {
+            Button(action: primary) { Label("Start Cardio", systemImage: "play.fill") }
+                .buttonStyle(style)
+                .accessibilityLabel("Start the cardio")
         } else if live.primaryIsStart {
-            Button {
-                live.primaryAction()
-            } label: {
-                buttonLabel("play.fill", "Start")
-            }
-            .buttonStyle(.glassProminent)
-            .tint(live.phase == .resting ? .teal : .accentColor)
-            .accessibilityLabel(live.phase == .resting ? "Skip rest and start the set" : "Start the set")
-            .popoverTip(GeorgeTips.CoachStartTip())
+            Button(action: primary) { Label("Start", systemImage: "play.fill") }
+                .buttonStyle(style)
+                .accessibilityLabel(live.phase == .resting ? "Skip rest and start the set" : "Start the set")
+                .popoverTip(GeorgeTips.CoachStartTip())
         } else {
-            Button {
-                live.primaryAction()
-            } label: {
-                buttonLabel("checkmark", "Done")
-            }
-            .buttonStyle(.glassProminent)
-            .accessibilityLabel("Mark set done")
+            Button(action: primary) { Label("Done", systemImage: "checkmark") }
+                .buttonStyle(style)
+                .accessibilityLabel("Mark set done")
         }
     }
 
-    private func buttonLabel(_ symbol: String, _ title: String) -> some View {
-        VStack(spacing: 0) {
-            Image(systemName: symbol).font(.headline.weight(.heavy))
-            Text(title).font(.caption.weight(.bold))
+    /// Changes only when the state really changes, not with every tick.
+    private var segmentKey: String {
+        [
+            live.restEndsAt.map { "\($0.timeIntervalSinceReferenceDate)" } ?? "-",
+            live.timedSetEndsAt.map { "\($0.timeIntervalSinceReferenceDate)" } ?? "-",
+            live.currentSet?.id.uuidString ?? "-",
+            live.isPaused ? "paused" : "running",
+            "\(live.timedSide ?? 0)",
+            "\(live.phase)",
+        ].joined(separator: "|")
+    }
+
+    // MARK: What it says
+
+    private func readout(at date: Date) -> Readout {
+        let name = live.currentItem?.displayName ?? ""
+        if live.isPaused {
+            return Readout(eyebrow: GlanceCopy.paused, eyebrowTint: .secondary, name: name,
+                           number: Format.clock(Int(live.elapsed(at: date))), numberTint: .secondary,
+                           line: (long: "Clock and rest stopped", short: "Stopped"))
         }
-        .frame(minWidth: 64, minHeight: 58)
-    }
-
-    /// "set 2 of 4 · 8 × 60 kg"; in a superset, circuit or interval "Round 2 of 4 · …"; a cardio
-    /// phase "Round 2 of 4 · 4:00 · RPE 7–8".
-    private var setLine: String {
-        guard let item = live.currentItem, let set = live.currentSet else { return "" }
-        return LiveLines.setLine(item: item, set: set, ref: live.currentRef, live: live)
-    }
-
-    private func headline(at date: Date) -> String {
-        if live.isPaused { return "PAUSED" }
-        switch live.phase {
-        case .resting: return live.restRemaining(at: date) <= 10 ? "GET READY · UP NEXT" : "REST · UP NEXT"
-        case .ready: return "NOW"
-        case .working:
-            if let end = live.timedSetEndsAt {
-                let total = max(0, end.timeIntervalSince(date))
-                if let side = live.timedSide, let target = live.timedTarget {
-                    // The side that's running, the same number as the ring.
-                    let sideLeft = max(0, total - (side == 1 ? Double(target) / 2 : 0))
-                    return "SIDE \(side) OF 2 · \(Format.clock(Int(sideLeft.rounded(.up)))) LEFT"
-                }
-                return "\(Format.clock(Int(total.rounded(.up)))) LEFT"
-            }
-            return "IN PROGRESS"
+        if let transition = live.partTransition {
+            var readout = Readout(eyebrow: GlanceCopy.nextPart, name: transition.title)
+            if !transition.detail.isEmpty { readout.line = (long: transition.detail, short: transition.detail) }
+            return readout
         }
-    }
-
-    private func detail(at date: Date, snapshot: LiveWorkoutController.PaceSnapshot) -> (long: String, short: String)? {
-        if live.isPaused { return ("Clock and rest stopped", "Stopped") }
+        // The page shows the countdown: the bar says what follows it (a rest stays here, with ±15 s).
+        if !showsClock, live.phase != .resting {
+            return Readout(eyebrow: GlanceCopy.next, eyebrowTint: .secondary, name: nextLine)
+        }
         switch live.phase {
         case .resting:
-            let text = "Rest \(Format.clock(live.restRemaining(at: date))) of \(Format.clock(live.restTotal))"
-            return (text, text)
-        case .ready:
-            guard snapshot.plannedRest > 0 else { return live.primaryIsStart ? ("Tap Start when you begin", "Tap Start") : nil }
-            let planned = "Planned rest \(Format.clock(Int(snapshot.plannedRest)))"
-            // The running total only when it matters – the full pace is in the panel.
-            if abs(snapshot.totalDelta) >= 60 {
-                let delta = "\(Format.clock(Int(abs(snapshot.totalDelta).rounded()))) \(snapshot.totalDelta > 0 ? "behind" : "ahead")"
-                return ("\(planned) · \(delta)", "Rest \(Format.clock(Int(snapshot.plannedRest))) · \(delta)")
-            }
-            return (planned, planned)
+            let left = LiveSeconds.left(live.restEndsAt.map { $0.timeIntervalSince(date) } ?? 0)
+            return Readout(eyebrow: GlanceCopy.restUpNext, eyebrowTint: Tone.rest, name: name,
+                           number: Format.clock(left), numberTint: Tone.rest, countsDown: true, line: positionLine,
+                           progress: Double(left) / Double(max(1, live.restTotal)), ringTint: Tone.rest, resting: true)
         case .working:
-            // A running phase: what follows it (the chain moves on by itself).
-            if live.currentItem?.phase != nil, let ref = live.currentRef {
-                guard let next = live.content.chainedPhase(after: ref), let item = live.content.item(at: next),
-                      let set = live.content.set(at: next) else { return ("Last phase", "Last phase") }
-                let text = "Next: \(item.displayName) \(Format.clock(set.targetSeconds ?? 0))"
-                return (text, text)
-            }
-            let text = "Working \(Format.clock(Int(live.pace.workingSeconds(at: date))))"
-            return (text, text)
+            return workingReadout(name: name, at: date)
+        case .ready:
+            return readyReadout(name: name, at: date)
         }
     }
 
-    private func tint(_ snapshot: LiveWorkoutController.PaceSnapshot) -> Color {
-        if live.isPaused { return .secondary }
-        switch live.phase {
-        case .resting: return .teal
-        case .working: return .accentColor
-        case .ready:
-            // NOW is always the accent colour; only lateness is tinted.
-            let waiting = snapshot.waitingDelta ?? 0
-            if waiting > 60 { return .red }
-            if waiting > 0 { return .orange }
-            return .accentColor
+    private func workingReadout(name: String, at date: Date) -> Readout {
+        if let item = live.currentItem, let end = live.timedSetEndsAt, let total = live.timedTarget {
+            let left = end.timeIntervalSince(date)
+            if let side = live.timedSide {
+                // Per side: the number and the ring show the side that's running.
+                let perSide = Double(total) / 2
+                let sideLeft = max(0, left - (side == 1 ? perSide : 0))
+                return Readout(eyebrow: GlanceCopy.side(side, of: 2), eyebrowTint: Tone.work, name: name,
+                               number: Format.clock(LiveSeconds.left(sideLeft)), numberTint: Tone.work, countsDown: true,
+                               line: (long: "George says when to switch", short: "Switch at zero"),
+                               progress: sideLeft / max(1, perSide), ringTint: Tone.work)
+            }
+            let isPhase = item.phase != nil
+            return Readout(eyebrow: isPhase ? phaseEyebrow : GlanceCopy.hold, eyebrowTint: Tone.work, name: name,
+                           number: Format.clock(LiveSeconds.left(left)), numberTint: Tone.work, countsDown: true,
+                           line: isPhase ? (long: "Next: " + nextLine, short: nextLine) : (long: "Ticks itself off at zero", short: "Ticks off at zero"),
+                           progress: max(0, left) / Double(max(1, total)), ringTint: Tone.work)
+        }
+        let working = live.pace.workingSeconds(at: date)
+        let expected = live.currentItem.flatMap { item in live.currentSet.map { PaceTracker.workSeconds(for: $0, item: item) } } ?? 45
+        let label = setLabel
+        return Readout(eyebrow: GlanceCopy.setInProgress, eyebrowTint: Tone.work, name: name,
+                       number: Format.clock(LiveSeconds.gone(working)), numberTint: Tone.work,
+                       line: label.isEmpty ? (long: "Tap Done when finished", short: "Tap Done") : (long: "\(label) · Tap Done when finished", short: label),
+                       progress: min(1, working / max(1, expected)), ringTint: Tone.work)
+    }
+
+    private func readyReadout(name: String, at date: Date) -> Readout {
+        let label = setLabel
+        // A superset hands over within its round: straight on to the next exercise.
+        if let letter = handoffLetter {
+            var readout = Readout(eyebrow: GlanceCopy.nextInRound, letter: letter, name: name,
+                                  line: (long: label.isEmpty ? "Straight on" : "Straight on · \(label)", short: "Straight on"))
+            if let waiting = live.waitingDelta(at: date) { lateness(waiting, into: &readout) }
+            return readout
+        }
+        guard let waiting = live.waitingDelta(at: date) else {
+            // Nothing done yet (or nothing to measure the wait against): get ready.
+            let first = live.content.completedSets == 0
+            // After the first set the eyebrow names the position already: the line is the numbers.
+            let line = first || label.isEmpty ? positionLine : (long: label, short: label)
+            return Readout(eyebrow: first ? GlanceCopy.getReady : nowEyebrow, name: name, line: line)
+        }
+        // The eyebrow names the set already: the line is its numbers and the planned rest.
+        let planned = live.plannedRestBeforeCurrent
+        var readout = Readout(eyebrow: nowEyebrow, name: name)
+        if label.isEmpty {
+            readout.line = positionLine
+        } else if planned > 0 {
+            readout.line = (long: "\(label) · Rest \(Format.clock(Int(planned))) planned", short: label)
+        } else {
+            readout.line = (long: label, short: label)
+        }
+        lateness(waiting, into: &readout)
+        return readout
+    }
+
+    /// The wait against the planned rest: what's left of it (accent), then how far over – accent
+    /// within today's slack, orange past it, red 90 s on (the spoken nudges' steps).
+    private func lateness(_ waiting: Double, into readout: inout Readout) {
+        let planned = live.plannedRestBeforeCurrent
+        if waiting < 0 {
+            let left = LiveSeconds.left(-waiting)
+            readout.number = Format.clock(left)
+            readout.numberTint = .accentColor
+            readout.countsDown = true
+            readout.progress = planned > 0 ? Double(left) / planned : nil
+            readout.ringTint = .accentColor
+        } else {
+            let lateness = live.lateness(waiting: waiting)
+            readout.number = "+" + Format.clock(LiveSeconds.gone(waiting))
+            readout.numberTint = lateness.textTint
+            readout.progress = 1
+            readout.ringTint = lateness.ringTint
+        }
+    }
+
+    // MARK: Lines
+
+    /// "8 × 60 kg"; a cardio phase its time ("4:00").
+    private var setLabel: String {
+        guard let item = live.currentItem, let set = live.currentSet else { return "" }
+        if item.phase != nil {
+            let seconds = set.targetSeconds ?? set.seconds ?? 0
+            return seconds > 0 ? Format.clock(seconds) : ""
+        }
+        let label = set.label(mode: item.mode, unit: live.unit)
+        return label == "—" ? "" : label
+    }
+
+    /// "Set 2 of 4 · 8 × 60 kg"; in a superset, circuit or interval "Round 2 of 4 · …".
+    private var positionLine: (long: String, short: String)? {
+        guard let item = live.currentItem, let set = live.currentSet else { return nil }
+        let long = LiveLines.setLine(item: item, set: set, ref: live.currentRef, live: live).capitalizedFirst
+        guard !long.isEmpty else { return nil }
+        let short = setLabel
+        return (long, short.isEmpty ? long : short)
+    }
+
+    /// "NOW · SET 2 OF 4", "NOW · WARM-UP", "NOW · DROP SET"; in a superset or circuit its round.
+    private var nowEyebrow: String {
+        guard let item = live.currentItem, let set = live.currentSet else { return GlanceCopy.getReady }
+        let round = live.currentRef.flatMap { live.content.roundPosition(of: $0) }
+        return LiveLines.nowEyebrow(item: item, set: set, round: round)
+    }
+
+    /// A running phase: "NOW · ROUND 2 OF 4", or "NOW".
+    private var phaseEyebrow: String {
+        let round = live.currentRef.flatMap { live.content.roundPosition(of: $0) }.flatMap { CoachScript.roundText($0.round, of: $0.count) }
+        return round.map { "NOW · \($0.uppercased())" } ?? "NOW"
+    }
+
+    /// What follows the current set: "Active recovery · 3:00" (the next phase of the chain), "Lizard
+    /// Pose · 45s", or that it's the last one.
+    private var nextLine: String {
+        if live.currentItem?.phase != nil, let ref = live.currentRef {
+            guard let next = live.content.chainedPhase(after: ref), let item = live.content.item(at: next),
+                  let set = live.content.set(at: next) else { return "Last phase" }
+            let seconds = set.targetSeconds ?? set.seconds ?? 0
+            return seconds > 0 ? "\(item.displayName) · \(Format.clock(seconds))" : item.displayName
+        }
+        guard let next = live.upNext else { return "Last one" }
+        let label = next.set.label(mode: next.item.mode, unit: live.unit)
+        return label.isEmpty || label == "—" ? next.item.displayName : "\(next.item.displayName) · \(label)"
+    }
+
+    /// "A2" when the last set was done in the same superset round as the one that's due and no rest
+    /// lies between them.
+    private var handoffLetter: String? {
+        guard live.plannedRestBeforeCurrent == 0, let current = live.currentRef, let lastID = live.lastCompletedSetID,
+              let last = live.content.locate(setID: lastID), last.blockIndex == current.blockIndex,
+              let round = live.content.roundPosition(of: current)?.round,
+              live.content.roundPosition(of: last)?.round == round else { return nil }
+        return LiveLines.slotLetter(of: current, in: live.content)
+    }
+}
+
+/// The coach bar's one primary: a 64-pt accent circle (the state's ring sits around it), or – with
+/// large text – a full-width accent capsule with its title.
+private struct CoachPrimaryStyle: ButtonStyle {
+    var fullWidth = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        PrimaryBody(configuration: configuration, fullWidth: fullWidth)
+    }
+
+    private struct PrimaryBody: View {
+        let configuration: ButtonStyleConfiguration
+        let fullWidth: Bool
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        var body: some View {
+            Group {
+                if fullWidth {
+                    configuration.label
+                        .labelStyle(.titleAndIcon)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 56)
+                        .background(Capsule().fill(Color.accentColor))
+                        .contentShape(Capsule())
+                } else {
+                    configuration.label
+                        .labelStyle(.iconOnly)
+                        .font(.title2.weight(.bold))
+                        .frame(width: 64, height: 64)
+                        .background(Circle().fill(Color.accentColor))
+                        .contentShape(Circle())
+                }
+            }
+            .foregroundStyle(.white)
+            .opacity(configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
+            .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
         }
     }
 }
 
-/// The ring in the coach bar and the panel: the rest countdown, a timed set's countdown, the time a
-/// set has been going, or – while waiting – the rest left, then the time over it.
+/// The ring in the panel and on a page's dial: the rest countdown, a timed set's countdown, the time
+/// a set has been going, or – while waiting – the rest left, then the time over it.
 struct PhaseRing: View {
     let date: Date
     var lineWidth: CGFloat = 6
     var large = false
+    /// False on a page's own dial: a rest runs in the coach bar; the dial keeps the set's own time.
+    var showsRest = true
     @Environment(LiveWorkoutController.self) private var live
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let state = ringState
@@ -238,9 +563,8 @@ struct PhaseRing: View {
             ProgressRing(progress: state.progress, tint: state.tint, lineWidth: lineWidth)
             VStack(spacing: 0) {
                 Text(state.text)
-                    .font(large ? .system(.largeTitle, design: .rounded).weight(.bold) : .subheadline.weight(.bold))
+                    .font(large ? .glanceNumber : .subheadline.weight(.bold))
                     .monospacedDigit()
-                    .contentTransition(.numericText(countsDown: state.countsDown))
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
                 if large {
@@ -251,7 +575,8 @@ struct PhaseRing: View {
             }
             .padding(lineWidth + 4)
         }
-        .animation(.easeInOut(duration: 0.3), value: state.progress)
+        // The big ring eases from second to second; small ones step (they redraw once a second).
+        .animation(large && !reduceMotion ? .easeInOut(duration: 0.3) : nil, value: state.progress)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(state.text) \(state.caption)")
     }
@@ -261,18 +586,22 @@ struct PhaseRing: View {
         var text: String
         var caption: String
         var tint: Color
-        var countsDown: Bool
     }
 
     private var ringState: RingState {
         if live.isPaused {
-            return RingState(progress: 1, text: "II", caption: "paused", tint: .gray, countsDown: false)
+            // A hold or phase paused mid-way keeps what was left of it, in grey.
+            if let left = live.timedRemaining(at: date) {
+                let total = Double(max(1, live.timedTarget ?? 1))
+                return RingState(progress: min(1, left / total), text: Format.clock(LiveSeconds.left(left)), caption: "paused", tint: .gray)
+            }
+            return RingState(progress: 1, text: "II", caption: "paused", tint: .gray)
         }
         switch live.phase {
-        case .resting:
-            let remaining = live.restRemaining(at: date)
+        case .resting where showsRest:
+            let remaining = LiveSeconds.left(live.restEndsAt.map { $0.timeIntervalSince(date) } ?? 0)
             return RingState(progress: Double(remaining) / Double(max(1, live.restTotal)), text: Format.clock(remaining),
-                             caption: "rest", tint: remaining <= 10 ? .accentColor : .teal, countsDown: true)
+                             caption: "rest", tint: Tone.rest)
         case .working:
             if let end = live.timedSetEndsAt, let total = live.timedTarget {
                 let left = max(0, end.timeIntervalSince(date))
@@ -280,50 +609,49 @@ struct PhaseRing: View {
                     // Per side: the ring and the number show the side that's running.
                     let perSide = Double(total) / 2
                     let sideLeft = max(0, left - (side == 1 ? perSide : 0))
-                    return RingState(progress: sideLeft / max(1, perSide), text: Format.clock(Int(sideLeft.rounded(.up))),
-                                     caption: "side \(side) of 2", tint: sideLeft <= 10 ? .orange : .accentColor, countsDown: true)
+                    return RingState(progress: sideLeft / max(1, perSide), text: Format.clock(LiveSeconds.left(sideLeft)),
+                                     caption: "side \(side) of 2", tint: Tone.work)
                 }
-                return RingState(progress: left / Double(max(1, total)), text: Format.clock(Int(left.rounded(.up))),
-                                 caption: "left", tint: left <= 10 ? .orange : .accentColor, countsDown: true)
+                return RingState(progress: left / Double(max(1, total)), text: Format.clock(LiveSeconds.left(left)),
+                                 caption: "left", tint: Tone.work)
             }
             let working = live.pace.workingSeconds(at: date)
             let expected = live.currentItem.flatMap { item in live.currentSet.map { PaceTracker.workSeconds(for: $0, item: item) } } ?? 45
-            return RingState(progress: min(1, working / max(1, expected)), text: Format.clock(Int(working)),
-                             caption: "working", tint: working > expected * 1.5 ? .orange : .accentColor, countsDown: false)
-        case .ready:
+            return RingState(progress: min(1, working / max(1, expected)), text: Format.clock(LiveSeconds.gone(working)),
+                             caption: "working", tint: working > expected * 1.5 ? Tone.warning : Tone.work)
+        case .ready, .resting:
             let planned = live.plannedRestBeforeCurrent
-            if planned > 0, let waiting = live.pace.waitingDelta(at: date, plannedRest: planned) {
+            if live.phase == .ready, planned > 0, let waiting = live.waitingDelta(at: date) {
                 if waiting <= 0 {
                     // Still within the planned rest: keep counting down.
-                    let left = -waiting
-                    return RingState(progress: left / planned, text: Format.clock(Int(left.rounded(.up))),
-                                     caption: "rest left", tint: .accentColor, countsDown: true)
+                    let left = LiveSeconds.left(-waiting)
+                    return RingState(progress: Double(left) / planned, text: Format.clock(left), caption: "rest left", tint: .accentColor)
                 }
-                // Over the planned rest: one number – how much over.
-                return RingState(progress: 1, text: "+" + Format.clock(Int(waiting)), caption: "over rest",
-                                 tint: waiting > 60 ? .red : .orange, countsDown: false)
+                // Over the planned rest: one number – how much over, coloured by today's slack.
+                return RingState(progress: 1, text: "+" + Format.clock(LiveSeconds.gone(waiting)), caption: "over rest",
+                                 tint: live.lateness(waiting: waiting).ringTint)
             }
             if let target = live.timedTarget {
-                return RingState(progress: 1, text: Format.clock(target), caption: "ready", tint: .accentColor, countsDown: false)
+                return RingState(progress: 1, text: Format.clock(target), caption: "ready", tint: Tone.work)
             }
-            return RingState(progress: 1, text: "GO", caption: "ready", tint: .accentColor, countsDown: false)
+            return RingState(progress: 1, text: "GO", caption: "ready", tint: .accentColor)
         }
     }
 }
 
-/// A timed set (warm-up bike, plank, hold) in the exercise card: the countdown as a big ring with
-/// Start, or – while it runs – the time left.
+/// A timed set (warm-up bike, plank, hold) in the exercise card: its time as a ring – the target
+/// before it starts (the coach bar's primary starts it), the time left while it runs.
 struct TimedSetDial: View {
     let item: WorkoutItem
     let set: WorkoutSet
     @Environment(LiveWorkoutController.self) private var live
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.5)) { context in
+        TimelineView(live.tickSchedule) { context in
             HStack(spacing: 16) {
-                PhaseRing(date: context.date, lineWidth: 8)
+                PhaseRing(date: context.date, lineWidth: 8, showsRest: false)
                     .frame(width: 92, height: 92)
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 4) {
                     if live.phase == .working, live.timedSetEndsAt != nil {
                         if let side = live.timedSide {
                             Text(side == 1 ? "Side 1 of 2" : "Side 2 of 2 – switched")
@@ -342,20 +670,20 @@ struct TimedSetDial: View {
                         Text("\(Format.clock(set.targetSeconds ?? set.seconds ?? 0))\(item.perSide ? " each side" : "")")
                             .font(.title3.weight(.bold))
                             .monospacedDigit()
-                        Button {
-                            // Paused: carries on (a paused hold continues where it stopped).
-                            if live.isPaused { live.resume() } else { live.startSet() }
-                        } label: {
-                            Label(live.isPaused ? "Resume" : "Start timer", systemImage: "play.fill")
-                                .font(.subheadline.weight(.semibold))
-                                .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.glassProminent)
+                        Text(caption)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 Spacer(minLength: 0)
             }
         }
+    }
+
+    /// Where its timer starts: the coach bar's primary below.
+    private var caption: String {
+        if live.isPaused { return "Paused – Resume below" }
+        return live.primaryIsStart ? "Start below" : "Tap Done below when held"
     }
 }
 
@@ -365,6 +693,11 @@ struct TimedSetDial: View {
 /// many more reps were possible. Both feed the muscle model and the next weight suggestion.
 struct FeedbackCard: View {
     let request: LiveWorkoutController.EffortRequest
+    /// Undo for the tick that asked (the exercise's last set): the card covers the Undo pill, so it
+    /// carries the Undo itself.
+    var onUndo: (() -> Void)? = nil
+    /// The tick's words ("Bench Press · last set done") for VoiceOver's "Undo …".
+    var undoText: String = ""
     @Environment(LiveWorkoutController.self) private var live
 
     private struct Choice: Identifiable {
@@ -384,7 +717,7 @@ struct FeedbackCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 8) {
+            HStack(alignment: .center, spacing: 4) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(request.itemName) done")
                         .font(.subheadline.weight(.bold))
@@ -392,37 +725,41 @@ struct FeedbackCard: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let onUndo {
+                    LiveUndoButton(text: undoText, action: onUndo)
+                }
                 Menu {
                     Button { live.skipFeedbackForThisWorkout() } label: { Label("Not in This Workout", systemImage: "moon.zzz") }
                     Button { live.stopAskingFeedback() } label: { Label("Stop Asking (Settings → Coach)", systemImage: "bell.slash") }
                 } label: {
+                    // Drawn like `.georgeIcon` (a menu's label doesn't take every button style).
                     Image(systemName: "ellipsis")
-                        .font(.caption.weight(.bold))
-                        .frame(width: 32, height: 32)
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Ground.raised))
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
                 .accessibilityLabel("Question options")
                 Button {
                     live.closeFeedback()
                 } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .frame(width: 32, height: 32)
+                    Label("Close", systemImage: "xmark")
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Close")
+                .buttonStyle(.georgeIcon)
             }
             HStack(spacing: 6) {
                 if showsFatigue {
                     ForEach(fatigueChoices) { choice in
-                        chip(title: choice.title, caption: choice.caption) { live.recordFatigue(Double(choice.id) / 4) }
+                        choiceButton(title: choice.title, caption: choice.caption) { live.recordFatigue(Double(choice.id) / 4) }
                     }
                 } else {
                     ForEach(repChoices) { choice in
-                        chip(title: choice.title, caption: nil) { live.recordReps(inReserve: choice.id) }
+                        choiceButton(title: choice.title, caption: nil) { live.recordReps(inReserve: choice.id) }
                     }
                 }
             }
@@ -438,7 +775,7 @@ struct FeedbackCard: View {
         return "Reps left in the tank on the last set?"
     }
 
-    private func chip(title: String, caption: String?, action: @escaping () -> Void) -> some View {
+    private func choiceButton(title: String, caption: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 0) {
                 Text(title).font(.subheadline.weight(.bold)).monospacedDigit()
@@ -446,9 +783,28 @@ struct FeedbackCard: View {
                     Text(caption).font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.georgeSecondary(.rounded))
+    }
+}
+
+/// "Undo" in a notice card's header, for the tick that card is about: text, a full 44-pt target.
+struct LiveUndoButton: View {
+    /// The tick's words ("Bench Press · set 2 of 4 done").
+    let text: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("Undo")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 8)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(text.isEmpty ? "Undo" : "Undo \(text)")
     }
 }
 
@@ -463,6 +819,8 @@ struct LivePanelSheet: View {
     @Environment(\.dismiss) private var dismiss
     /// "End cardio" asks first: the phases left are skipped, and live mode can't take that back.
     @State private var confirmEndCardio = false
+    /// Motivation Off shows just the numbers: no body figure.
+    @AppStorage(Prefs.motivation) private var motivationRaw = MotivationStyle.full.rawValue
 
     var body: some View {
         #if os(macOS)
@@ -492,20 +850,21 @@ struct LivePanelSheet: View {
     private var panel: some View {
         ScrollView {
             VStack(spacing: 20) {
-                // Only what changes every half second sits in the timeline.
-                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                // Only what changes with the clock sits in the timelines.
+                TimelineView(live.tickSchedule) { context in
                     PhaseRing(date: context.date, lineWidth: 14, large: true)
                         .frame(width: 230, height: 230)
                         .padding(.top, 8)
                 }
                 mainControls
                 UpcomingList()
-                TimelineView(.periodic(from: .now, by: 1)) { context in
+                TimelineView(live.tickSchedule) { context in
                     VStack(spacing: 20) {
                         PaceSection(snapshot: live.paceSnapshot(at: context.date))
                         statsSection(at: context.date)
                     }
                 }
+                musclesTile
             }
             .padding(.horizontal)
             .padding(.bottom, 24)
@@ -606,8 +965,7 @@ struct LivePanelSheet: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(.green)
+                .primaryActionStyle()
             }
         }
     }
@@ -673,7 +1031,7 @@ struct LivePanelSheet: View {
 
     private func statsSection(at date: Date) -> some View {
         LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
-            stat("Time", Format.clock(Int(live.elapsed(at: date))), "clock")
+            timeStat
             stat("Sets", "\(live.content.completedSets) of \(live.content.totalSets)", "checklist")
             let volume = live.content.workingVolumeKg(workoutKind: live.session?.kind)
             if volume > 0 { stat("Volume", Format.volume(volume, unit: live.unit), "scalemass") }
@@ -682,10 +1040,42 @@ struct LivePanelSheet: View {
         }
     }
 
+    /// The body figure, each muscle glowing more the more of its planned sets are done (outside the
+    /// timeline: it changes with a set, not with the clock).
+    @ViewBuilder
+    private var musclesTile: some View {
+        if live.content.totalSets > 0 && MotivationStyle(rawValue: motivationRaw) != .off {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("Muscles so far", systemImage: "figure.strengthtraining.traditional")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                MiniBodyFill(pulse: live.completionPulse)
+                    .frame(height: 120)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(12)
+            .surface(Radius.small + 2)
+        }
+    }
+
     private func stat(_ title: String, _ value: String, _ symbol: String) -> some View {
+        statTile(title, symbol) { Text(value) }
+    }
+
+    /// The workout clock counts by itself (stopped while paused), on its own second.
+    private var timeStat: some View {
+        let start = live.clockStart()
+        return statTile("Time", "clock") {
+            Text(timerInterval: start...start.addingTimeInterval(2 * 24 * 3600),
+                 pauseTime: live.isPaused ? start.addingTimeInterval(live.elapsed()) : nil,
+                 countsDown: false, showsHours: true)
+        }
+    }
+
+    private func statTile<Value: View>(_ title: String, _ symbol: String, @ViewBuilder value: () -> Value) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+            value().font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -902,6 +1292,10 @@ struct ViewingPill: View {
 /// A set was done outside the planned order: it counts – stay on the plan, or continue from here?
 struct OffPlanCard: View {
     let notice: LiveWorkoutController.OffPlanNotice
+    /// Undo for the tick that went off plan: the card covers the Undo pill, so it carries the Undo.
+    var onUndo: (() -> Void)? = nil
+    /// The tick's words ("Rows · set 1 of 3 done") for VoiceOver's "Undo …".
+    var undoText: String = ""
     @Environment(LiveWorkoutController.self) private var live
 
     var body: some View {
@@ -918,6 +1312,11 @@ struct OffPlanCard: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let onUndo {
+                    LiveUndoButton(text: undoText, action: onUndo)
+                        .padding(.top, -10)
+                }
             }
             HStack(spacing: 8) {
                 if notice.plannedName != nil {
@@ -926,21 +1325,18 @@ struct OffPlanCard: View {
                     } label: {
                         Text("Stay on plan")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
                     }
-                    .buttonStyle(.glass)
+                    .buttonStyle(.georgeSecondary(.rounded))
                 }
-                // Short label (the exercise is named in the title above), accent for contrast.
+                // Short label (the exercise is named in the title above), the accent for the choice
+                // that follows what you did.
                 Button {
                     live.continueOffPlan()
                 } label: {
                     Text("Continue here")
                         .font(.subheadline.weight(.semibold))
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.georgeSecondary(.rounded, prominent: true))
                 .accessibilityLabel("Continue with \(notice.itemName)")
             }
         }
@@ -1014,5 +1410,45 @@ enum LiveLines {
         }
         let position = round ?? CoachScript.setPosition(set, in: item)
         return [position, set.label(mode: item.mode, unit: live.unit)].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The due set's eyebrow (`GlanceCopy`): "NOW · SET 2 OF 4" counting working sets, "NOW · WARM-UP",
+    /// "NOW · DROP SET"; in a superset, circuit or interval its round ("NOW · ROUND 2 OF 4").
+    static func nowEyebrow(item: WorkoutItem, set: WorkoutSet, round: (round: Int, count: Int)? = nil) -> String {
+        if set.kind == .warmup { return GlanceCopy.nowWarmUp }
+        if set.kind == .drop { return GlanceCopy.nowDropSet }
+        if let round, let text = CoachScript.roundText(round.round, of: round.count) { return "NOW · \(text.uppercased())" }
+        let working = item.sets.filter { $0.kind != .warmup && $0.kind != .drop }
+        guard let index = working.firstIndex(where: { $0.id == set.id }) else { return GlanceCopy.now(set: 1, of: 1) }
+        return GlanceCopy.now(set: index + 1, of: working.count)
+    }
+
+    /// The letter of a superset or circuit ("A"): grouped blocks in order, A, B, C …
+    static func groupLetter(blockID: UUID, in content: WorkoutContent) -> String {
+        let grouped = content.blocks.filter { $0.style.isGrouped && $0.items.count > 1 }
+        let index = grouped.firstIndex { $0.id == blockID } ?? 0
+        return String(Character(UnicodeScalar(65 + (index % 26)) ?? "A"))
+    }
+
+    /// "A2" for the second exercise of superset A; nil outside a superset or circuit.
+    static func slotLetter(of ref: WorkoutContent.SetRef, in content: WorkoutContent) -> String? {
+        guard content.blocks.indices.contains(ref.blockIndex) else { return nil }
+        let block = content.blocks[ref.blockIndex]
+        guard block.style.isGrouped && block.items.count > 1 else { return nil }
+        return "\(groupLetter(blockID: block.id, in: content))\(ref.itemIndex + 1)"
+    }
+}
+
+/// "A1" on the accent: an exercise's place in a superset or circuit.
+struct GroupLetterCapsule: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.caption2.weight(.heavy))
+            .foregroundStyle(.white)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Color.accentColor, in: Capsule())
     }
 }

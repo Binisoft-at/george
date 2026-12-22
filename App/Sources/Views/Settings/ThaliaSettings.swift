@@ -1,7 +1,7 @@
 import SwiftUI
 import GeorgeCore
 
-/// Settings → Thalia: George writes finished workouts for Thalia (Binisoft's planner) on this device.
+/// Settings → iCloud & Backups → Thalia: George writes finished workouts for Thalia (Binisoft's planner) on this device.
 struct ThaliaSettingsSection: View {
     @Environment(ThaliaSync.self) private var thalia
 

@@ -1,14 +1,21 @@
 import ActivityKit
 import AppIntents
+import GeorgeCore
 import SwiftUI
 import WidgetKit
 
-/// The running workout on the Lock Screen and in the Dynamic Island: what's due now, set n of m,
-/// the rest or hold countdown, and the buttons (Start/Done, +15 s, Skip rest). The buttons run
-/// their intents in the app (LiveActivityIntent), which updates the activity.
+/// The running workout on the Lock Screen and in the Dynamic Island: the workout and its clock,
+/// what's due now, the rest or hold countdown, and the buttons (Start/Done, +15 s, Skip). The buttons
+/// run their intents in the app (LiveActivityIntent), which updates the activity. After Finish it
+/// stays for a while as a "Workout saved" card.
 ///
 /// On Apple Watch (Smart Stack) and in CarPlay it's the small card instead; tapping it on the watch
 /// opens George there (`WKSupportsLiveActivityLaunchAttributeTypes` in the watch app's Info.plist).
+/// No `widgetURL`: iOS opens the app through NSUserActivityTypeLiveActivity, and the watch's launch
+/// depends on that too.
+///
+/// Colours have one meaning: teal is a rest, green a running hold or phase, the accent only Start,
+/// Done and Finish, the workout's own colour its identity.
 struct WorkoutLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: WorkoutActivityAttributes.self) { context in
@@ -23,44 +30,36 @@ struct WorkoutLiveActivity: Widget {
             let attributes = context.attributes
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        KindBadge(symbol: attributes.symbol, size: 30)
-                        if !state.allSetsDone, state.setCount > 0 {
-                            Text("\(state.setNumber)/\(state.setCount)")
-                                .font(.caption.weight(.semibold).monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    .padding(.leading, 4)
+                    KindBadge(symbol: attributes.symbol, size: 30)
+                        .padding(.leading, 4)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
                     LiveCountdown(state: state, isStale: isStale, style: .expanded)
                         .padding(.trailing, 4)
                 }
                 DynamicIslandExpandedRegion(.center) {
-                    VStack(spacing: 2) {
-                        Text(state.allSetsDone ? "All sets done" : state.exercise)
-                            .font(.headline)
-                            .lineLimit(1)
-                        Text(LiveText.subline(state, title: attributes.title))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
+                    LiveExpandedLines(attributes: attributes, state: state)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    LiveActions(state: state, isStale: isStale)
-                        .padding(.top, 4)
+                    if !state.isSaved {
+                        LiveActions(state: state, isStale: isStale)
+                            .padding(.top, 4)
+                    }
                 }
             } compactLeading: {
-                Image(systemName: attributes.symbol)
-                    .foregroundStyle(WidgetStyle.accent)
+                if state.isSaved {
+                    Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(WidgetStyle.accent)
+                } else {
+                    Image(systemName: attributes.symbol)
+                        .foregroundStyle(attributes.tint)
+                }
             } compactTrailing: {
                 LiveCountdown(state: state, isStale: isStale, style: .compact)
             } minimal: {
-                LiveMinimal(state: state, symbol: attributes.symbol, isStale: isStale)
+                LiveMinimal(state: state, attributes: attributes, isStale: isStale)
             }
-            .keylineTint(WidgetStyle.accent)
+            .keylineTint(attributes.tint)
         }
         .supplementalActivityFamilies([.small])
     }
@@ -83,6 +82,19 @@ struct WorkoutActivityContent: View {
     }
 }
 
+extension WorkoutActivityAttributes {
+    /// The workout's own colour – identity, never an action. Activities from older app versions
+    /// have none and keep the brand blue they always had.
+    var tint: Color { WidgetPalette.tint(hex: tintHex, fallback: WidgetStyle.accent) }
+}
+
+/// Colours of the countdowns: teal for a rest, green for a running hold or cardio phase.
+enum LiveColors {
+    static func countdown(_ kind: LiveGlance.Countdown.Kind?) -> Color {
+        kind == .rest ? WidgetPalette.rest : WidgetPalette.work
+    }
+}
+
 /// Lines shared by the Lock Screen and the Dynamic Island.
 enum LiveText {
     /// "Set 2 of 4 · 8 × 60 kg", "Next: Active recovery 3:00" during a cardio phase, or the workout's
@@ -94,6 +106,33 @@ enum LiveText {
     }
 }
 
+/// "UPPER · 12:04" with the workout clock running, or "PAUSED · 24:13".
+struct LiveClockLine: View {
+    let title: String
+    let state: WorkoutActivityAttributes.ContentState
+    var font: Font = .caption.weight(.bold)
+
+    var body: some View {
+        line
+            .font(font)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.leading)
+            .lineLimit(1)
+    }
+
+    private var line: Text {
+        let name = title.uppercased()
+        if state.isPaused {
+            let paused = state.clockSeconds.map { "\(GlanceCopy.paused) · \(Format.clock($0))" } ?? GlanceCopy.paused
+            return Text(verbatim: paused)
+        }
+        if let start = state.clockStart {
+            return Text("\(name) · \(start, style: .timer)")
+        }
+        return Text(verbatim: name)
+    }
+}
+
 // MARK: - Lock Screen
 
 struct WorkoutLockScreenView: View {
@@ -102,32 +141,110 @@ struct WorkoutLockScreenView: View {
     let isStale: Bool
 
     var body: some View {
+        if state.isSaved {
+            saved
+        } else {
+            live
+        }
+    }
+
+    private var live: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .center, spacing: 12) {
                 KindBadge(symbol: attributes.symbol, size: 40)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(attributes.title)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                    LiveClockLine(title: attributes.title, state: state)
                     Text(state.allSetsDone ? "All sets done" : state.exercise)
-                        .font(.headline)
+                        .font(.title3.bold())
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     let subline = LiveText.subline(state, title: attributes.title)
                     if !subline.isEmpty, !state.allSetsDone {
                         Text(subline)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
+                            .minimumScaleFactor(0.8)
                     }
                 }
                 Spacer(minLength: 8)
                 LiveCountdown(state: state, isStale: isStale, style: .large)
             }
-            LiveProgress(state: state, isStale: isStale)
-            LiveActions(state: state, isStale: isStale)
+            LiveProgress(state: state)
+            LiveActions(state: state, isStale: isStale, showsFinish: true)
         }
         .padding(16)
+    }
+
+    private var saved: some View {
+        HStack(alignment: .center, spacing: 12) {
+            SavedMark(size: 40)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: attributes.title.uppercased())
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text("Workout saved")
+                    .font(.title3.bold())
+                    .lineLimit(1)
+                if let summary = state.summary, !summary.isEmpty {
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(16)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A saved workout's check: done, so the accent.
+private struct SavedMark: View {
+    let size: CGFloat
+
+    var body: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .font(.system(size: size * 0.9, weight: .semibold))
+            .foregroundStyle(WidgetStyle.accent)
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Dynamic Island
+
+/// The expanded island's middle: the clock line, what's due and the set – or the saved workout.
+private struct LiveExpandedLines: View {
+    let attributes: WorkoutActivityAttributes
+    let state: WorkoutActivityAttributes.ContentState
+
+    var body: some View {
+        VStack(spacing: 2) {
+            if state.isSaved {
+                Text("Workout saved")
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(state.summary ?? attributes.title)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else {
+                LiveClockLine(title: attributes.title, state: state, font: .caption2.weight(.bold))
+                Text(state.allSetsDone ? "All sets done" : state.exercise)
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Text(LiveText.subline(state, title: attributes.title))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
     }
 }
 
@@ -142,11 +259,19 @@ struct WorkoutSmallView: View {
     let isStale: Bool
 
     var body: some View {
+        if state.isSaved {
+            saved
+        } else {
+            live
+        }
+    }
+
+    private var live: some View {
         HStack(alignment: .center, spacing: 6) {
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
                     Image(systemName: state.isPaused ? "pause.fill" : attributes.symbol)
-                        .foregroundStyle(WidgetStyle.accent)
+                        .foregroundStyle(state.isPaused ? Color.secondary : attributes.tint)
                     Text(position)
                         .foregroundStyle(.secondary)
                 }
@@ -158,9 +283,18 @@ struct WorkoutSmallView: View {
                     .minimumScaleFactor(0.8)
                 if !detail.isEmpty {
                     Text(detail)
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                }
+                if !countdownRuns {
+                    // No countdown to read: how far the workout is.
+                    ProgressView(value: state.workoutProgress)
+                        .tint(WidgetStyle.accent)
+                        .frame(height: 3)
+                        .padding(.top, 3)
+                        .accessibilityLabel("\(state.completedSets) of \(state.totalSets) sets done")
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -168,6 +302,35 @@ struct WorkoutSmallView: View {
         }
         .padding(.horizontal, 4)
         .accessibilityElement(children: .combine)
+    }
+
+    private var saved: some View {
+        HStack(alignment: .center, spacing: 6) {
+            SavedMark(size: 28)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(attributes.title)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Text("Workout saved")
+                    .font(.headline)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                if let summary = state.summary, !summary.isEmpty {
+                    Text(summary)
+                        .font(.footnote.weight(.semibold))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 4)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var countdownRuns: Bool {
+        state.countdown != nil && !isStale && !state.isPaused
     }
 
     /// "Set 2 of 4", the cardio phase ("Hard 2/4"), or the workout's name.
@@ -196,43 +359,53 @@ private struct SmallCountdown: View {
         VStack(alignment: .trailing, spacing: 0) {
             if let label {
                 Text(label)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(color)
                     .lineLimit(1)
             }
             value
-                .font(.title3.weight(.semibold))
+                .font(.system(.title3, design: .rounded, weight: .semibold))
                 .monospacedDigit()
-                .foregroundStyle(WidgetStyle.accent)
+                .foregroundStyle(color)
                 .lineLimit(1)
         }
     }
 
+    private var runs: Bool { state.countdown != nil && !isStale && !state.isPaused }
+
+    private var restIsOver: Bool { isStale && state.restEndsAt != nil && !state.isPaused }
+
+    private var color: Color {
+        if runs { return LiveColors.countdown(state.countdownType) }
+        return restIsOver ? WidgetPalette.rest : .secondary
+    }
+
     @ViewBuilder
     private var value: some View {
-        if let countdown = state.countdown, !isStale, !state.isPaused {
+        if let countdown = state.countdown, runs {
             Text(timerInterval: countdown.interval, countsDown: true)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 60, alignment: .trailing)
-        } else if isStale, state.restEndsAt != nil, !state.isPaused {
+        } else if restIsOver {
             Text("Go")
         } else {
             Text("\(state.completedSets)/\(state.totalSets)")
         }
     }
 
-    /// "Rest", "Hold", "Side 1 of 2", "Sets" – none for a cardio phase, whose name is on the left.
+    /// "REST", "HOLD", "SIDE 1 OF 2", "SETS" – none for a cardio phase, whose name is on the left.
     private var label: String? {
-        if let countdown = state.countdown, !isStale, !state.isPaused {
-            if countdown.isRest { return "Rest" }
-            return state.caption == nil ? state.holdCaption : nil
+        if runs {
+            return state.countdownType == .phase ? nil : state.countdownCaption
         }
-        if isStale, state.restEndsAt != nil, !state.isPaused { return "Rest over" }
-        return "Sets"
+        if restIsOver { return "REST OVER" }
+        return "SETS"
     }
 }
 
-/// The rest or hold countdown, "Paused", "Go", or the sets done.
+// MARK: - Shared pieces
+
+/// The rest or hold countdown (teal or green), "Go" once a rest ran out, the sets.
 struct LiveCountdown: View {
     enum Style { case large, expanded, compact }
 
@@ -241,100 +414,117 @@ struct LiveCountdown: View {
     let style: Style
 
     var body: some View {
-        if state.isPaused {
-            switch style {
-            case .compact:
-                Image(systemName: "pause.fill").foregroundStyle(WidgetStyle.accent)
-            case .large, .expanded:
-                Label("Paused", systemImage: "pause.fill")
-                    .font(.headline)
+        if state.isSaved {
+            if style == .compact {
+                Text("Saved")
+                    .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
-        } else if let countdown = state.countdown, !isStale {
+        } else if let countdown = state.countdown, !isStale, !state.isPaused {
+            let color = LiveColors.countdown(state.countdownType)
             switch style {
             case .compact:
                 Text(timerInterval: countdown.interval, countsDown: true)
                     .monospacedDigit()
                     .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 46)
-                    .foregroundStyle(WidgetStyle.accent)
+                    .frame(width: 44, alignment: .trailing)
+                    .foregroundStyle(color)
             case .large, .expanded:
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text(countdown.isRest ? "Rest" : state.holdCaption)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                    Text(state.countdownCaption)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(color)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     Text(timerInterval: countdown.interval, countsDown: true)
-                        .font(style == .large ? .title.weight(.semibold) : .title2.weight(.semibold))
+                        .font(.system(size: style == .large ? 40 : 28, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .multilineTextAlignment(.trailing)
-                        .frame(maxWidth: style == .large ? 96 : 76, alignment: .trailing)
-                        .foregroundStyle(WidgetStyle.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                        .frame(width: style == .large ? 96 : 76, alignment: .trailing)
+                        .foregroundStyle(color)
                 }
             }
-        } else if isStale, state.restEndsAt != nil {
+        } else if isStale, state.restEndsAt != nil, !state.isPaused {
             // The rest ran out before the app could update: the set is due.
             switch style {
             case .compact:
-                Text("Go").font(.headline).foregroundStyle(WidgetStyle.accent)
+                Text("Go")
+                    .font(.headline)
+                    .foregroundStyle(WidgetPalette.rest)
             case .large, .expanded:
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text("Rest over")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                    Text("REST OVER")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(WidgetPalette.rest)
                     Text("Go")
-                        .font(style == .large ? .title.weight(.bold) : .title2.weight(.bold))
-                        .foregroundStyle(WidgetStyle.accent)
+                        .font(.system(size: style == .large ? 40 : 28, weight: .bold, design: .rounded))
+                        .lineLimit(1)
                 }
+                .frame(width: style == .large ? 96 : 76, alignment: .trailing)
+            }
+        } else if state.isPaused {
+            // The clock line says "PAUSED"; the island has only this corner for it.
+            if style != .large {
+                Image(systemName: "pause.fill")
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Paused")
             }
         } else {
             switch style {
             case .compact:
-                Text("\(state.completedSets)/\(state.totalSets)")
+                Text(compactPosition)
+                    .font(.caption.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(WidgetStyle.accent)
-            case .large, .expanded:
+                    .foregroundStyle(.secondary)
+            case .expanded:
                 VStack(alignment: .trailing, spacing: 0) {
-                    Text("Sets")
-                        .font(.caption.weight(.semibold))
+                    Text("SETS")
+                        .font(.caption2.weight(.bold))
                         .foregroundStyle(.secondary)
                     Text("\(state.completedSets)/\(state.totalSets)")
-                        .font(style == .large ? .title.weight(.semibold) : .title2.weight(.semibold))
+                        .font(.system(size: 28, weight: .semibold, design: .rounded))
                         .monospacedDigit()
-                        .foregroundStyle(WidgetStyle.accent)
                 }
+            case .large:
+                // The progress bar below shows the sets; the title keeps the width.
+                EmptyView()
             }
         }
     }
+
+    /// "2/4" within the exercise, else the workout's sets.
+    private var compactPosition: String {
+        state.setCount > 0 ? "\(state.setNumber)/\(state.setCount)" : "\(state.completedSets)/\(state.totalSets)"
+    }
 }
 
-/// The countdown as a draining bar, otherwise the workout's progress.
+/// The workout's progress as a bar with "6/17".
 struct LiveProgress: View {
     let state: WorkoutActivityAttributes.ContentState
-    let isStale: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if let countdown = state.countdown, !isStale, !state.isPaused {
-                ProgressView(timerInterval: countdown.interval, countsDown: true) {
-                    EmptyView()
-                } currentValueLabel: {
-                    EmptyView()
-                }
-            } else {
-                ProgressView(value: state.workoutProgress)
-            }
-            Text("\(state.completedSets) of \(state.totalSets) sets done")
-                .font(.caption2)
+        HStack(spacing: 8) {
+            ProgressView(value: state.workoutProgress)
+                .tint(WidgetStyle.accent)
+            Text("\(state.completedSets)/\(state.totalSets)")
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
         }
-        .tint(WidgetStyle.accent)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(state.completedSets) of \(state.totalSets) sets done")
     }
 }
 
-/// +15 s and Skip while resting, and the big Start/Done button.
+/// +15 s and Skip while resting, and the one accent button: Start, Done, Resume – or, on the Lock
+/// Screen once every set is done, Finish.
 struct LiveActions: View {
     let state: WorkoutActivityAttributes.ContentState
     let isStale: Bool
+    /// Only the Lock Screen offers Finish; the island and the watch say where to finish.
+    var showsFinish = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -342,62 +532,122 @@ struct LiveActions: View {
                 Button(intent: AddRestIntent(seconds: 15)) {
                     Label("15 s", systemImage: "plus")
                 }
+                .buttonStyle(.bordered)
+                .tint(Color.secondary)
                 .accessibilityLabel("Add 15 seconds of rest")
                 Button(intent: SkipRestIntent()) {
                     Label("Skip", systemImage: "forward.end.fill")
                 }
+                .buttonStyle(.bordered)
+                .tint(Color.secondary)
                 .accessibilityLabel("Skip rest")
             }
             Spacer(minLength: 0)
             if state.isPaused {
                 // Paused: the big button resumes – it never logs a set.
                 Button(intent: ResumeWorkoutIntent()) {
-                    Label(state.primaryLabel, systemImage: state.primarySymbol)
-                        .font(.headline)
-                        .padding(.horizontal, 6)
+                    primaryLabel
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(WidgetStyle.accent)
                 .accessibilityLabel("Resume the workout")
             } else if !state.allSetsDone {
                 Button(intent: SetActionIntent()) {
-                    Label(state.primaryLabel, systemImage: state.primarySymbol)
-                        .font(.headline)
-                        .padding(.horizontal, 6)
+                    primaryLabel
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(WidgetStyle.accent)
+            } else if showsFinish {
+                // Opens the Finish sheet; a tap anywhere else opens live mode.
+                Link(destination: AppLink.liveFinish.url) {
+                    Label("Finish", systemImage: "flag.checkered")
+                        .font(.headline)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .background(WidgetStyle.accent, in: Capsule())
+                }
+                .accessibilityLabel("Finish the workout")
             } else {
                 Text("Finish in George")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
             }
         }
-        .buttonStyle(.bordered)
-        .tint(WidgetStyle.accent)
         .labelStyle(.titleAndIcon)
+    }
+
+    private var primaryLabel: some View {
+        Label(state.primaryLabel, systemImage: state.primarySymbol)
+            .font(.headline)
+            .padding(.horizontal, 6)
     }
 }
 
-/// The smallest Dynamic Island: a draining ring while a countdown runs, else the kind's symbol.
+/// The smallest Dynamic Island: always a ring – the countdown draining (teal or green), else the
+/// workout's sets filling up.
 struct LiveMinimal: View {
     let state: WorkoutActivityAttributes.ContentState
-    let symbol: String
+    let attributes: WorkoutActivityAttributes
     let isStale: Bool
 
     var body: some View {
-        if let countdown = state.countdown, !isStale, !state.isPaused {
+        if state.isSaved {
+            Image(systemName: "checkmark")
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(WidgetStyle.accent)
+        } else if let countdown = state.countdown, !isStale, !state.isPaused {
+            let kind = state.countdownType
             ProgressView(timerInterval: countdown.interval, countsDown: true) {
                 EmptyView()
             } currentValueLabel: {
-                Image(systemName: countdown.isRest ? "timer" : "stopwatch")
+                Image(systemName: kind == .rest ? "timer" : (kind == .phase ? "figure.run" : "stopwatch"))
                     .font(.system(size: 9, weight: .bold))
             }
             .progressViewStyle(.circular)
-            .tint(WidgetStyle.accent)
+            .tint(LiveColors.countdown(kind))
         } else {
-            Image(systemName: state.isPaused ? "pause.fill" : symbol)
-                .foregroundStyle(WidgetStyle.accent)
+            ProgressView(value: state.workoutProgress) {
+                EmptyView()
+            } currentValueLabel: {
+                Image(systemName: state.isPaused ? "pause.fill" : attributes.symbol)
+                    .font(.system(size: 9, weight: .bold))
+            }
+            .progressViewStyle(.circular)
+            .tint(attributes.tint)
         }
     }
+}
+
+// MARK: - Previews
+
+#Preview("Lock", as: .content, using: WorkoutActivityAttributes.preview) {
+    WorkoutLiveActivity()
+} contentStates: {
+    WorkoutActivityAttributes.ContentState.working
+    WorkoutActivityAttributes.ContentState.resting
+    WorkoutActivityAttributes.ContentState.holding
+    WorkoutActivityAttributes.ContentState.paused
+    WorkoutActivityAttributes.ContentState.allDone
+    WorkoutActivityAttributes.ContentState.saved
+}
+
+#Preview("Island", as: .dynamicIsland(.expanded), using: WorkoutActivityAttributes.preview) {
+    WorkoutLiveActivity()
+} contentStates: {
+    WorkoutActivityAttributes.ContentState.resting
+    WorkoutActivityAttributes.ContentState.holding
+    WorkoutActivityAttributes.ContentState.working
+}
+
+#Preview("Small") {
+    VStack(spacing: 12) {
+        WorkoutSmallView(attributes: .preview, state: .resting, isStale: false)
+        WorkoutSmallView(attributes: .preview, state: .working, isStale: false)
+        WorkoutSmallView(attributes: .preview, state: .saved, isStale: false)
+    }
+    .frame(width: 180)
+    .padding()
+    .background(.black)
+    .environment(\.colorScheme, .dark)
 }

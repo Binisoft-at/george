@@ -8,28 +8,6 @@ import UIKit
 import AppKit
 #endif
 
-/// Settings → Smart Trainer: on or off, with the rule count.
-struct SmartTrainerSettingsSection: View {
-    @Environment(GeorgeStore.self) private var store
-
-    var body: some View {
-        let extras = store.settings.extras
-        Section {
-            NavigationLink {
-                SmartTrainerView()
-            } label: {
-                LabeledContent {
-                    Text(extras.smartTrainerEnabled ? "On" : "Off")
-                } label: {
-                    Label("Smart Trainer", systemImage: "sparkles")
-                }
-            }
-        } footer: {
-            Text("Before each exercise: the weight, reps, sets and set type that make the most of today for muscle growth – from rules the AI that wrote your program sends back.")
-        }
-    }
-}
-
 /// The Smart Trainer: switch it on, brief the AI that wrote the program, import its coach CSV and see
 /// the rules (docs/SMART_TRAINER.md).
 struct SmartTrainerView: View {

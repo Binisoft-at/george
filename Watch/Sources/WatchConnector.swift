@@ -88,6 +88,25 @@ struct StartRequest: Equatable, Identifiable {
     var status: Status
 }
 
+/// A set the watch's own Done just logged: the metrics page offers Undo and Edit for a few seconds.
+struct LoggedSet: Equatable, Identifiable {
+    let setID: UUID
+    let exercise: String
+    /// As logged: "8 × 60 kg".
+    let label: String
+    /// It was the plan's current set: Undo makes it due again, as on the phone.
+    var wasCurrent = false
+    /// The rest its Done started on the wrist (`logSetAndRest`): Undo takes it back.
+    var restEndsAt: Date? = nil
+    /// The live state just before the Done (after any resume) and right after it: while the watch
+    /// still shows `stateAfter`, Undo puts `stateBefore` back whole – the set's start, the rest that
+    /// ran, the rest that follows it.
+    var stateBefore: WatchLiveState? = nil
+    var stateAfter: WatchLiveState? = nil
+
+    var id: UUID { setID }
+}
+
 /// Watch side of the iPhone link. The phone owns all data; the watch shows the last snapshot,
 /// mirrors the live workout and sends commands back. Local commands are applied optimistically
 /// and the phone's next live state is taken as the truth.
@@ -108,11 +127,17 @@ final class WatchConnector: NSObject, WCSessionDelegate {
     private(set) var startProblem: String?
     /// Finish summaries the user closed on the watch (session IDs, newest last).
     private var dismissedSummaryIDs: [UUID] = []
+    /// The set the watch's own Done just logged (never one ticked on the phone): cleared after
+    /// `loggedLifetime`, by the next tap, and when the workout ends.
+    private(set) var lastLogged: LoggedSet?
+    /// Mirrors `liveIsFromPhone` for the pages: false while the live workout is only the disk cache's.
+    private(set) var isLiveConfirmed = false
 
     private let defaults: UserDefaults
     @ObservationIgnored private var didRequestActivation = false
     /// True once the current `live` value was confirmed by the phone in this run (not just the disk cache).
     @ObservationIgnored private var liveIsFromPhone = false
+    @ObservationIgnored private var lastLoggedTask: Task<Void, Never>?
     @ObservationIgnored private var lastLiveMessageAt: Date?
     @ObservationIgnored private var lastPhoneDataAt: Date?
     /// Workouts that ended (on the phone or here), with when. Late live states for them are ignored.
@@ -141,6 +166,8 @@ final class WatchConnector: NSObject, WCSessionDelegate {
     private static let startReplyWait: TimeInterval = 30
     /// A finish summary is offered this long after the workout was saved.
     private static let summaryLifetime: TimeInterval = 30 * 60
+    /// How long Undo stays on offer after the watch logged a set.
+    private static let loggedLifetime: TimeInterval = 6
 
     private init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -164,6 +191,14 @@ final class WatchConnector: NSObject, WCSessionDelegate {
     func showDemo(_ snapshot: WatchSnapshot) {
         self.snapshot = snapshot
         live = snapshot.live
+        // Comes as from the phone: no "Waiting for iPhone…" on the demo pages.
+        isLiveConfirmed = true
+    }
+
+    /// "live-logged": the logged-set banner as right after a Done, held (no time-out) for the screenshot.
+    func showDemoLogged(_ logged: LoggedSet) {
+        lastLoggedTask?.cancel()
+        lastLogged = logged
     }
 
     /// Asks the phone for a fresh snapshot (throttled unless `force`).
@@ -203,6 +238,8 @@ final class WatchConnector: NSObject, WCSessionDelegate {
             requestStart(command, title: nil)
             return
         }
+        // Any newer tap ends the Undo offer for the set logged before it.
+        clearLastLogged()
         lastLocalActionAt = Date()
         send(command)
         guard var state = live else { return }
@@ -265,8 +302,18 @@ final class WatchConnector: NSObject, WCSessionDelegate {
             if !state.exercises[location.exerciseIndex].sets[location.setIndex].isDone {
                 resumeIfPaused(&state, at: now)
             }
-            if state.logSet(id, reps: reps, weightKg: weightKg) {
+            let before = state
+            // The rest that follows starts here at once instead of a round trip later; the phone's
+            // next state replaces it.
+            if state.logSetAndRest(id, reps: reps, weightKg: weightKg, now: now) {
                 Haptics.success()
+                let exercise = state.exercises[location.exerciseIndex]
+                let logged = exercise.sets[location.setIndex]
+                setLastLogged(LoggedSet(
+                    setID: id, exercise: exercise.name, label: loggedLabel(logged, changed: reps != nil || weightKg != nil),
+                    wasCurrent: before.currentSetID == id, restEndsAt: state.restEndsAt != before.restEndsAt ? state.restEndsAt : nil,
+                    stateBefore: before, stateAfter: state
+                ))
             } else {
                 Haptics.click()
             }
@@ -307,6 +354,68 @@ final class WatchConnector: NSObject, WCSessionDelegate {
             return
         }
         setLive(state)
+    }
+
+    // MARK: Logged set (Undo)
+
+    /// Undo on the logged-set banner: the set is marked not done and, as on the phone, is due again;
+    /// the rest its Done started on the wrist goes too.
+    func undoLastLogged() {
+        guard let logged = lastLogged else { return }
+        // Nothing came from the phone since the Done: the state before it comes back.
+        let restores = logged.stateAfter != nil && live == logged.stateAfter
+        perform(.markNotDone(logged.setID, phone: snapshot))
+        if restores, var before = logged.stateBefore, let after = logged.stateAfter,
+           let location = after.position(of: logged.setID) {
+            // The reps and weight it was logged with stay, as on the phone (Undo only unticks it).
+            let done = after.exercises[location.exerciseIndex].sets[location.setIndex]
+            if before.position(of: logged.setID) == location {
+                before.exercises[location.exerciseIndex].sets[location.setIndex].reps = done.reps
+                before.exercises[location.exerciseIndex].sets[location.setIndex].weightKg = done.weightKg
+            }
+            setLive(before)
+            return
+        }
+        guard var state = live else { return }
+        var changed = false
+        if let restEndsAt = logged.restEndsAt, state.restEndsAt == restEndsAt {
+            state.skipRest()
+            changed = true
+        }
+        if logged.wasCurrent, state.makeCurrent(logged.setID) {
+            changed = true
+        }
+        if changed { setLive(state) }
+    }
+
+    private func setLastLogged(_ logged: LoggedSet) {
+        lastLoggedTask?.cancel()
+        lastLogged = logged
+        lastLoggedTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(WatchConnector.loggedLifetime))
+            guard !Task.isCancelled, let self, self.lastLogged?.setID == logged.setID else { return }
+            self.lastLogged = nil
+        }
+    }
+
+    private func clearLastLogged() {
+        lastLoggedTask?.cancel()
+        lastLoggedTask = nil
+        if lastLogged != nil { lastLogged = nil }
+    }
+
+    /// The banner's set line: the phone's label, or what was logged when the set log sheet changed
+    /// the reps or weight ("10 × 62.5 kg").
+    private func loggedLabel(_ set: WatchSet, changed: Bool) -> String {
+        guard changed else { return set.label }
+        let unit = snapshot?.unit ?? .kg
+        let weight = set.weightKg.flatMap { kg in kg > 0 ? "\(Format.number(WeightStep.display(kg, unit: unit))) \(unit.rawValue)" : nil }
+        switch (set.reps ?? set.targetReps, weight) {
+        case let (reps?, weight?): return "\(reps) × \(weight)"
+        case let (reps?, nil): return "\(reps) reps"
+        case let (nil, weight?): return weight
+        case (nil, nil): return set.label
+        }
     }
 
     // MARK: Starting a workout
@@ -550,7 +659,7 @@ final class WatchConnector: NSObject, WCSessionDelegate {
             if origin == .phone { noticeRemoteProgress(from: live, to: adopted) }
             setLive(adopted)
             if origin == .phone {
-                liveIsFromPhone = true
+                markLiveFromPhone()
                 WorkoutManager.shared.phoneDidUpdate(live: live, snapshot: incoming)
             }
         } else {
@@ -564,7 +673,7 @@ final class WatchConnector: NSObject, WCSessionDelegate {
         let now = Date()
         lastLiveMessageAt = now
         lastPhoneDataAt = now
-        liveIsFromPhone = true
+        markLiveFromPhone()
         let isNewSession = live?.sessionID != incoming.sessionID
         noticeRemoteProgress(from: live, to: incoming)
         setLive(incoming)
@@ -589,16 +698,30 @@ final class WatchConnector: NSObject, WCSessionDelegate {
         return state
     }
 
+    private func markLiveFromPhone() {
+        liveIsFromPhone = true
+        // Set once: an observed property notifies on every write.
+        if !isLiveConfirmed { isLiveConfirmed = true }
+    }
+
     private func setLive(_ newValue: WatchLiveState?) {
-        if let old = live, old.sessionID != newValue?.sessionID, closedSessionIDs[old.sessionID] == nil {
+        let old = live
+        if let old, old.sessionID != newValue?.sessionID, closedSessionIDs[old.sessionID] == nil {
             closedSessionIDs[old.sessionID] = Date()
         }
+        // The Undo offer belongs to its workout.
+        if old?.sessionID != newValue?.sessionID { clearLastLogged() }
         if live != newValue { live = newValue }
         // A live workout arrived: the pending start is answered (or overtaken by one from the phone).
         if newValue != nil, startRequest != nil { endStartRequest() }
         scheduleCountdownHaptics()
         // Writes only when what the complication shows changed.
         ComplicationBridge.write(snapshot: snapshot, live: live)
+        // The phone shows the live numbers again: one message now, then the quick cadence.
+        if let old, let newValue, old.sessionID == newValue.sessionID, old.wantsLiveMetrics == false,
+           newValue.wantsLiveMetrics ?? true {
+            WorkoutManager.shared.metricsWanted()
+        }
     }
 
     /// A set ticked on the phone: a success haptic on the wrist (not for the watch's own taps or

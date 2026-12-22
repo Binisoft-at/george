@@ -8,7 +8,7 @@ handbook workflows are synced from it – change them there, never here.
 
 | Target | What |
 |---|---|
-| `George` (iOS/iPadOS) | Tab bar (Today · Workouts · Plans · Insights · Search, sidebar on iPad), now-playing bar for the running workout. Embeds the watch app. |
+| `George` (iOS/iPadOS) | Tab bar (Today · History · Programs · Progress · Search, sidebar on iPad with Settings at its foot), now-playing bar for the running workout. Embeds the watch app. |
 | `GeorgeMac` | Same sources: sidebar → list → detail like Notes (dashboards like Today, Muscles and Stats use the full width), live mode in a window of its own, menu commands and shortcuts. |
 | `GeorgeWatch` | Gets the running workout from the iPhone (WatchConnectivity), records it with HealthKit, shows sets and rest, logs reps/weight and steers the plan through `WatchCommandEnvelope`s (time + workout id; stale ones are dropped). No store of its own. |
 | `GeorgeWidgets` (iOS extension) | Live Activity / Dynamic Island, and its small card on Apple Watch and CarPlay (`Shared/WorkoutActivity.swift`, buttons are `LiveActivityIntent`s from `Shared/WorkoutIntents.swift`), Home/Lock Screen widgets reading `Shared/WidgetBridge.swift`'s JSON in the App Group, a Control Center control. App side: `LiveActivityBridge`, `App/Sources/Intents/GeorgeIntents.swift` (App Intents, App Shortcuts). |
@@ -94,8 +94,8 @@ handbook workflows are synced from it – change them there, never here.
   it; working volume (warm-ups left out) when v8 wrote it. Old sessions aren't rewritten, so nothing
   compares or charts the stored number any more – Stats and Energy read `workingVolumeKg` from the
   content in the history index.
-- Backups (`GeorgeStore+Backup.swift`, format in GeorgeCore `BackupArchive`): Settings → Import &
-  Export → Export Full Backup… / Restore from Backup…; automatic ones weekly and before every import
+- Backups (`GeorgeStore+Backup.swift`, format in GeorgeCore `BackupArchive`): Settings → iCloud &
+  Backups → Export Full Backup… / Restore from Backup…; automatic ones weekly and before every import
   or restore in Documents/Backups (last 8, visible in Files). A restore merges by id: missing records
   come back, changes made since stay unless asked for, records added since are never touched. Plain
   files – no CloudKit schema change. Records restored before iCloud has brought them would show twice
@@ -220,13 +220,21 @@ back. The keypad is a popover on the clicked value and Pace & Controls an inspec
 Go and Help menu items and Settings' Tour/Welcome/Import bring the main window forward
 (`MainWindowFront`) or open it again when it was closed.
 
-On iPad at regular width, Workouts, Plans and the program tabs are a list + detail split
+On iPad at regular width, History, Programs and the program tabs are a list + detail split
 (`SplitTabStack`, ListDetailSplit.swift): the list column keeps the tab's path (lists opened from
-Plans stack there), rows select like on the Mac (`NavList`/`DetailLink`), and the chosen item sits
-in the detail column (`splitDetail`, with what's opened from it on `splitPaths`). When the window
-gets narrow, `setSplit` folds it back into the tab's path (GeorgeCore `ListDetailPath`, tested).
+Programs stack there), rows select like on the Mac (`NavList`/`DetailLink`), and the chosen item sits
+in the detail column (`splitDetail`, with what's opened from it on `splitPaths`). An empty detail
+column only when there is nothing to show: Programs opens on the suggested template, History on the
+latest workout (`splitPreselected`). When the window gets narrow, `setSplit` folds what was picked
+back into the tab's path (GeorgeCore `ListDetailPath`, tested); the preselection stays behind.
 Today (two columns from 840 pt) and Muscles (map left, muscles right from 760 pt) read their width
 with `onGeometryChange` and use it on the Mac and iPad.
+
+Settings (a sheet on iPhone/iPad, its own window on the Mac) opens from the gear on every tab root
+(`SettingsToolbarItem`; Today has its own) and from the foot of the iPad sidebar
+(`SettingsSidebarFooter`). It is an index – Your training first, then Training, Live Workout & Coach,
+Smart Trainer, Streak, Apple Health, Apple Watch, iCloud & Backups, Appearance, Help & Tour, About &
+Diagnostics – each row with its state at a glance and a page of the existing sections behind it.
 
 ## Design language
 
@@ -321,30 +329,53 @@ Liquid Glass only for floating controls and navigation, content on plain cards.
 
 ## Help
 
-- **Welcome & setup** (`WelcomeView`): first launch – what George does, small demos, weekly goal,
-  units, how to start. Ends by offering the tour.
+- **Welcome & setup** (`WelcomeView`): first launch – five pages: welcome, plan & train, adapt,
+  streak & muscles (small demos to try), then weekly goal, units, Apple Health and how to start. Ends by
+  offering the tour. Settings → Help & Tour shows it again.
 - **Hands-on tour** (`TourView`, BinisoftKit tour engine, steps in `GeorgeCore/GeorgeTour.swift`):
   the real template screen on a practice copy; each step ticks itself off. New steps with
   `since: version + 1` become "What's new" after an update.
-- TipKit hints (`GeorgeTips`), App Log with "Copy log" (Settings → Diagnostics).
+- TipKit hints (`GeorgeTips`), App Log with "Copy log" (Settings → About & Diagnostics).
 
 ## Launch arguments (CI screenshots, support)
 
 `-Demo` (sample data in memory, nothing syncs, no hints, no automatic welcome), `-DemoScreen <name>`
-(`today`, `workouts`, `plans`, `templates`, `template`, `session`, `live`, `live-mid` (a few sets
-ticked), `live-superset`, `live-panel`, `live-feedback`, `live-looking`, `live-offplan`, `finish`,
-`share-card`, `share`, `voice`, `muscles`, `energy`, `stats`, `streak`, `library`, `create`, `settings`,
-`welcome`), `-Tour`, `-TourStep <id>`, `-ResetTour`. Demo launches also get sample energy
-check-ins and Health signals.
+(`today`, `workouts` (History), `plans` (Programs), `progress`, `templates`, `template`, `session`,
+`routines`, `live`, `live-mid` (a few sets ticked), `live-working` (a weighted set in progress),
+`live-rest` (a rest running), `live-complete` (every set ticked), `live-paused`, `live-superset`,
+`live-panel`, `live-feedback`, `live-looking`, `live-offplan`, `live-drop`, `live-swap`, `live-empty`,
+`live-flow`, `live-cardio`, `live-smart`, `smart-trainer`, `finish`, `share-card`, `share`, `voice`,
+`muscles`, `energy`, `stats`, `streak`, `library`, `plan-week`, `log-activity`, `create`, `settings`,
+`welcome`, `widgets` (every widget state, iPhone/iPad)), `-Tour`, `-TourStep <id>`, `-ResetTour`. Demo
+launches also get sample energy check-ins and Health signals.
 Screens for `[screenshots]` runs are listed in [`Config/ci.env`](../Config/ci.env).
+
+## Links into the app
+
+Widgets, the Live Activity, notifications and the watch open George with an `AppLink`
+(GeorgeCore, scheme `binisoft-george`, registered in the iOS and watchOS Info.plist), handled in
+`RootPresentation.onOpenURL` after the CSV branch:
+
+| Link | Opens |
+|---|---|
+| `binisoft-george://today` | Today |
+| `binisoft-george://live` | The running workout; Today when none runs |
+| `binisoft-george://live/finish` | The running workout's finish; Today when none runs |
+| `binisoft-george://streak` | Progress → Streak |
+| `binisoft-george://template/<uuid>` | That template; Today when it's gone |
+
+A link never starts a workout. Tapping the Live Activity where it has no link of its own
+(`NSUserActivityTypeLiveActivity`) and tapping a rest-over or next-phase notification
+(`NotificationDelegate.onOpenLive`) bring the running workout forward. App Intents that show a screen
+reach the app's router through `Router.current`.
 
 ## Deliberate differences from the handbook
 
 - **Deletes are undone through the undo manager**, not soft delete with "Recently Deleted" – George's
   models have no `deletedAt` yet. (Handbook proposal: an undo-manager based delete helper in the kit.)
-- **Create sheet**: George's own `WorkoutCreateSheet` with multi-step flows (start, plan, log past,
-  new template) instead of the kit's flat `CreateSheet`.
+- **Create sheet**: George's own `WorkoutCreateSheet` – four groups (Start now, Plan, Log, Build) at
+  half height, with multi-step flows (start, plan, log past, new template) – instead of the kit's flat
+  `CreateSheet`.
 - **Welcome pages** in addition to the kit tour, because streaks, muscles and sync can't be practised
   on one page.
 - **Core tests use XCTest** (written before the handbook); new tests may use Swift Testing.
-- **No widgets yet** (`HAS_WIDGETS=0`).

@@ -445,7 +445,7 @@ struct ImportView: View {
 
     private func performImport() {
         guard let result, let plan, plan.canApply else { return }
-        // Everything as it is now goes into Documents/Backups first (Settings → Import & Export).
+        // Everything as it is now goes into Documents/Backups first (Settings → iCloud & Backups → Import & Export).
         store.writeAutomaticBackup(reason: .beforeImport)
         let outcome: GeorgeStore.ImportOutcome
         do {

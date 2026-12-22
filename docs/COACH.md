@@ -87,9 +87,9 @@ Each set goes **ready → working → resting**:
 
 | Phase | Bottom bar | Ring |
 |---|---|---|
-| **Ready** | NOW + exercise, set 2 of 4, the numbers; “+0:23 over the 1:30 rest”; big **Start** | time since the last set, green → orange → red against the planned rest |
-| **Working** | IN PROGRESS / 3:12 LEFT; big **Done** | a timed set (warm-up bike, plank) counts down and ticks itself off at zero; a rep set shows how long it's going |
-| **Resting** | REST · UP NEXT + what's next; **Start** skips the rest | the rest countdown |
+| **Ready** | NOW + exercise, set 2 of 4; “+0:23” once the rest is over; round **Start** | time since the last set, accent → orange → red against the planned rest |
+| **Working** | SET IN PROGRESS + the set time, or the hold / phase countdown in green; round **Done** | a timed set (warm-up bike, plank) counts down and ticks itself off at zero; a rep set shows how long it's going |
+| **Resting** | REST · UP NEXT + what's next, the rest left in teal, −15 s / +15 s; **Start** skips the rest | the rest countdown (teal) |
 
 - **Start** is the moment you really begin – George compares that with the planned rest (gap =
   end of last set → start of this one) and keeps a running total: “2:10 behind plan”. Ticking a set
@@ -127,6 +127,59 @@ Each set goes **ready → working → resting**:
 - iPhone, while the watch records: its heart rate beside the live clock (gone after 20 s without a
   new reading), and in cardio phases big on a capsule against the phase's guide – blue below, green
   inside, orange above. Pace & Controls also shows the watch's kcal.
+
+### The coach bar (v8)
+
+One floating bar at the bottom of live mode: a small eyebrow, the name, one big number, one short
+line, and a 64-pt round primary with its ring. The number counts by itself; it rolls only when it
+really changes (a new phase), not every second. With larger text it stacks: the line, a bar
+instead of the ring, ±15 s on their own row, a full-width primary. ␣ presses the primary.
+
+| Eyebrow | When | Number | Line |
+|---|---|---|---|
+| **GET READY** | the first set, before anything was ticked | – | set 2 of 4 · the numbers |
+| **NOW** · **NOW · WARM-UP** · **NOW · DROP SET** · **NOW · ROUND 2 OF 4** | the set that's due, waiting for Start | what's left of the planned rest, then the time over it (“+1:34”) | the numbers and the planned rest |
+| **NEXT IN ROUND · NO REST** | a superset hands over straight to the next exercise | – | the letter (A2) and “Straight on” |
+| **SET IN PROGRESS** | a rep set runs | the set time | set 2 of 4 |
+| **HOLD** · **SIDE 1 OF 2** · the phase | a timed set or a cardio phase runs | the countdown (green) | what's next |
+| **REST · UP NEXT** | resting | the rest left (teal) | −15 s / +15 s and what's next |
+| **NEXT** | the page shows the countdown itself (a cardio run, a hold's dial) | – | “Active recovery · 3:00”, “Lizard Pose · 45 s” or “Last phase” |
+| **NEXT PART** | strength done, the cardio waits | – | the cardio's title; the primary is **Start Cardio** |
+| **PAUSED** | paused | the clock, grey | “Clock and rest stopped”; the primary is **Resume** |
+
+With every set done the bar is one full-width **Finish Workout** (an empty workout: Finish and
+*Add Exercise*). The first state is GET READY, never “+0:00”.
+
+**Lateness** (the waiting number and its ring, after the planned rest): the accent up to the
+slack, orange past it, red only past the slack + 90 s. The slack follows the day's pace: calm
+90 s, normal 30 s, full energy 15 s (`CoachIntensity.paceSlack`,
+`LiveWorkoutController.lateness(waiting:)`). The coach bar never turns red for a set that's just
+a little late.
+
+### One notice at a time (v8)
+
+Above the coach bar there is room for one notice, by priority: off plan / “Just looking”, the
+fatigue or reps-left question, the energy check-in, the voice intro, “Apple Watch stopped
+recording”, a celebration line. Nothing floats over the page. After a tick, *Undo* sits in the
+card when the card came from that tick (the question after the last set, an off-plan tick);
+otherwise the Undo pill shows on its own, or as a compact row under another notice. VoiceOver
+reads each new notice once (`LiveNoticeSlot`).
+
+### The top and the page (v8)
+
+The top bar holds the title and the workout clock (it counts by itself, grey while paused), with
+the watch's heart rate beside it; *Add Exercise* is the ⋯ menu's first item. Under it one quiet row:
+“3 of 17 sets”, a thin progress bar and the pace chip. The exercise strip steps aside while the
+page scrolls down and comes back on the way up (iPhone only). The muscles worked so far are a tile
+in Pace & Controls. The set that's due has its eyebrow, “Last … · Best for 8 reps: …” on one
+line and its numbers big (− / + 48 pt wide); every other set to do keeps its best line, and done
+sets are one line. A superset shows the due round in full (A1 → A2, NOW on the cell that's due),
+the next round dimmed, and folds the rounds done (“Rounds 1–2 · A1 15 × 16 kg · A2 20”) and the
+later ones (“+2 more rounds”). A cardio run has one countdown with Pause and Skip Phase right under
+it, “12:03 of 35:00 · Next: …” and End Cardio below the steps; the coach bar starts it.
+
+The screen stays awake only while live mode is on screen and George is in the foreground
+(Settings → Workout Coach → Keep screen awake); minimised or in the background it locks as usual.
 
 Rest guidelines behind the tips: rests longer than ~60–90 s are at least as good for muscle growth
 as short ones (Singer et al. 2024, Bayesian meta-analysis; Grgic et al. 2017 review), heavy compound
@@ -185,10 +238,10 @@ and the key cues), a **George file** (`.csv` – opens straight in George as a t
 | **On the Mac** | Live mode is a window of its own ("Workout"), so templates, history and muscles stay usable next to it. Closing it only hides live mode; the bar at the bottom of the main window or ⌘↩ bring it back, and the Workout menu (Add Exercise, Finish, Discard …) brings it forward. The keypad opens as a popover on the clicked number, Pace & Controls as a column on the right. | `LiveWindowRoot`, `ValuePadPopover`, `LivePanelPresentation` |
 | **Edits that stick** | In a workout a number changes what was done; while the set is still open the plan follows, so the set always shows what you typed. Templates change their plan. Finished sets show "Plan was …" when they differ. | `WorkoutSet.setValue(_:_:inSession:)` |
 | **Supersets side by side** | One page per superset/circuit: exercises as columns (A1, A2), a warm-up row first, then one row per round, the current cell highlighted. "Match sets" evens out different round counts (adds copies of the last working set to each exercise's last part – a swapped exercise's replacement, never the one it replaced – and removes only open sets). Also in the editor's group header. | `SupersetCard`, `WorkoutContent.matchSetCounts`, `WorkoutBlock.matchRounds` |
-| **Set timer against dawdling** | Time since the last set; turns orange, then red, once it's past the planned rest + set time + slack (calm 90 s, normal 30 s, full energy 15 s). Up to two gentle nudges per gap (haptic + voice), never on calm days. | `PaceTracker`, `SetTimerBar` |
-| **Momentum** | A flame that breathes when sets come on time and shrinks when they don't, a progress bar that glows, a body figure whose muscles fill as their sets get done, bursts on each tick, banners for "exercise done", new best weight and halfway. | `MomentumHeader`, `FlameBadge`, `MiniBodyFill`, `BurstView`, `CelebrationBanner` |
+| **Set timer against dawdling** | Time over the planned rest in the coach bar: accent up to the slack (calm 90 s, normal 30 s, full energy 15 s), orange past it, red past the slack + 90 s. Up to two gentle nudges per gap (haptic + voice), never on calm days. | `PaceTracker`, `CoachBar` |
+| **Momentum** | One quiet row under the title: sets done of all, a thin progress bar, and a flame that breathes when sets come on time (“Easy day” / “Calm flow” on calmer days). The muscles worked so far fill in Pace & Controls. Bursts on each tick; one line for "exercise done", new best weight and halfway. | `MomentumHeader`, `FlameBadge`, `MiniBodyFill`, `BurstView`, `CelebrationBanner` |
 | **Voice coach** | "Let's go. First up …", "Rest 90 seconds", "10 seconds", "Go! Bench Press, 8 reps at 62.5 kilos", "Bench Press done", "New personal best!", the finish summary. Ducks music while speaking. | `VoiceCoach` |
-| **Smart questions** | After the last working set of an exercise (at most 4× per workout): "How many more reps could you have done?" 0 / 1 / 2 / 3+ → stored as RPE (10 − reps in reserve). Disappears by itself after 14 s. | `EffortPrompt`, `EffortPromptCard` |
+| **Smart questions** | After the last working set of an exercise (at most 4× per workout): how fatigued the muscles are, then "How many more reps could you have done?" 0 / 1 / 2 / 3+ → stored as RPE (10 − reps in reserve). One question at a time in the notice slot, with *Undo* for the tick that asked it. | `EffortRequest`, `FeedbackCard`, `LiveNoticeSlot` |
 | **What to try today** | Before the first set: "Go up: 65 kg × 8 – last time 3+ reps were left". Double progression with reps in reserve: add weight at the top of the rep range or with 3+ left, add a rep with 1–2 left, match an all-out set, go lighter after missed reps at full effort. Tap to apply to the open sets. | `ProgressionAdvisor`, `ProgressionChip` |
 | **Smart Trainer** (Settings → Smart Trainer, off by default) | Replaces "What to try today" with a card per exercise: weight, reps, number of sets and set type for today, from the rules the AI that wrote the program sends back (George coach CSV v1), the exercise's history, today's energy and the muscular load. Apply sets the open sets; "Not today" keeps the plan. Deload and test weeks follow the plan. See [SMART_TRAINER.md](SMART_TRAINER.md). | `SmartTrainer`, `SmartTrainerCard`, `SmartTrainerView` |
 | **Low-energy days** | Energy check-in before the first set (1–5, skipped if you answered on Today). 1–2 → *Calm*: no nudges, more slack, "Easy day". The ⋯ menu → Today's Pace switches any time. Motivation style Full / Calm / Off in Settings. | `CoachIntensity`, `EnergyCheckInCard` |

@@ -27,6 +27,8 @@ private struct SessionDocument: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
+    @Environment(MuscleAnalytics.self) private var muscles
+    @Environment(HealthKitManager.self) private var health
     @Query(sort: \Program.sortIndex) private var programs: [Program]
     @State private var content = WorkoutContent()
     @State private var loadedData: Data?
@@ -58,6 +60,8 @@ private struct SessionDocument: View {
     @State private var needsRefresh = false
     /// Start options for this planned session (another week, an alternative, one part only).
     @State private var weekOptionsFor: WorkoutTemplate?
+    /// The share card of a finished workout (toolbar Share).
+    @State private var shareRecap: WorkoutRecap?
     @Environment(\.scenePhase) private var scenePhase
 
     /// An edit waiting to be written, with the workout it belongs to (the list may switch to another).
@@ -90,6 +94,11 @@ private struct SessionDocument: View {
     /// Ticks, swipes and "+" are off for a finished workout until Edit.
     private var isLocked: Bool { (session.status.isPerformed && !isLive && !isEditingPast) || !canEditContent || runsElsewhere }
 
+    /// The header reads as a hero, without fields, date or chips: a finished workout until Edit (its
+    /// title, date and status are history too), and one another device runs. Planned and live
+    /// sessions keep the editable header.
+    private var headerIsLocked: Bool { (isPastWorkout && !isEditingPast) || runsElsewhere }
+
     /// Off when the stored workout can't be read here or a newer George wrote it: it is shown
     /// read-only, never saved over, and Start refuses (instead of an empty editor).
     private var canEditContent: Bool { isLive || readState.isEditable }
@@ -112,17 +121,22 @@ private struct SessionDocument: View {
             if runsElsewhere {
                 runningElsewhereBanner
             }
+            if headerIsLocked {
+                heroSection
+            }
             if session.status.isPerformed && !isLive {
                 RecapOverviewSection(session: session)
             }
-            headerSection
-                .disabled(runsElsewhere)
+            if !headerIsLocked {
+                headerSection
+            }
             if contentBinding.wrappedValue.origin != nil {
                 SessionPlanSection(session: session, content: contentBinding.wrappedValue,
                                    onChangeWeek: canChangeWeek ? { changeWeek() } : nil)
             }
             if session.status.isPerformed {
-                StatsTilesSection(session: session)
+                // The hero holds time, sets, volume and effort: the tiles add what it doesn't.
+                StatsTilesSection(session: session, omitsHeroFigures: headerIsLocked)
             }
             if canEditContent {
                 WorkoutEditorSections(
@@ -134,7 +148,8 @@ private struct SessionDocument: View {
                     state: editor,
                     // A finished workout compares with the one before it, not with itself or a later one.
                     previousBefore: isPastWorkout ? session.date : nil,
-                    excludingSessionID: isPastWorkout ? session.id : nil
+                    excludingSessionID: isPastWorkout ? session.id : nil,
+                    tint: Color(hex: session.displayColorHex)
                 )
                 // Running on another device: read-only, like the header and notes – an exercise
                 // added or a number changed here would never be saved.
@@ -335,6 +350,10 @@ private struct SessionDocument: View {
         .sheet(isPresented: $showReorder) {
             ReorderBlocksSheet(content: contentBinding)
         }
+        .sheet(item: $shareRecap) { recap in
+            ShareCardSheet(recap: recap)
+                .presentationDetents([.large])
+        }
     }
 
     private func load() {
@@ -413,6 +432,52 @@ private struct SessionDocument: View {
 
     // MARK: Header
 
+    /// The read-only header: what was done, when and how hard, at a glance.
+    private var heroSection: some View {
+        Section {
+            DetailHero(
+                title: session.title.isEmpty ? "Workout" : session.title,
+                eyebrow: DetailHero.eyebrow(kind: session.kind.displayName, program: session.program?.name, status: heroStatus),
+                focus: session.subtitle,
+                figures: heroFigures,
+                factLine: heroFactLine,
+                tint: Color(hex: session.displayColorHex),
+                symbol: session.kind.symbol
+            )
+        }
+    }
+
+    /// Said in the eyebrow when it isn't simply done: "Stopped early", "In progress".
+    private var heroStatus: String? {
+        session.status == .completed ? nil : session.status.displayName
+    }
+
+    /// "52 min | 18/18 sets | 4.2 t" – energy in place of volume for a workout without weights.
+    private var heroFigures: [DetailHero.Figure] {
+        var figures: [DetailHero.Figure] = []
+        let duration = session.durationSeconds
+        if duration >= 30 { figures.append(DetailHero.durationFigure(seconds: duration)) }
+        figures.append(DetailHero.Figure(caption: "Sets", value: "\(session.doneSetCount)/\(session.setCount)"))
+        // Working volume from the workout as loaded (the stored number is v7's total for older ones).
+        let volume = content.workingVolumeKg(workoutKind: session.kind)
+        if volume > 0 {
+            figures.append(DetailHero.volumeFigure(kilograms: volume, unit: store.unit))
+        } else if let energy = store.displayEnergy(for: session) {
+            // "≈318" marks an estimate, as everywhere else.
+            figures.append(DetailHero.Figure(caption: "Energy", value: energy.number, unit: "kcal"))
+        }
+        return figures
+    }
+
+    /// "Tue 12 Nov · 18:04 · Effort 8/10".
+    private var heroFactLine: String {
+        var parts = [PlanText.day(session.date, calendar: store.calendar)]
+        if let started = session.startedAt { parts.append(started.formatted(date: .omitted, time: .shortened)) }
+        if session.effort > 0 { parts.append("Effort \(session.effort)/10") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Title, subtitle, date and the detail chips: planned and live sessions, and a finished one after Edit.
     private var headerSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 10) {
@@ -601,7 +666,9 @@ private struct SessionDocument: View {
             }
             .disabled(isLive)
         } label: {
-            Chip(text: session.status.displayName, systemImage: session.status.symbol, tint: session.status == .completed ? .green : .blue)
+            // Done is the accent; the other statuses stay neutral (green means a running clock).
+            Chip(text: session.status.displayName, systemImage: session.status.symbol,
+                 tint: session.status == .completed ? Color.accentColor : Color.secondary)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -670,8 +737,17 @@ private struct SessionDocument: View {
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         ToolbarItemGroup(placement: .georgeTrailing) {
-            if session.status.isPerformed && !isLive && canEditContent {
-                // A finished workout is read-only until Edit (ticks, swipes and "+" change history).
+            if isPastWorkout {
+                // Share and Edit up here: a finished workout's page has no accent fill of its own.
+                Button {
+                    commitEdits()
+                    shareRecap = WorkoutRecap.make(session: session, store: store, muscles: muscles, health: health)
+                } label: {
+                    Image(systemName: "square.and.arrow.up")
+                }
+                .accessibilityLabel("Share workout")
+                .help("Share workout")
+                // A finished workout is read-only until Edit (its header, ticks, swipes and "+" change history).
                 Button(isEditingPast ? "Done" : "Edit") {
                     if isEditingPast { commitEdits() }
                     withAnimation(.snappy) { isEditingPast.toggle() }
@@ -796,6 +872,8 @@ private struct SessionPlanSection: View {
 /// Summary tiles for a finished workout.
 private struct StatsTilesSection: View {
     let session: WorkoutSession
+    /// The hero above shows time, sets, volume (or energy without weights) and effort.
+    var omitsHeroFigures = false
     @Environment(GeorgeStore.self) private var store
     @Environment(HealthKitManager.self) private var health
     @State private var metrics: HealthMetrics?
@@ -806,16 +884,23 @@ private struct StatsTilesSection: View {
         let heartRate = shown?.averageHeartRate ?? 0
         // Working volume (no warm-ups, both sides) – the same number as the share card and Progress.
         let volume = session.content.workingVolumeKg(workoutKind: session.kind)
+        let full = !omitsHeroFigures
+        // Without weights the hero shows the energy instead of the volume.
+        let showsEnergy = energy != nil && (full || volume > 0)
         Section {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
-                tile("Duration", Format.minutes(session.durationSeconds), "clock")
-                tile("Sets", "\(session.doneSetCount)/\(session.setCount)", "checklist")
-                if volume > 0 { tile("Volume", Format.volume(volume, unit: store.unit), "scalemass") }
-                if let energy { tile("Energy", energy.text, "flame", note: energy.isMeasured ? nil : "estimated") }
-                if heartRate > 0 { tile("Avg HR", "\(Int(heartRate)) bpm", "heart") }
-                if session.effort > 0 { tile("Effort", "\(session.effort)/10", "gauge.with.dots.needle.67percent") }
+            if full || showsEnergy || heartRate > 0 {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
+                    if full {
+                        tile("Duration", Format.minutes(session.durationSeconds), "clock")
+                        tile("Sets", "\(session.doneSetCount)/\(session.setCount)", "checklist")
+                        if volume > 0 { tile("Volume", Format.volume(volume, unit: store.unit), "scalemass") }
+                    }
+                    if showsEnergy, let energy { tile("Energy", energy.text, "flame", note: energy.isMeasured ? nil : "estimated") }
+                    if heartRate > 0 { tile("Avg HR", "\(Int(heartRate)) bpm", "heart") }
+                    if full && session.effort > 0 { tile("Effort", "\(session.effort)/10", "gauge.with.dots.needle.67percent") }
+                }
+                .padding(.vertical, 4)
             }
-            .padding(.vertical, 4)
             if session.healthWorkoutID != nil {
                 Label(session.recordedOnWatch ? "Recorded on Apple Watch · in Apple Health" : "Saved to Apple Health", systemImage: "heart.text.square.fill")
                     .font(.caption)
@@ -911,13 +996,19 @@ struct TagEditor: View {
                     .font(.caption.weight(.medium))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    // A tag, not an action: neutral, so the accent stays the action.
+                    .background(Color.primary.opacity(0.08), in: Capsule())
+                    // The capsule stays small; the tap that removes it gets a 44-pt-high target.
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Remove tag \(tag)")
             }
             TextField("+ tag", text: $draft)
                 .font(.caption)
-                .frame(width: 80)
+                // As tall as a tag's target, so the flow's rows line up.
+                .frame(width: 80, minHeight: 44)
                 .onSubmit {
                     let cleaned = draft.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "#", with: "").replacingOccurrences(of: ",", with: "")
                     if !cleaned.isEmpty && !tags.contains(cleaned) { tags.append(cleaned) }

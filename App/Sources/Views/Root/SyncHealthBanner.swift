@@ -33,8 +33,8 @@ struct SyncHealthBanner: View {
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, Space.s)
+                        .padding(.vertical, Space.xs)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -73,7 +73,7 @@ struct SyncHealthBanner: View {
     private func problem(_ health: SyncHealth) -> some View {
         let tint: Color = health.level == .critical ? .red : Tone.warning
         let symbol = health.level == .critical ? "exclamationmark.triangle.fill" : "exclamationmark.icloud.fill"
-        return HStack(alignment: .top, spacing: 10) {
+        return HStack(alignment: .top, spacing: Space.xs) {
             Image(systemName: symbol)
                 .font(isSidebarFooter ? Font.caption.weight(.semibold) : Font.headline)
                 .foregroundStyle(tint)
@@ -95,14 +95,15 @@ struct SyncHealthBanner: View {
                     .foregroundStyle(.tertiary)
             }
         }
-        .padding(isSidebarFooter ? 8 : 14)
+        // Compact on Today too: a line and its detail, not a card that pushes the hero down.
+        .padding(isSidebarFooter ? Space.xs : Space.s)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: isSidebarFooter ? 10 : 18, style: .continuous))
+        .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: isSidebarFooter ? Radius.small : Radius.tile, style: .continuous))
         .contentShape(Rectangle())
-        .padding(.horizontal, isSidebarFooter ? 8 : 0)
-        .padding(.top, isSidebarFooter ? 6 : 0)
-        // On Today it sits above the date line, stacked without spacing.
-        .padding(.bottom, isSidebarFooter ? 6 : 12)
+        .padding(.horizontal, isSidebarFooter ? Space.xs : 0)
+        .padding(.top, isSidebarFooter ? Space.xxs : 0)
+        // On Today it sits above the hero, stacked without spacing.
+        .padding(.bottom, isSidebarFooter ? Space.xxs : Space.m)
         .accessibilityElement(children: .combine)
     }
 

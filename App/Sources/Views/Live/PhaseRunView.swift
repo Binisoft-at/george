@@ -2,14 +2,17 @@ import SwiftUI
 import BinisoftKit
 import GeorgeCore
 
-/// A run of cardio phases as one live page (`LiveSegment.phases`): the phase now – its title, the
-/// device and load, the intensity guide and the cue – a big countdown, the round, what comes next,
-/// the time so far against the planned total, and every phase with its clock time. Phases chain by
-/// themselves; the first one needs Start. Skip phase and End cardio never mark anything done.
+/// A run of cardio phases as one live page (`LiveSegment.phases`): the phase now – its round and
+/// title, the device, load, guide and cue on one line – the heart rate against its guide, one big
+/// countdown with Pause and Skip right under it, the time so far against the planned total and
+/// what's next, then every phase with its clock time. Phases chain by themselves; the first one
+/// starts with the coach bar's primary. Skip phase and End cardio never mark anything done.
 struct PhaseRunView: View {
     let segment: LiveSegment
     @Environment(LiveWorkoutController.self) private var live
     @State private var confirmEnd = false
+    /// The countdown is the page's one big thing – scaled with the text, but never past 220 pt.
+    @ScaledMetric(relativeTo: .largeTitle) private var ringSize: CGFloat = 190
 
     var body: some View {
         let steps = live.content.phaseSteps(of: segment)
@@ -17,45 +20,47 @@ struct PhaseRunView: View {
         let isHere = steps.contains { $0.setID == currentID }
         let open = steps.filter { live.content.set(id: $0.setID)?.isClosed == false }
         let shown = steps.first { $0.setID == currentID } ?? open.first
-        VStack(spacing: 20) {
+        let size = min(ringSize, 220)
+        VStack(spacing: 16) {
             if let shown {
                 header(shown, isHere: isHere)
-                TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                    VStack(spacing: 10) {
+                TimelineView(live.tickSchedule) { context in
+                    VStack(spacing: 12) {
                         if isHere, live.watchIsRecording {
                             PhaseHeartRateCapsule(reading: live.liveHeartRate(at: context.date), guide: guide(of: shown))
                                 .transition(.scale(scale: 0.9).combined(with: .opacity))
                         }
                         if isHere {
-                            PhaseRing(date: context.date, lineWidth: 14, large: true)
-                                .frame(width: 220, height: 220)
+                            PhaseRing(date: context.date, lineWidth: 14, large: true, showsRest: false)
+                                .frame(width: size, height: size)
                         } else {
                             ZStack {
                                 ProgressRing(progress: 1, tint: .secondary, lineWidth: 14)
                                 Text(Format.clock(shown.seconds))
-                                    .font(.system(.largeTitle, design: .rounded).weight(.bold))
+                                    .font(.glanceNumber)
                                     .monospacedDigit()
                             }
-                            .frame(width: 220, height: 220)
+                            .frame(width: size, height: size)
                         }
-                        Text("\(Format.clock(elapsed(steps, at: context.date))) of \(Format.clock(steps.reduce(0) { $0 + $1.seconds }))")
-                            .font(.subheadline.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
+                        controls(isHere: isHere, shown: shown)
+                        progressLine(steps, open: open, shown: shown, at: context.date)
                     }
                 }
-                // While the phase runs here the bar at the bottom says what's next – said once.
-                if !(isHere && live.isPhaseRunning && !live.isPaused), let next = open.first(where: { $0.offset > shown.offset }) {
-                    Label("Next: \(next.title) \(Format.clock(next.seconds))", systemImage: "arrow.turn.down.right")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-                controls(isHere: isHere, shown: shown)
             } else {
                 CardioRecapCard(steps: steps, content: live.content) { live.edit($0) }
                     .surface(Radius.card, padding: Space.m)
             }
             stepList(steps, currentID: currentID)
+            if shown != nil && isHere {
+                Button(role: .destructive) {
+                    confirmEnd = true
+                } label: {
+                    Label("End Cardio", systemImage: "stop.fill")
+                        .foregroundStyle(Tone.badText)
+                }
+                .buttonStyle(.georgeSecondary(.rounded))
+                .accessibilityHint("Saves the running phase with its time and skips the phases left")
+            }
         }
         .confirmationDialog("End cardio?", isPresented: $confirmEnd, titleVisibility: .visible) {
             Button("End Cardio", role: .destructive) { live.endCardio() }
@@ -80,98 +85,81 @@ struct PhaseRunView: View {
                 .font(.caption.weight(.heavy))
                 .foregroundStyle(Color.accentColor)
             Text(step.title)
-                .font(.largeTitle.weight(.bold))
+                .font(.title.weight(.bold))
                 .multilineTextAlignment(.center)
-            if let line = deviceLine(item: item, set: set) {
+            if let line = detailLine(item: item, set: set, isHere: isHere) {
                 Text(line)
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-            }
-            if let phase = item?.phase {
-                // While the watch records, the heart-rate guide sits beside its number instead.
-                let guide = phase.intensityText(showHeartRate: live.showsHRGuides && !(isHere && live.watchIsRecording))
-                if !guide.isEmpty {
-                    Text(guide)
-                        .font(.subheadline.weight(.semibold))
-                }
-            }
-            if let cue = item?.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !cue.isEmpty {
-                Text(cue)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
     }
 
-    /// "Bike · Level 6".
-    private func deviceLine(item: WorkoutItem?, set: WorkoutSet?) -> String? {
-        let parts = [item?.equipment ?? item?.name, set?.effectiveLoad].compactMap { $0 }.filter { !$0.isEmpty }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    /// "Bike · Level 6 · Z2 · RPE 3–4 · Easy pedalling": the device and load, the guide (while the
+    /// watch records, the heart-rate guide sits beside its number instead) and the cue, one line.
+    private func detailLine(item: WorkoutItem?, set: WorkoutSet?, isHere: Bool) -> String? {
+        var parts = [item?.equipment ?? item?.name, set?.effectiveLoad].compactMap { $0 }
+        if let phase = item?.phase {
+            parts.append(phase.intensityText(showHeartRate: live.showsHRGuides && !(isHere && live.watchIsRecording)))
+        }
+        if let cue = item?.notes?.trimmingCharacters(in: .whitespacesAndNewlines) { parts.append(cue) }
+        let line = parts.filter { !$0.isEmpty }.joined(separator: " · ")
+        return line.isEmpty ? nil : line
     }
 
+    /// Right under the ring: Pause or Resume while the phase runs (or is paused mid-way) and Skip
+    /// Phase; a phase that isn't due offers Do This Now. Start is the coach bar's primary.
     @ViewBuilder
     private func controls(isHere: Bool, shown: PhaseStep) -> some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 12) {
-                if !isHere {
-                    Button {
-                        live.makeCurrent(setID: shown.setID)
-                    } label: {
-                        controlLabel("play.circle", "Do This Now")
-                    }
-                    .buttonStyle(.glassProminent)
-                } else if live.isPaused {
-                    Button {
-                        live.resume()
-                    } label: {
-                        controlLabel("play.fill", "Resume")
-                    }
-                    .buttonStyle(.glassProminent)
-                } else if live.timedSetEndsAt != nil {
-                    Button {
-                        live.pause()
-                    } label: {
-                        controlLabel("pause.fill", "Pause")
-                    }
-                    .buttonStyle(.glass)
-                } else {
-                    Button {
-                        live.startSet()
-                    } label: {
-                        controlLabel("play.fill", "Start")
-                    }
-                    .buttonStyle(.glassProminent)
-                }
-                if isHere {
-                    Button {
-                        live.skipPhase()
-                    } label: {
-                        controlLabel("forward.end.fill", "Skip Phase")
-                    }
-                    .buttonStyle(.glass)
-                    .accessibilityHint(live.isPhaseRunning ? "Saves the time it ran and starts the next phase" : "Skips it without marking it done")
-                }
+        if !isHere {
+            Button {
+                live.makeCurrent(setID: shown.setID)
+            } label: {
+                controlLabel("play.circle", "Do This Now")
             }
-            if isHere {
-                Button(role: .destructive) {
-                    confirmEnd = true
-                } label: {
-                    Label("End Cardio", systemImage: "stop.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity, minHeight: 44)
+            .buttonStyle(.georgeSecondary(.rounded, prominent: true))
+        } else {
+            HStack(spacing: 10) {
+                if live.isPhaseRunning {
+                    Button {
+                        live.togglePause()
+                    } label: {
+                        controlLabel(live.isPaused ? "play.fill" : "pause.fill", live.isPaused ? "Resume" : "Pause")
+                    }
+                    .buttonStyle(.georgeSecondary(.rounded))
                 }
-                .buttonStyle(.glass)
+                Button {
+                    live.skipPhase()
+                } label: {
+                    controlLabel("forward.end.fill", "Skip Phase")
+                }
+                .buttonStyle(.georgeSecondary(.rounded))
+                .accessibilityHint(live.isPhaseRunning ? "Saves the time it ran and starts the next phase" : "Skips it without marking it done")
             }
         }
     }
 
     private func controlLabel(_ symbol: String, _ title: String) -> some View {
         Label(title, systemImage: symbol)
-            .font(.headline)
-            .frame(maxWidth: .infinity, minHeight: 52)
+            .frame(minHeight: 32)
+    }
+
+    /// "12:03 of 35:00 · Next: Active recovery 3:00" – the time so far against the planned total,
+    /// and what follows the phase on screen.
+    private func progressLine(_ steps: [PhaseStep], open: [PhaseStep], shown: PhaseStep, at date: Date) -> some View {
+        var parts = ["\(Format.clock(elapsed(steps, at: date))) of \(Format.clock(steps.reduce(0) { $0 + $1.seconds }))"]
+        if let next = open.first(where: { $0.offset > shown.offset }) {
+            parts.append("Next: \(next.title) \(Format.clock(next.seconds))")
+        }
+        return Text(parts.joined(separator: " · "))
+            .font(.subheadline.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
     }
 
     /// Every phase with its clock time: done, stopped, skipped, now, or still to come.
@@ -220,7 +208,7 @@ struct PhaseRunView: View {
         switch set.outcome {
         case .stopped?: return "Stopped \(Format.clock(set.seconds ?? 0))"
         case .skipped?: return "Skipped"
-        case nil: return isNow ? (live.isPhaseRunning ? "Now" : "Up now – tap Start") : Format.clock(step.seconds)
+        case nil: return isNow ? (live.isPhaseRunning ? "Now" : "Up now – Start below") : Format.clock(step.seconds)
         }
     }
 

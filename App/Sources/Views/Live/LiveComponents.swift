@@ -4,60 +4,48 @@ import GeorgeCore
 
 // MARK: - Momentum header
 
-/// Progress of the whole workout, the momentum flame and a body figure that fills up as the muscles
-/// get their sets. Calm shows progress only; Off shows just the numbers.
+/// Progress of the whole workout in one quiet row under the title: "3 of 17 sets", a thin bar and
+/// the pace (the momentum flame, or calm). The body figure lives in Pace & Controls ("Muscles so
+/// far"); Finish is the coach bar's once every set is done.
 struct MomentumHeader: View {
     let motivation: MotivationStyle
-    let onFinish: () -> Void
 
     @Environment(LiveWorkoutController.self) private var live
-    @Environment(MuscleAnalytics.self) private var muscles
 
     var body: some View {
         let done = live.content.completedSets
         let total = max(1, live.content.totalSets)
-        HStack(spacing: 12) {
-            if motivation != .off {
-                MiniBodyFill(pulse: live.completionPulse)
-                    .frame(width: 56, height: 50)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 6) {
-                    Text("\(done) of \(live.content.totalSets) \(live.isFlow ? "holds" : "sets")")
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText())
-                    Spacer(minLength: 4)
-                    if live.isFlow {
-                        // Stretch, yoga, mobility: no race against the clock.
-                        Label("Calm flow", systemImage: "leaf.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.teal)
-                    } else if motivation == .full {
-                        FlameBadge(pace: live.pace, intensity: live.intensity, pulse: live.completionPulse)
-                    } else if live.intensity == .calm {
-                        Label("Easy day", systemImage: "leaf.fill")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.green)
-                    }
-                }
-                ProgressBar(progress: Double(done) / Double(total), hot: motivation == .full && live.pace.level == .onFire)
-            }
-            if live.content.isComplete {
-                Button(action: onFinish) {
-                    Label("Finish", systemImage: "flag.checkered")
-                        .font(.subheadline.weight(.bold))
-                }
-                .buttonStyle(.glassProminent)
-                .tint(.green)
-                .transition(.scale.combined(with: .opacity))
-            }
+        HStack(spacing: 10) {
+            Text("\(done) of \(live.content.totalSets) \(live.isFlow ? "holds" : "sets")")
+                .font(.caption.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .rolls(done)
+                .fixedSize()
+            ProgressBar(progress: Double(done) / Double(total), hot: motivation == .full && live.pace.level == .onFire, height: 4)
+            paceChip
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .animation(.snappy, value: live.content.isComplete)
-        .animation(.snappy, value: done)
+        .frame(minHeight: 22)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var paceChip: some View {
+        if live.isFlow {
+            // Stretch, yoga, mobility: no race against the clock.
+            Label("Calm flow", systemImage: "leaf.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Tone.rest)
+                .fixedSize()
+        } else if motivation == .full {
+            FlameBadge(pace: live.pace, intensity: live.intensity, pulse: live.completionPulse, compact: true)
+                .fixedSize()
+        } else if live.intensity == .calm {
+            Label("Easy day", systemImage: "leaf.fill")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Tone.goodText)
+                .fixedSize()
+        }
     }
 }
 
@@ -65,6 +53,11 @@ struct MomentumHeader: View {
 struct ProgressBar: View {
     let progress: Double
     var hot = false
+    /// The fill (the accent unless a state has its own colour, like a rest's teal).
+    var tint: Color? = nil
+    var height: CGFloat = 8
+    /// Off where the bar follows a clock: it steps once a second without springing each time.
+    var animated = true
 
     var body: some View {
         GeometryReader { proxy in
@@ -73,13 +66,13 @@ struct ProgressBar: View {
                 Capsule()
                     .fill(hot
                           ? AnyShapeStyle(LinearGradient(colors: [.yellow, .orange], startPoint: .leading, endPoint: .trailing))
-                          : AnyShapeStyle(Color.accentColor.gradient))
-                    .frame(width: max(8, proxy.size.width * min(1, max(0, progress))))
+                          : AnyShapeStyle((tint ?? Color.accentColor).gradient))
+                    .frame(width: max(height, proxy.size.width * min(1, max(0, progress))))
                     .shadow(color: hot ? .orange.opacity(0.6) : .clear, radius: 6)
             }
         }
-        .frame(height: 8)
-        .animation(.spring(response: 0.45, dampingFraction: 0.8), value: progress)
+        .frame(height: height)
+        .animation(animated ? .spring(response: 0.45, dampingFraction: 0.8) : nil, value: progress)
         .accessibilityElement()
         .accessibilityLabel("Workout progress")
         .accessibilityValue("\(Int(progress * 100)) percent")
@@ -91,12 +84,14 @@ struct FlameBadge: View {
     let pace: PaceTracker
     let intensity: CoachIntensity
     let pulse: Int
+    /// One caption-sized line (live mode's progress row).
+    var compact = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 4) {
             Image(systemName: pace.level == .slow ? "flame" : "flame.fill")
-                .font((pace.level == .onFire ? Font.title3 : Font.body).weight(.bold))
+                .font((compact ? Font.caption : (pace.level == .onFire ? Font.title3 : Font.body)).weight(.bold))
                 .foregroundStyle(style)
                 .symbolEffect(.breathe, isActive: pace.level == .onFire && !reduceMotion)
                 .symbolEffect(.bounce, value: reduceMotion ? 0 : pulse)
@@ -107,7 +102,7 @@ struct FlameBadge: View {
                 .monospacedDigit()
         }
         .padding(.horizontal, 8)
-        .padding(.vertical, 3)
+        .padding(.vertical, compact ? 2 : 3)
         .background((pace.level == .onFire ? Color.orange : Color.secondary).opacity(0.14), in: Capsule())
         .animation(.snappy, value: pace.level)
         .accessibilityElement(children: .combine)
@@ -264,111 +259,52 @@ struct ConfettiView: View {
 
 // MARK: - Banners and prompts
 
-/// "Bench Press done", "New best: 85 kg", "Halfway there".
+/// "Bench Press done · 4 sets", "New best: 85 kg", "Halfway there" – one line in live mode's notice
+/// slot above the coach bar.
 struct CelebrationBanner: View {
     let celebration: LiveWorkoutController.Celebration
     let motivation: MotivationStyle
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: celebration.symbol)
-                .font(.title.weight(.bold))
+                .font(.headline.weight(.bold))
                 .foregroundStyle(tint.gradient)
                 .symbolEffect(.bounce, value: reduceMotion ? nil : celebration.id)
                 .overlay {
                     if motivation == .full && !reduceMotion {
-                        BurstView(trigger: celebration.id.hashValue, colors: [tint, .orange, .yellow], distance: 40)
+                        BurstView(trigger: celebration.id.hashValue, colors: [tint, .orange, .yellow], distance: 28)
                     }
                 }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(celebration.title)
-                    .font(.headline)
-                Text(celebration.subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+            // Title and subtitle when they fit on the line, else the title alone.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Text(celebration.title).font(.subheadline.weight(.semibold))
+                    if !celebration.subtitle.isEmpty {
+                        Text(celebration.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }
+                Text(celebration.title).font(.subheadline.weight(.semibold))
             }
+            .lineLimit(1)
             Spacer(minLength: 0)
         }
-        .padding(14)
-        .floatingGlass(cornerRadius: 24, tint: tint)
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.updatesFrequently)
+        .padding(.horizontal, 14)
+        .frame(minHeight: 44)
+        .floatingGlass(cornerRadius: 22)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(celebration.subtitle.isEmpty ? celebration.title : "\(celebration.title). \(celebration.subtitle)")
     }
 
     private var tint: Color {
         switch celebration.kind {
-        case .record: return .yellow
-        case .allDone: return .green
+        case .record: return Tone.record
+        case .allDone: return .accentColor
         case .halfway: return .orange
         case .exercise: return .accentColor
         }
     }
-}
-
-/// One tap after an exercise's last set: how many more reps were in the tank? Feeds the next
-/// suggestion. Disappears on its own.
-struct EffortPromptCard: View {
-    let request: LiveWorkoutController.EffortRequest
-    @Environment(LiveWorkoutController.self) private var live
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("How many more reps could you have done?")
-                        .font(.subheadline.weight(.semibold))
-                    Text("\(request.itemName) · helps George pick next time's weight")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                Spacer(minLength: 4)
-                Button {
-                    live.answerEffort(repsInReserve: nil)
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .frame(width: 28, height: 28)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Skip")
-            }
-            HStack(spacing: 8) {
-                ForEach(EffortChoice.all) { choice in
-                    Button {
-                        Haptics.tap()
-                        live.answerEffort(repsInReserve: choice.id)
-                    } label: {
-                        VStack(spacing: 0) {
-                            Text(choice.title).font(.headline)
-                            Text(choice.caption).font(.caption2).foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                    }
-                    .buttonStyle(.glass)
-                }
-            }
-        }
-        .padding(14)
-        .floatingGlass(cornerRadius: 24)
-    }
-}
-
-private struct EffortChoice: Identifiable {
-    let id: Int
-    let title: String
-    let caption: String
-
-    static let all = [
-        EffortChoice(id: 0, title: "0", caption: "All out"),
-        EffortChoice(id: 1, title: "1", caption: "Hard"),
-        EffortChoice(id: 2, title: "2", caption: "Solid"),
-        EffortChoice(id: 3, title: "3+", caption: "Easy"),
-    ]
 }
 
 /// Before the first set: how's your energy? Low energy makes the coach calmer for today.
@@ -388,8 +324,7 @@ struct EnergyCheckInCard: View {
                 }
                 Spacer(minLength: 4)
                 Button("Skip") { onPick(nil) }
-                    .font(.subheadline)
-                    .buttonStyle(.glass)
+                    .buttonStyle(.georgeSecondary)
             }
             if let readiness {
                 Label("\(readiness.headline) – \(readiness.summary)", systemImage: "heart.text.square")
@@ -431,8 +366,10 @@ struct EnergyPicker: View {
                                 in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous)
                         .strokeBorder(selected == level ? EnergyPicker.color(for: level) : Color.clear, lineWidth: 1.5))
+                    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 }
-                .buttonStyle(.glass)
+                // Plain: five glass buttons in a row read as five primaries; the choice is the fill.
+                .buttonStyle(.plain)
                 .accessibilityLabel("Energy \(level) of 5: \(EnergyEntry.label(for: level))")
                 .accessibilityAddTraits(selected == level ? .isSelected : [])
             }
@@ -660,7 +597,7 @@ struct ValuePadSheet: View {
     private func suggestions(_ item: WorkoutItem, _ set: WorkoutSet) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(chips(item, set)) { chip in
+                ForEach(setChips(item, set)) { chip in
                     Button {
                         Haptics.tap()
                         text = Format.number(chip.value)
@@ -852,7 +789,7 @@ struct ValuePadSheet: View {
         let value: Double
     }
 
-    private func chips(_ item: WorkoutItem, _ set: WorkoutSet) -> [Chip] {
+    private func setChips(_ item: WorkoutItem, _ set: WorkoutSet) -> [Chip] {
         var result: [Chip] = []
         func add(_ title: String, _ value: Double?) {
             guard let value, value >= 0 else { return }

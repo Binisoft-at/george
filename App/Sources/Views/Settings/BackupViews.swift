@@ -34,7 +34,7 @@ struct PendingRestore: Identifiable {
     let source: String
 }
 
-/// Settings → Import & Export: Export Full Backup…, Restore from Backup…, Last backup.
+/// Settings → iCloud & Backups → Import & Export: Export Full Backup…, Restore from Backup…, Last backup.
 /// Each presenter sits on its own row (two file panels on one view don't get along).
 struct BackupSettingsRows: View {
     @Environment(GeorgeStore.self) private var store

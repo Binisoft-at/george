@@ -27,14 +27,22 @@ final class WorkoutManager: NSObject {
     /// The George session this recording belongs to (nil until the phone tells us).
     private(set) var sessionID: UUID?
     private(set) var title: String?
-    /// Beats per minute.
+    /// Beats per minute: the latest reading, also once it stopped coming (see `currentHeartRate`).
     private(set) var heartRate: Double?
+    /// When the latest heart-rate reading was measured (watch clock); nil for the demo's made-up one.
+    private(set) var heartRateAt: Date?
+    /// The latest reading is older than `LiveHeartRate.freshFor` (off the wrist, no sensor contact).
+    private(set) var heartRateIsStale = false
     private(set) var averageHeartRate: Double?
     /// Kilocalories.
     private(set) var activeEnergy: Double?
     private(set) var lastError: String?
 
     var isRecording: Bool { phase != .idle }
+
+    /// The heart rate the live pages show: nil ("--") once the reading went stale, never a number
+    /// that stopped.
+    var currentHeartRate: Double? { heartRateIsStale ? nil : heartRate }
 
     @ObservationIgnored private var session: HKWorkoutSession?
     @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
@@ -55,6 +63,11 @@ final class WorkoutManager: NSObject {
     /// George sessions already recorded (or ended) in this run: never auto-start them again.
     @ObservationIgnored private var recordedSessionIDs: Set<UUID> = []
     @ObservationIgnored private var metricsTask: Task<Void, Never>?
+    /// What the last live message carried and when, for `LiveMetricsCadence`.
+    @ObservationIgnored private var lastMetricsSentAt: Date?
+    @ObservationIgnored private var lastSentBeats: Int?
+    @ObservationIgnored private var lastSentEnergy: Double?
+    @ObservationIgnored private var staleHeartRateTask: Task<Void, Never>?
 
     private init(healthStore: HKHealthStore) {
         self.healthStore = healthStore
@@ -92,8 +105,12 @@ final class WorkoutManager: NSObject {
         self.phoneStartedAt = phoneStartedAt
         if let sessionID { recordedSessionIDs.insert(sessionID) }
         heartRate = nil
+        clearHeartRateAge()
         averageHeartRate = nil
         activeEnergy = nil
+        lastMetricsSentAt = nil
+        lastSentBeats = nil
+        lastSentEnergy = nil
         lastError = nil
         discardOnEnd = false
         requestedEnd = nil
@@ -162,6 +179,7 @@ final class WorkoutManager: NSObject {
     /// A demo screen (the "Watch screens" workflow): made-up heart rate and kcal, no recording.
     func showDemoMetrics(heartRate: Double, activeEnergy: Double) {
         self.heartRate = heartRate
+        clearHeartRateAge()
         self.activeEnergy = activeEnergy
     }
 
@@ -314,9 +332,50 @@ final class WorkoutManager: NSObject {
 
     private func apply(_ reading: LiveReading, builderID: ObjectIdentifier) {
         guard let builder, ObjectIdentifier(builder) == builderID else { return }
-        if let value = reading.heartRate { heartRate = value }
-        if let value = reading.averageHeartRate { averageHeartRate = value }
-        if let value = reading.activeEnergy { activeEnergy = value }
+        // Only real changes: an observed property redraws its pages on every write, and the
+        // builder reports each collected type separately.
+        if let value = reading.heartRate, value != heartRate { heartRate = value }
+        if let at = reading.heartRateAt, at != heartRateAt {
+            heartRateAt = at
+            refreshHeartRateAge()
+        }
+        if let value = reading.averageHeartRate, value != averageHeartRate { averageHeartRate = value }
+        if let value = reading.activeEnergy, value != activeEnergy { activeEnergy = value }
+    }
+
+    /// Marks the reading stale once it is older than `LiveHeartRate.freshFor`, at that moment rather
+    /// than at the next reading (which may never come while the watch is off the wrist).
+    private func refreshHeartRateAge() {
+        staleHeartRateTask?.cancel()
+        staleHeartRateTask = nil
+        guard let heartRateAt else {
+            if heartRateIsStale { heartRateIsStale = false }
+            return
+        }
+        let freshLeft = LiveHeartRate.freshFor - Date().timeIntervalSince(heartRateAt)
+        let isStale = freshLeft < 0
+        if heartRateIsStale != isStale { heartRateIsStale = isStale }
+        guard !isStale else { return }
+        staleHeartRateTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(freshLeft + 0.1))
+            guard !Task.isCancelled else { return }
+            self?.refreshHeartRateAge()
+        }
+    }
+
+    private func clearHeartRateAge() {
+        staleHeartRateTask?.cancel()
+        staleHeartRateTask = nil
+        heartRateAt = nil
+        if heartRateIsStale { heartRateIsStale = false }
+    }
+
+    /// The heart rate the phone may show: only while the reading is at most `LiveHeartRate.freshFor`
+    /// old (one without a time, the demo's, counts as now).
+    private func freshHeartRate(at date: Date) -> Double? {
+        guard let heartRate else { return nil }
+        guard let heartRateAt else { return heartRate }
+        return date.timeIntervalSince(heartRateAt) <= LiveHeartRate.freshFor ? heartRate : nil
     }
 
     // MARK: Finish
@@ -470,15 +529,18 @@ final class WorkoutManager: NSObject {
 
     // MARK: Live metrics
 
+    /// Sends now, then as often as `LiveMetricsCadence` says: quick while the phone shows the
+    /// numbers (`WatchLiveState.wantsLiveMetrics`, read on every pass), seldom while it doesn't.
     private func startMetricsLoop() {
         metricsTask?.cancel()
-        // The first message tells the phone that the watch records this workout.
+        // The first message tells the phone that the watch records this workout: at once.
         sendLiveMetrics()
         metricsTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(5))
-                guard !Task.isCancelled else { return }
-                self?.sendLiveMetrics()
+                let wanted = WatchConnector.shared.live?.wantsLiveMetrics ?? true
+                try? await Task.sleep(for: .seconds(wanted ? LiveMetricsCadence.minimumGap : LiveMetricsCadence.background))
+                guard !Task.isCancelled, let self else { return }
+                self.sendLiveMetricsIfDue()
             }
         }
     }
@@ -488,14 +550,41 @@ final class WorkoutManager: NSObject {
         metricsTask = nil
     }
 
-    private func sendLiveMetrics() {
+    /// The phone shows the live numbers again (`wantsLiveMetrics` turned true): one message now, and
+    /// the quick cadence from here.
+    func metricsWanted() {
+        guard phase.isActive, metricsTask != nil else { return }
+        startMetricsLoop()
+    }
+
+    private func sendLiveMetricsIfDue(now: Date = Date()) {
         guard phase.isActive else { return }
+        let wanted = WatchConnector.shared.live?.wantsLiveMetrics ?? true
+        let since = lastMetricsSentAt.map { now.timeIntervalSince($0) } ?? .infinity
+        let slack = LiveMetricsCadence.slack
+        let due: Bool
+        if wanted {
+            let beats = freshHeartRate(at: now).map { Int($0.rounded()) }
+            let changed = beats != lastSentBeats || (activeEnergy ?? 0) - (lastSentEnergy ?? 0) >= 1
+            due = since >= LiveMetricsCadence.maximumSilence - slack || (changed && since >= LiveMetricsCadence.minimumGap - slack)
+        } else {
+            due = since >= LiveMetricsCadence.background - slack
+        }
+        if due { sendLiveMetrics(now: now) }
+    }
+
+    private func sendLiveMetrics(now: Date = Date()) {
+        guard phase.isActive else { return }
+        let beats = freshHeartRate(at: now)
         WatchConnector.shared.send(WatchMetrics(
-            heartRate: heartRate,
+            heartRate: beats,
             averageHeartRate: averageHeartRate,
             activeEnergy: activeEnergy,
             sessionID: sessionID
         ))
+        lastMetricsSentAt = now
+        lastSentBeats = beats.map { Int($0.rounded()) }
+        lastSentEnergy = activeEnergy
     }
 
     // MARK: Crash recovery
@@ -584,6 +673,18 @@ extension WorkoutManager: HKLiveWorkoutBuilderDelegate {
     nonisolated func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
 }
 
+/// How often the live heart rate and energy go to the phone. While it shows them: when the rounded
+/// heart rate changes or the energy rises by a kilocalorie, at most every `minimumGap` and at least
+/// every `maximumSilence`. While it doesn't: every `background`. The watch's final numbers don't
+/// wait for any of this.
+private enum LiveMetricsCadence {
+    static let minimumGap: TimeInterval = 5
+    static let maximumSilence: TimeInterval = 15
+    static let background: TimeInterval = 30
+    /// A pass that wakes a moment early still counts.
+    static let slack: TimeInterval = 0.25
+}
+
 /// A saved workout's id and its own numbers, handed to the main actor (`HKWorkout` isn't Sendable).
 private struct SavedWorkout: Sendable {
     var id: UUID
@@ -594,6 +695,8 @@ private struct SavedWorkout: Sendable {
 /// Current values read from the builder on HealthKit's queue, handed to the main actor.
 private struct LiveReading: Sendable {
     var heartRate: Double?
+    /// When the latest heart-rate sample was measured.
+    var heartRateAt: Date?
     var averageHeartRate: Double?
     var activeEnergy: Double?
 
@@ -601,6 +704,7 @@ private struct LiveReading: Sendable {
         let beatsPerMinute = HKUnit.count().unitDivided(by: HKUnit.minute())
         if let statistics = builder.statistics(for: HKQuantityType(.heartRate)) {
             heartRate = statistics.mostRecentQuantity()?.doubleValue(for: beatsPerMinute)
+            heartRateAt = statistics.mostRecentQuantityDateInterval()?.end
             averageHeartRate = statistics.averageQuantity()?.doubleValue(for: beatsPerMinute)
         }
         if let statistics = builder.statistics(for: HKQuantityType(.activeEnergyBurned)) {

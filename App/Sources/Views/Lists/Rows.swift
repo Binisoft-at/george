@@ -3,127 +3,94 @@ import BinisoftKit
 import SwiftData
 import GeorgeCore
 
-/// Notes-style row: bold title, then date + first line of detail.
+/// A workout in a list: its kind icon with the status badge, the title with the short date on the
+/// trailing edge, what was done ("52 min · 18 sets · 4.2 t") and one more line when there's one.
 struct SessionRow: View {
     let session: WorkoutSession
     var showProgram = false
     @Environment(GeorgeStore.self) private var store
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            statusIcon
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(session.title.isEmpty ? "Untitled Workout" : session.title)
-                        .font(.headline)
-                        .lineLimit(1)
-                    if session.isRescue {
-                        Image(systemName: "lifepreserver").font(.caption).foregroundStyle(.orange)
-                    }
-                    if session.isFavorite {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
-                    }
-                }
-                HStack(spacing: 6) {
-                    Text(DateLabel.short(session.date))
-                        .foregroundStyle(.primary.opacity(0.8))
-                    Text(showsSubtitleLine ? (planLine ?? session.summaryLine) : detailLine)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                .font(.subheadline)
-                // What was done of a workout with strength and cardio ("Strength ✓ · Cardio skipped").
-                if session.status.isPerformed, let chips = store.planInfo(for: session)?.chips {
-                    Text(chips)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-                // A planned workout's focus ("CHEST + BACK + SHOULDERS") on a line of its own – not cut short.
-                if showsSubtitleLine {
-                    Text(session.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-                if showProgram, let program = session.program {
-                    Label(program.name, systemImage: "folder")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 4) {
-                if session.priority != .none {
-                    Image(systemName: session.priority.symbol)
-                        .font(.caption.weight(.bold))
-                        .foregroundStyle(session.priority.color)
-                }
-                if session.isPinned {
-                    Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.orange)
-                }
+        let meta = metaLine
+        let date = RowFormat.date(session.date, calendar: store.calendar)
+        HStack(alignment: .center, spacing: Space.s) {
+            RowIcon(kind: session.kind, colorHex: session.colorHex, badge: RowBadge(session.status))
+            RowLines(title: title, meta: meta, secondary: secondaryLine, date: date) {
+                marks
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
         .contentShape(Rectangle())
         // The separator runs from the row's edge (with the icon), not from the title.
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(RowFormat.spoken([
+            title, session.status.displayName, meta,
+            RowFormat.date(session.date, calendar: store.calendar, spoken: true),
+        ]))
     }
 
-    private var showsSubtitleLine: Bool { session.status == .planned && !session.subtitle.isEmpty }
+    private var title: String { session.title.isEmpty ? "Untitled Workout" : session.title }
 
-    /// A planned session from a plan: "W9 · FULL BODY C · ~110 min" (its week and minutes).
-    private var planLine: String? { store.plannedLine(for: session) }
-
-    private var detailLine: String {
-        if !session.subtitle.isEmpty && session.status == .planned { return session.subtitle }
-        if session.status == .planned, let planLine { return planLine }
-        if session.status == .completed { return completedLine }
-        if session.status.isPerformed { return session.summaryLine(energy: store.displayEnergy(for: session)) }
-        if session.status == .active { return session.summaryLine }
-        if !session.subtitle.isEmpty { return session.subtitle }
-        if !session.notes.isEmpty { return session.notes.components(separatedBy: .newlines).first ?? "" }
-        return session.summaryLine
-    }
-
-    /// A completed workout has every set done – the line shows what's more useful: time and energy.
-    private var completedLine: String {
-        var parts: [String] = []
-        if session.durationSeconds > 0 { parts.append(Format.minutes(session.durationSeconds)) }
-        // Measured on this device when the Watch recorded it, else George's estimate ("≈").
-        if let energy = store.displayEnergy(for: session) { parts.append(energy.text) }
-        if parts.isEmpty && session.setCount > 0 { parts.append("\(session.setCount) sets") }
-        return parts.isEmpty ? session.kind.displayName : parts.joined(separator: " · ")
-    }
-
+    /// Small marks after the title; the trailing edge belongs to the date.
     @ViewBuilder
-    private var statusIcon: some View {
-        let tint = Color(hex: session.displayColorHex)
+    private var marks: some View {
+        if session.priority != .none {
+            Image(systemName: session.priority.symbol).foregroundStyle(session.priority.color)
+        }
+        if session.isPinned {
+            Image(systemName: "pin.fill").foregroundStyle(Tone.warning)
+        }
+        if session.isFavorite {
+            Image(systemName: "star.fill").foregroundStyle(.yellow)
+        }
+        if session.isRescue {
+            Image(systemName: "lifepreserver").foregroundStyle(Tone.warning)
+        }
+    }
+
+    /// What the workout is or was, in one line.
+    private var metaLine: String {
         switch session.status {
-        case .completed:
-            // Done is the accent colour everywhere (live, lists, recap) – the kind keeps its colour on the badge.
-            ZStack {
-                Circle().fill(Tone.accent.opacity(0.18))
-                Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(Tone.accent)
+        case .completed, .partial:
+            let sets = session.status == .completed
+                ? RowFormat.count(session.doneSetCount > 0 ? session.doneSetCount : session.setCount, "set")
+                : "\(session.doneSetCount)/\(session.setCount) sets"
+            // Lifted weight when there is some, else the energy (cardio, classes).
+            let load: String?
+            if session.volumeKg > 0 {
+                load = RowFormat.volume(session.volumeKg, unit: store.unit)
+            } else {
+                load = store.displayEnergy(for: session)?.text
             }
-            .frame(width: 30, height: 30)
-        case .partial, .active:
-            ZStack {
-                ProgressRing(progress: session.progress, tint: tint, lineWidth: 3)
-                Image(systemName: session.status == .active ? "play.fill" : session.kind.symbol)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(tint)
-            }
-            .frame(width: 30, height: 30)
+            let line = RowFormat.join([
+                session.durationSeconds > 0 ? Format.minutes(session.durationSeconds) : nil,
+                session.setCount > 0 ? sets : nil,
+                load,
+            ])
+            return line.isEmpty ? session.kind.displayName : line
+        case .active:
+            return session.summaryLine
         case .planned:
-            KindIcon(kind: session.kind, colorHex: session.colorHex, size: 30)
-                .opacity(0.85)
+            // A planned session from a plan: "W9 · FULL BODY C · ~110 min" (its week and minutes).
+            return store.plannedLine(for: session) ?? session.summaryLine
         case .skipped:
-            Image(systemName: "forward.fill")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(width: 30, height: 30)
+            return RowFormat.join(["Skipped", session.exerciseCount > 0 ? RowFormat.count(session.exerciseCount, "exercise") : nil])
+        }
+    }
+
+    /// One more line: a planned workout's focus ("CHEST + BACK"), what was done of a workout with
+    /// strength and cardio ("Strength ✓ · Cardio skipped"), the program, or the energy.
+    private var secondaryLine: String? {
+        let program = showProgram ? session.program?.name : nil
+        switch session.status {
+        case .completed, .partial:
+            if let chips = store.planInfo(for: session)?.chips { return chips }
+            if let program { return program }
+            // The energy moves here when the meta line shows the lifted weight.
+            return session.volumeKg > 0 ? store.displayEnergy(for: session)?.text : nil
+        case .planned, .skipped, .active:
+            return RowFormat.nonEmpty(RowFormat.join([session.subtitle, program]))
         }
     }
 }
@@ -138,50 +105,23 @@ struct TemplateRow: View {
     @State private var isHovering = false
 
     var body: some View {
-        // A template of a plan shows the week a Start runs: "W9 · FULL BODY C · ~110 min" (its planned
-        // session's week when Start picks that one up).
-        let summary = store.startLine(for: template)?.text ?? template.summaryLine
-        HStack(spacing: 12) {
-            KindIcon(kind: template.kind, colorHex: template.colorHex, size: 36)
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(template.name.isEmpty ? "Untitled" : template.name)
-                        .font(.headline)
-                        .lineLimit(1)
-                    if template.isFavorite {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.yellow)
-                    }
+        let meta = metaLine
+        let last = lastLine
+        HStack(alignment: .center, spacing: Space.s) {
+            HStack(alignment: .center, spacing: Space.s) {
+                RowIcon(kind: template.kind, colorHex: template.colorHex)
+                RowLines(title: title, meta: meta, secondary: RowFormat.join([last, secondaryExtra])) {
                     if template.priority != .none {
-                        Image(systemName: template.priority.symbol)
-                            .font(.caption2.weight(.bold))
-                            .foregroundStyle(template.priority.color)
+                        Image(systemName: template.priority.symbol).foregroundStyle(template.priority.color)
+                    }
+                    if template.isFavorite {
+                        Image(systemName: "star.fill").foregroundStyle(.yellow)
                     }
                 }
-                Text(template.subtitle.isEmpty ? summary : template.subtitle)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                HStack(spacing: 8) {
-                    if !template.subtitle.isEmpty {
-                        Text(summary)
-                    }
-                    if !template.scheduleDays.isEmpty {
-                        Label(DateLabel.weekdayNames(template.scheduleDays), systemImage: "calendar")
-                    }
-                    if showProgram, let program = template.program {
-                        Label(program.name, systemImage: "folder")
-                    }
-                }
-                .font(.caption)
-                #if os(macOS)
-                // Tertiary is too faint on the Mac's list background.
-                .foregroundStyle(.secondary)
-                #else
-                .foregroundStyle(.tertiary)
-                #endif
-                .lineLimit(1)
             }
-            Spacer(minLength: 4)
+            // One element for VoiceOver; the ▶︎ stays a button of its own.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(RowFormat.spoken([title, meta, last]))
             if let onStart {
                 #if os(macOS)
                 // Mac: a small ▶︎ on the row under the pointer or the selected one – not a loud
@@ -199,25 +139,50 @@ struct TemplateRow: View {
                 .accessibilityLabel("Start \(template.name)")
                 .help("Start \(template.name)")
                 #else
+                // A quiet ▶︎: the accent stays for the one primary action of a screen.
                 Button(action: onStart) {
-                    Image(systemName: "play.fill")
-                        .font(.body.weight(.semibold))
-                        .frame(width: 30, height: 30)
+                    Label("Start \(title)", systemImage: "play.fill")
                 }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .tint(Color(hex: template.displayColorHex))
-                .accessibilityLabel("Start \(template.name)")
+                .buttonStyle(.georgeIcon)
                 #endif
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
         .contentShape(Rectangle())
         #if os(macOS)
         .onHover { isHovering = $0 }
         #endif
         // The separator runs from the row's edge (with the icon), not from the title.
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+    }
+
+    private var title: String { template.name.isEmpty ? "Untitled" : template.name }
+
+    /// "6 exercises · ~55 min · Mon Thu". A template of a plan shows the week a Start runs instead:
+    /// "W9 · FULL BODY C · ~110 min" (its planned session's week when Start picks that one up).
+    private var metaLine: String {
+        let days = RowFormat.weekdays(template.scheduleDays)
+        if let line = store.startLine(for: template)?.text {
+            return RowFormat.join([line, days])
+        }
+        return RowFormat.nonEmpty(RowFormat.join([
+            template.exerciseCount > 0 ? RowFormat.count(template.exerciseCount, "exercise") : nil,
+            template.estimatedMinutes > 0 ? "~\(template.estimatedMinutes) min" : nil,
+            days,
+        ])) ?? "Empty"
+    }
+
+    /// "Last: Mon", or "Not done yet". From the latest performed workout, not `lastUsedAt`: planning
+    /// a workout sets that too, also to a day ahead ("Last: Tomorrow").
+    private var lastLine: String {
+        guard let last = store.lastPerformedDate(of: template.id) else { return "Not done yet" }
+        return "Last: \(RowFormat.date(last, calendar: store.calendar))"
+    }
+
+    /// The program (in search) or the template's focus.
+    private var secondaryExtra: String? {
+        if showProgram, let program = template.program { return program.name }
+        return RowFormat.nonEmpty(template.subtitle)
     }
 }
 

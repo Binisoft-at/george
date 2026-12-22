@@ -89,7 +89,7 @@ struct StartOptionsSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 if session != nil {
-                    ToolbarItem(placement: .confirmationAction) {
+                    ToolbarItem(placement: savePlacement) {
                         Button("Save") { saveToSession(thenStart: false) }
                             .fontWeight(.semibold)
                             .disabled(model == nil)
@@ -167,8 +167,9 @@ struct StartOptionsSheet: View {
             alternatives = alternatives.filter(offered.contains)
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
+                // A choice, not an action: the chosen week in the primary colour (`Tone.selected`).
                 Image(systemName: stage == row.week ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(stage == row.week ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(stage == row.week ? Tone.selected : Color.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text("Week \(row.week)")
@@ -184,7 +185,7 @@ struct StartOptionsSheet: View {
                     if !marks.isEmpty {
                         Text(marks)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(Tone.infoText)
                     }
                     if !row.summaryLine.isEmpty {
                         Text(row.summaryLine)
@@ -201,6 +202,7 @@ struct StartOptionsSheet: View {
                         .monospacedDigit()
                 }
             }
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -239,6 +241,16 @@ struct StartOptionsSheet: View {
         }
     }
 
+    /// Save beside Cancel, plain: the Start bar below is the sheet's one accent fill (iOS draws a
+    /// confirmation action as a prominent button). The Mac keeps Return on Save.
+    private var savePlacement: ToolbarItemPlacement {
+        #if os(iOS)
+        return .topBarTrailing
+        #else
+        return .confirmationAction
+        #endif
+    }
+
     @ViewBuilder
     private var startButton: some View {
         if model != nil {
@@ -254,6 +266,7 @@ struct StartOptionsSheet: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
             }
+            // Floating at the bottom (safe-area inset): glass is right here.
             .buttonStyle(.glassProminent)
             .padding(.horizontal)
             .padding(.bottom, 8)

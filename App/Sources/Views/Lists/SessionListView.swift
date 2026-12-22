@@ -8,7 +8,7 @@ struct SessionListView: View {
     let scope: SessionScope
     /// When shown inside a program, the program header (segmented control etc.) goes on top.
     var programHeader: AnyView? = nil
-    /// Overrides the scope's title (e.g. "Workouts" in the tab).
+    /// Overrides the scope's title (e.g. "History" in the tab).
     var title: String? = nil
 
     @Environment(GeorgeStore.self) private var store
@@ -127,7 +127,7 @@ struct SessionListView: View {
         if !isSelecting && hasRows {
             TipView(GeorgeTips.SwipeTip())
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: Space.xxs, leading: 0, bottom: Space.xxs, trailing: 0))
         }
     }
 
@@ -502,7 +502,7 @@ struct SessionListView: View {
     }
 }
 
-/// Each workout's lowercased search text (the Workouts list's search), made again only when the
+/// Each workout's lowercased search text (the History list's search), made again only when the
 /// text it's made from changes – not for every workout on every redraw.
 final class SearchTextCache {
     private var entries: [ObjectIdentifier: (raw: String, lowered: String)] = [:]
@@ -541,7 +541,7 @@ struct WorkoutPreview: View {
 
     var body: some View {
         let content = loadContent()
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             HStack {
                 KindIcon(kind: kind, size: 34)
                 VStack(alignment: .leading) {
@@ -569,7 +569,7 @@ struct WorkoutPreview: View {
                 Text("+ \(content.exerciseCount - 10) more").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding()
+        .padding(Space.m)
         .frame(width: 340)
     }
 }

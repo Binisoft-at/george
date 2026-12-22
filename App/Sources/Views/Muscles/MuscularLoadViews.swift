@@ -66,15 +66,8 @@ struct MuscularLoadCard: View {
         Button {
             router.open(.muscularLoad, in: openIn)
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Eyebrow(text: "Muscular Load", symbol: "gauge.with.dots.needle.67percent")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
+            VStack(alignment: .leading, spacing: Space.s) {
+                CardHeader(title: "Muscular Load", chevron: true)
                 LoadHeadline(point: point)
                 LoadGauge(point: point, maxValue: gaugeMax)
                 if point.showsRatio {
@@ -165,7 +158,7 @@ struct MuscularLoadDetailView: View {
 
         GroundedList {
             Section {
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Text(shown.day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -181,7 +174,7 @@ struct MuscularLoadDetailView: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, Space.xxs)
             }
 
             Section {
@@ -191,7 +184,7 @@ struct MuscularLoadDetailView: View {
                 .pickerStyle(.segmented)
                 LoadHistoryChart(history: summary.history, selection: $selectedDay)
                     .frame(height: 220)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, Space.xs)
                 StatusStrip(history: summary.history)
                     .frame(height: 8)
             } header: {
@@ -206,7 +199,7 @@ struct MuscularLoadDetailView: View {
                 let total = max(1, days.values.reduce(0, +))
                 ForEach(statuses) { status in
                     let count = days[status] ?? 0
-                    HStack(spacing: 10) {
+                    HStack(spacing: Space.xs) {
                         Circle().fill(status.color).frame(width: 10, height: 10)
                         Text(status.displayName)
                         Spacer()
@@ -228,7 +221,7 @@ struct MuscularLoadDetailView: View {
 
             Section {
                 ForEach(LoadStatus.allCases) { status in
-                    HStack(alignment: .top, spacing: 10) {
+                    HStack(alignment: .top, spacing: Space.xs) {
                         Circle().fill(status.color).frame(width: 10, height: 10).padding(.top, 5)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(status.displayName).font(.subheadline.weight(.semibold))
@@ -291,7 +284,7 @@ struct LoadHistoryChart: View {
                             Text(point.showsRatio ? "\(point.percentOfUsual) % · \(point.status.displayName)" : "\(Int(point.acuteSets.rounded())) sets · \(point.status.displayName)")
                                 .font(.caption.weight(.semibold))
                         }
-                        .padding(6)
+                        .padding(Space.xs)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
             }

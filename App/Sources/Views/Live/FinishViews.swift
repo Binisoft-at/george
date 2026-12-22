@@ -106,8 +106,8 @@ struct FinishWorkoutSheet: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 52)
                 }
-                .buttonStyle(.glassProminent)
-                .tint(.green)
+                // The one primary, in the accent like every other.
+                .primaryActionStyle()
                 .disabled(isSaving)
                 .padding(.horizontal)
                 .padding(.bottom, 8)

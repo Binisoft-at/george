@@ -3,9 +3,9 @@ import SwiftData
 import BinisoftKit
 import GeorgeCore
 
-/// Welcome & setup: what George does and how — each page has a small demo to try — then the weekly
-/// goal, units and how to start. Shown on first launch and from Settings → Help. It ends by offering
-/// the hands-on tour (BinisoftKit tour engine, `TourView`).
+/// Welcome & setup in five pages: what George does and how — each page has a small demo to try —
+/// then the weekly goal, units, Apple Health and how to start. Shown on first launch and from
+/// Settings → Help & Tour. It ends by offering the hands-on tour (BinisoftKit tour engine, `TourView`).
 struct WelcomeView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(HealthKitManager.self) private var health
@@ -63,14 +63,24 @@ struct WelcomeView: View {
 
     private var topBar: some View {
         HStack(spacing: 12) {
-            HStack(spacing: 5) {
+            HStack(spacing: 0) {
                 ForEach(TutorialPage.allCases) { item in
-                    Capsule()
-                        .fill(item.rawValue <= page.rawValue ? Color.accentColor : Color.secondary.opacity(0.25))
-                        .frame(width: item == page ? 22 : 8, height: 8)
-                        .onTapGesture { withAnimation(.snappy) { page = item } }
+                    // A button per page, each with a full 44-pt target around its small dot.
+                    Button {
+                        withAnimation(.snappy) { page = item }
+                    } label: {
+                        Capsule()
+                            .fill(item.rawValue <= page.rawValue ? Tone.selected : Color.secondary.opacity(0.25))
+                            .frame(width: item == page ? 22 : 8, height: 8)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Page \(item.rawValue + 1) of \(TutorialPage.allCases.count)")
+                    .accessibilityAddTraits(item == page ? .isSelected : [])
                 }
             }
+            .padding(.leading, -Space.s)
             .animation(.snappy, value: page)
             Spacer()
             if page != .setup {
@@ -165,21 +175,13 @@ struct WelcomeView: View {
             ) {
                 WelcomeDemo()
             }
-        case .plan:
+        case .planTrain:
             TutorialPageLayout(
-                title: "Plan with templates",
-                message: "A program is a folder of templates — reusable workouts like UPPER or LOWER. Start one and George creates today's workout and names it for you.",
+                title: "Plan it, then train it",
+                message: "A program is a folder of templates — reusable workouts like UPPER or LOWER. Start one and George names today's workout, then trains with you: big check-offs, last time's weights, a rest timer that starts by itself and a voice coach. Your Apple Watch follows along.",
                 hint: "Try it: tap a template"
             ) {
                 PlanDemo()
-            }
-        case .train:
-            TutorialPageLayout(
-                title: "Train in live mode",
-                message: "Big check-offs, a rest timer that starts by itself, last time's numbers and a big keypad (or drag) for reps and weight. A voice coach and a momentum flame keep you moving; your Apple Watch follows along.",
-                hint: "Try it: tick off the sets"
-            ) {
-                TrainDemo()
             }
         case .adapt:
             TutorialPageLayout(
@@ -189,33 +191,15 @@ struct WelcomeView: View {
             ) {
                 AdaptDemo()
             }
-        case .streak:
+        case .streakAndMuscles:
             TutorialPageLayout(
                 title: "Streaks that forgive",
-                message: "Set a weekly goal, not a daily one. Every two successful weeks earn a save that protects your streak — or rescue a week with a quick 10-minute session.",
-                hint: "Try it: tap the days"
+                message: "Set a weekly goal, not a daily one — two good weeks earn a save that protects your streak. From the sets you log, George shows how recovered each muscle is and warns you before you train a tired one.",
+                hint: "Try it: tap the days or a muscle"
             ) {
-                StreakDemo()
-            }
-        case .muscles:
-            TutorialPageLayout(
-                title: "Know your muscles",
-                message: "From the sets you log, George shows how recovered each muscle is, your sets per week and your muscular load — and warns you before you train a tired muscle.",
-                hint: "Try it: tap a muscle"
-            ) {
-                MusclesDemo()
-            }
-        case .everywhere:
-            TutorialPageLayout(
-                title: "Yours, everywhere",
-                message: "Your data syncs through your own iCloud — no account, no George servers. Workouts and calories go to Apple Health, and the Watch shows your sets and heart rate.",
-                hint: nil
-            ) {
-                EverywhereDemo(healthAvailable: health.isAvailable, healthConnected: health.isAuthorizedToShare) {
-                    Task {
-                        await health.requestAuthorization()
-                        healthAsked = true
-                    }
+                VStack(spacing: Space.s) {
+                    StreakDemo()
+                    MusclesDemo(compact: true)
                 }
             }
         case .setup:
@@ -242,12 +226,13 @@ struct WelcomeView: View {
                             goalEdited = true
                             Haptics.tap()
                         } label: {
+                            // A choice, not an action: inverted, not the accent.
                             Text("\(day)")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 42)
-                                .foregroundStyle(goal == day ? Color.white : Color.primary)
-                                .background(Circle().fill(goal == day ? Color.accentColor : Color.secondary.opacity(0.12)))
+                                .frame(height: 44)
+                                .foregroundStyle(goal == day ? Tone.selectedLabel : Color.primary)
+                                .background(Circle().fill(goal == day ? Tone.selected : Color.secondary.opacity(0.12)))
                         }
                         .buttonStyle(.plain)
                         // The chosen goal is shown by colour only: said for VoiceOver.
@@ -274,6 +259,10 @@ struct WelcomeView: View {
             }
             .padding(16)
             .surface(Radius.card)
+
+            if health.isAvailable {
+                healthCard
+            }
 
             if lookingForICloudData {
                 VStack(alignment: .leading, spacing: 10) {
@@ -308,7 +297,7 @@ struct WelcomeView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     // These two skip the tour: it would otherwise open by itself at the next launch –
-                    // maybe at the gym. It stays in Settings → Help.
+                    // maybe at the gym. It stays in Settings → Help & Tour.
                     StartOption(title: "Import a plan (CSV)", subtitle: "From a spreadsheet — or ask an AI to write one", symbol: "square.and.arrow.down", isPrimary: false) {
                         TourSchedule().markSeen(GeorgeTour.catalog)
                         finish { router.showImport = true }
@@ -343,8 +332,50 @@ struct WelcomeView: View {
                     .buttonStyle(.borderless)
                 }
             }
+
+            Label("Syncs through your own iCloud – no account, no George servers.", systemImage: "icloud")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
         }
         .padding(.top, 8)
+    }
+
+    /// Workouts and calories to Apple Health, asked here once – the same request as in Settings.
+    private var healthCard: some View {
+        HStack(spacing: 12) {
+            IconTile(symbol: "heart.fill", tint: .pink, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Apple Health")
+                    .font(.headline)
+                Text(healthStatus)
+                    .font(.caption)
+                    .foregroundStyle(health.isAuthorizedToShare ? Tone.goodText : Color.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            if health.isAuthorizedToShare {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
+                    .foregroundStyle(Tone.goodText)
+                    .accessibilityHidden(true)
+            } else {
+                Button("Connect") {
+                    Task {
+                        await health.requestAuthorization()
+                        healthAsked = true
+                    }
+                }
+                .buttonStyle(.georgeSecondary)
+            }
+        }
+        .padding(16)
+        .surface(Radius.card)
+    }
+
+    private var healthStatus: String {
+        if health.isAuthorizedToShare { return "Connected – your workouts and calories go to Health" }
+        return healthAsked ? "Not allowed – Health app → Sharing → Apps → George" : "Save workouts and calories, and count your other sports"
     }
 
     private var goalHint: String {
@@ -387,7 +418,7 @@ struct WelcomeView: View {
 }
 
 enum TutorialPage: Int, CaseIterable, Identifiable {
-    case welcome, plan, train, adapt, streak, muscles, everywhere, setup
+    case welcome, planTrain, adapt, streakAndMuscles, setup
     var id: Int { rawValue }
 }
 
@@ -540,95 +571,6 @@ private struct PlanDemo: View {
                     Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
-        }
-        .padding(16)
-        .surface(Radius.hero)
-    }
-}
-
-private struct TrainDemo: View {
-    @State private var done: [Bool] = [false, false, false]
-    @State private var weights: [Double] = [60, 60, 60]
-    @State private var restEndsAt: Date?
-
-    private var current: Int? { done.firstIndex(of: false) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Bench Press").font(.title2.weight(.bold))
-                    Text("3 × 8 · last time 57.5 kg").font(.subheadline).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Image(systemName: "dumbbell.fill")
-                    .font(.title2)
-                    .foregroundStyle(Color.accentColor)
-            }
-            ForEach(0..<3, id: \.self) { index in
-                HStack(spacing: 12) {
-                    Text("\(index + 1)")
-                        .font(.headline)
-                        .frame(width: 30, height: 30)
-                        .background(Circle().fill(done[index] ? Color.accentColor : Color.accentColor.opacity(0.15)))
-                        .foregroundStyle(done[index] ? Color.white : Color.accentColor)
-                    Text("8 × \(Format.number(weights[index])) kg")
-                        .font(.headline)
-                        .monospacedDigit()
-                    Spacer()
-                    if index == current {
-                        HStack(spacing: 0) {
-                            Button { weights[index] = max(0, weights[index] - 2.5) } label: { Image(systemName: "minus").frame(width: 30, height: 30) }
-                            Button { weights[index] += 2.5 } label: { Image(systemName: "plus").frame(width: 30, height: 30) }
-                        }
-                        .buttonStyle(.plain)
-                        .background(Capsule().fill(Color.secondary.opacity(0.12)))
-                    }
-                    Button {
-                        withAnimation(.snappy) {
-                            done[index].toggle()
-                            restEndsAt = done[index] && done.contains(false) ? Date().addingTimeInterval(6) : nil
-                        }
-                        if done[index] { Haptics.success() }
-                    } label: {
-                        Image(systemName: done[index] ? "checkmark.circle.fill" : "circle")
-                            .font(.system(size: 30))
-                            .foregroundStyle(done[index] ? Color.accentColor : Color.secondary.opacity(0.6))
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .buttonStyle(.plain)
-                }
-                .padding(10)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(index == current ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06))
-                )
-            }
-            if let restEndsAt {
-                TimelineView(.periodic(from: .now, by: 0.2)) { context in
-                    let remaining = max(0, restEndsAt.timeIntervalSince(context.date))
-                    HStack(spacing: 12) {
-                        ZStack {
-                            ProgressRing(progress: remaining / 6, tint: .orange, lineWidth: 5)
-                            Text("\(Int(remaining.rounded(.up)))").font(.headline.weight(.bold)).monospacedDigit()
-                        }
-                        .frame(width: 44, height: 44)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("Rest").font(.headline)
-                            Text(remaining > 0 ? "Next: set \((current ?? 0) + 1)" : "Go!").font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                    }
-                    .padding(10)
-                    .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                }
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            } else if current == nil {
-                Label("Exercise done — on to the next one", systemImage: "checkmark.seal.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.green)
-                    .transition(.opacity)
             }
         }
         .padding(16)
@@ -796,6 +738,8 @@ private struct StreakDemo: View {
 }
 
 private struct MusclesDemo: View {
+    /// Under the streak demo: a smaller body map, no legend.
+    var compact = false
     @State private var selected: MuscleGroup? = .chest
 
     private let freshness: [MuscleGroup: Double] = [
@@ -817,7 +761,7 @@ private struct MusclesDemo: View {
                 },
                 spacing: 16
             )
-            .frame(height: 230)
+            .frame(height: compact ? 160 : 230)
             if let selected {
                 let value = freshness[selected] ?? 1
                 HStack {
@@ -831,12 +775,14 @@ private struct MusclesDemo: View {
                 .padding(.horizontal, 6)
                 .contentTransition(.numericText())
             }
-            HStack(spacing: 14) {
-                legend(.recovered)
-                legend(.fatigued)
-                legend(.depleted)
+            if !compact {
+                HStack(spacing: 14) {
+                    legend(.recovered)
+                    legend(.fatigued)
+                    legend(.depleted)
+                }
+                .font(.caption)
             }
-            .font(.caption)
         }
         .padding(16)
         .surface(Radius.hero)
@@ -852,51 +798,6 @@ private struct MusclesDemo: View {
         HStack(spacing: 4) {
             Circle().fill(status.color).frame(width: 8, height: 8)
             Text(status.displayName).foregroundStyle(.secondary)
-        }
-    }
-}
-
-private struct EverywhereDemo: View {
-    let healthAvailable: Bool
-    let healthConnected: Bool
-    let connectHealth: () -> Void
-
-    var body: some View {
-        VStack(spacing: 18) {
-            HStack(spacing: 22) {
-                device("iphone", "iPhone")
-                device("applewatch", "Watch")
-                device("laptopcomputer", "Mac")
-            }
-            HStack(spacing: 8) {
-                Image(systemName: "icloud.fill").foregroundStyle(Color.accentColor)
-                Text("Synced through your iCloud").font(.subheadline.weight(.semibold))
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(Color.accentColor.opacity(0.12), in: Capsule())
-            if healthAvailable {
-                Button(action: connectHealth) {
-                    Label(healthConnected ? "Apple Health connected" : "Connect Apple Health", systemImage: healthConnected ? "checkmark.circle.fill" : "heart.fill")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                }
-                .buttonStyle(.glass)
-                .tint(.pink)
-            }
-        }
-        .padding(20)
-        .surface(Radius.hero)
-    }
-
-    private func device(_ symbol: String, _ title: String) -> some View {
-        VStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 40, weight: .light))
-                .foregroundStyle(Color.accentColor.gradient)
-                .frame(height: 50)
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
         }
     }
 }

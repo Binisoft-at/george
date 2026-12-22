@@ -13,7 +13,8 @@ enum CreateStep: Hashable {
     case newTemplate
 }
 
-/// One place to create anything: start, plan or log a workout, new templates and programs, CSV import.
+/// One place to create anything, in four groups: start now, plan, log and build (templates,
+/// programs, CSV import). Opens at half height; a step pushed from it takes the whole sheet.
 struct WorkoutCreateSheet: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(Router.self) private var router
@@ -22,52 +23,46 @@ struct WorkoutCreateSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var path: [CreateStep] = []
     @State private var showPlanWeek = false
+    @State private var detent: PresentationDetent = .medium
 
     var body: some View {
         NavigationStack(path: $path) {
             ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-                        CreateTile(title: "Start Workout", subtitle: "Right now, from a template or empty", symbol: "play.fill", tint: .accentColor) {
-                            path.append(.start)
-                        }
-                        CreateTile(title: "Plan Workout", subtitle: "Put a template on a day", symbol: "calendar.badge.plus", tint: .indigo) {
+                VStack(alignment: .leading, spacing: Space.l) {
+                    startGroup
+                    CreateGroup(title: "Plan") {
+                        CreateRow(title: "Plan a Workout…", subtitle: "Put a template on a day", symbol: "calendar.badge.plus", pushes: true) {
                             path.append(.plan)
                         }
-                        CreateTile(title: "New Template", subtitle: "A reusable workout like UPPER", symbol: "square.on.square.fill", tint: .orange) {
-                            path.append(.newTemplate)
-                        }
-                        CreateTile(title: "Log Past Workout", subtitle: "Something you already did", symbol: "clock.arrow.circlepath", tint: .teal) {
-                            path.append(.logPast)
-                        }
-                    }
-
-                    VStack(spacing: 0) {
-                        CreateRow(title: "Empty Workout Now", subtitle: "Add exercises as you go", symbol: "bolt.fill", tint: .accentColor) {
-                            let program = store.activeProgram
-                            dismiss()
-                            router.afterDismiss { live.requestStart(.empty(program: program, kind: nil, rescue: false)) }
-                        }
-                        Divider().padding(.leading, 56)
-                        CreateRow(title: "Log Activity", subtitle: "Tennis, a run, a class – just the time", symbol: "figure.tennis", tint: .green) {
-                            path.append(.logActivity)
-                        }
-                        Divider().padding(.leading, 56)
-                        CreateRow(title: "Plan This Week", subtitle: "Put your templates on the coming days", symbol: "calendar", tint: .indigo) {
+                        CreateDivider()
+                        CreateRow(title: "Plan This Week", subtitle: "Your templates on the coming days", symbol: "calendar") {
                             showPlanWeek = true
                         }
-                        Divider().padding(.leading, 56)
-                        CreateRow(title: "New Program", subtitle: "A folder of templates, e.g. a training block", symbol: "folder.badge.plus", tint: .blue) {
+                    }
+                    CreateGroup(title: "Log") {
+                        CreateRow(title: "Past Workout…", subtitle: "Something you already did", symbol: "clock.arrow.circlepath", pushes: true) {
+                            path.append(.logPast)
+                        }
+                        CreateDivider()
+                        CreateRow(title: "Activity – just the time…", subtitle: "Tennis, a run, a class", symbol: "figure.tennis", pushes: true) {
+                            path.append(.logActivity)
+                        }
+                    }
+                    CreateGroup(title: "Build") {
+                        CreateRow(title: "New Template", subtitle: "A reusable workout like UPPER", symbol: "square.on.square", pushes: true) {
+                            path.append(.newTemplate)
+                        }
+                        CreateDivider()
+                        CreateRow(title: "New Program", subtitle: "A folder of templates, e.g. a training block", symbol: "folder.badge.plus") {
                             dismiss()
                             router.afterDismiss { router.showNewProgram = true }
                         }
-                        Divider().padding(.leading, 56)
-                        CreateRow(title: "Import CSV", subtitle: "A plan from a spreadsheet or an AI chat", symbol: "square.and.arrow.down", tint: .purple) {
+                        CreateDivider()
+                        CreateRow(title: "Import CSV", subtitle: "A plan from a spreadsheet or an AI chat", symbol: "square.and.arrow.down") {
                             dismiss()
                             router.afterDismiss { router.showImport = true }
                         }
                     }
-                    .surface(Radius.card)
 
                     Label("Tip: templates live in programs. Start one and George names the workout for you, e.g. “W44: 3 UPPER - 31.10”.", systemImage: "lightbulb")
                         .font(.footnote)
@@ -123,71 +118,123 @@ struct WorkoutCreateSheet: View {
                 }
             }
         }
+        #if os(iOS)
+        .presentationDetents([.medium, .large], selection: $detent)
+        #endif
+        // A step (a chooser, a form, a calendar) needs the whole height.
+        .onChange(of: path) { _, steps in
+            if !steps.isEmpty { detent = .large }
+        }
         .toasts(toasts, bottomPadding: 24)
         .sheet(isPresented: $showPlanWeek) {
             PlanWeekSheet()
         }
         .onAppear {
             if let step = router.createStep {
+                detent = .large
                 path = [step]
                 router.createStep = nil
             }
         }
     }
-}
 
-private struct CreateTile: View {
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let tint: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 10) {
-                IconTile(symbol: symbol, tint: tint, size: 44)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.headline)
-                        .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2, reservesSpace: true)
+    /// Today's workout first – the same one, started the same way, as Today's Start – then an empty
+    /// workout or any template.
+    private var startGroup: some View {
+        CreateGroup(title: "Start now") {
+            if let next = store.nextWorkout() {
+                CreateRow(title: "Start \(next.title)", subtitle: subtitle(of: next), symbol: "play.fill", leads: true) {
+                    dismiss()
+                    router.afterDismiss {
+                        switch next {
+                        case .planned(let session): live.requestStart(.session(session))
+                        case .template(let template): store.requestStart(template, live: live, toasts: toasts)
+                        }
+                    }
                 }
+                CreateDivider()
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(Space.m)
-            .surface(Radius.card)
-            .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            CreateRow(title: "Empty Workout", subtitle: "Add exercises as you go", symbol: "bolt.fill") {
+                let program = store.activeProgram
+                dismiss()
+                router.afterDismiss { live.requestStart(.empty(program: program, kind: nil, rescue: false)) }
+            }
+            CreateDivider()
+            CreateRow(title: "From a Template…", subtitle: "Any template, from any program", symbol: "square.stack.3d.up", pushes: true) {
+                path.append(.start)
+            }
         }
-        .buttonStyle(.pressable)
+    }
+
+    /// The workout's own subtitle, else what's in it.
+    private func subtitle(of next: GeorgeStore.NextWorkout) -> String {
+        switch next {
+        case .planned(let session): return session.subtitle.isEmpty ? session.summaryLine : session.subtitle
+        case .template(let template): return template.subtitle.isEmpty ? template.summaryLine : template.subtitle
+        }
     }
 }
 
+/// A titled group of create actions on one card.
+private struct CreateGroup<Rows: View>: View {
+    let title: String
+    @ViewBuilder let rows: () -> Rows
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Eyebrow(text: title)
+                .padding(.leading, Space.xxs)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                rows()
+            }
+            .surface(Radius.card)
+        }
+    }
+}
+
+private struct CreateDivider: View {
+    var body: some View {
+        // Lined up with the titles, past the icon.
+        Divider().padding(.leading, 56)
+    }
+}
+
+/// One action: a 32-pt icon, a title and a one-line subtitle; a chevron when it opens a step in the
+/// sheet. `leads` marks the one start that matters most (the accent icon).
 private struct CreateRow: View {
     let title: String
     let subtitle: String
     let symbol: String
-    let tint: Color
+    var pushes = false
+    var leads = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                IconTile(symbol: symbol, tint: tint, size: 32)
+            HStack(spacing: Space.s) {
+                IconTile(symbol: symbol, tint: leads ? Color.accentColor : Color.secondary, size: 32, filled: leads)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(title).font(.body.weight(.medium)).foregroundStyle(.primary)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Text(title)
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
-                Spacer()
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                Spacer(minLength: 0)
+                if pushes {
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(.horizontal, 12)
+            .padding(.horizontal, Space.s)
             .padding(.vertical, 10)
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

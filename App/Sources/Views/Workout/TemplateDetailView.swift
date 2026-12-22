@@ -2,6 +2,7 @@ import SwiftUI
 import BinisoftKit
 import TipKit
 import SwiftData
+import AppIntents
 import GeorgeCore
 
 struct TemplateDetailView: View {
@@ -31,7 +32,6 @@ private struct TemplateDocument: View {
     @Environment(Router.self) private var router
     @Environment(ToastCenter.self) private var toasts
     @Environment(ThaliaSync.self) private var thalia: ThaliaSync?
-    @Query(sort: \Program.sortIndex) private var programs: [Program]
     @State private var content = WorkoutContent()
     @State private var loadedData: Data?
     @State private var editor = EditorState()
@@ -39,6 +39,7 @@ private struct TemplateDocument: View {
     @State private var shareRoutine = false
     @State private var planDate = Date()
     @State private var showPlan = false
+    /// The details sheet (name, focus, kind, program, days, tags), from the hero's title or ⋯.
     @State private var showDetails = false
     @State private var showReorder = false
     /// Whether this device can read and edit the stored workout (see `StoredContent`).
@@ -81,14 +82,14 @@ private struct TemplateDocument: View {
         }
     }
 
-    // Split in two so the compiler type-checks it in time.
+    // Split in three so the compiler type-checks it in time.
     var body: some View {
-        withSaving(mainList)
+        withSaving(withDetails(mainList))
     }
 
     private var mainList: some View {
         GroundedList {
-            headerSection
+            heroSection
             if !content.isEmpty {
                 TipView(GeorgeTips.EditorTip())
                     .listRowBackground(Color.clear)
@@ -102,7 +103,8 @@ private struct TemplateDocument: View {
                 }
             }
             if readState.isEditable {
-                WorkoutEditorSections(content: editorContent, mode: .template, defaultKind: template.kind, state: editor)
+                WorkoutEditorSections(content: editorContent, mode: .template, defaultKind: template.kind, state: editor,
+                                      tint: Color(hex: template.displayColorHex))
             } else {
                 // "Can't read this workout" / "Update George on this device to edit" – never an empty editor.
                 ReadOnlyContentSection(state: readState, content: content)
@@ -129,10 +131,9 @@ private struct TemplateDocument: View {
         }
         .onAppear(perform: load)
         .task {
-            // A template created a moment ago: go straight to picking exercises.
+            // A template created a moment ago (named in the Create flow): go straight to picking exercises.
             guard router.pickExercisesFor == template.id else { return }
             router.pickExercisesFor = nil
-            showDetails = true
             try? await Task.sleep(nanoseconds: 450_000_000)
             editor.showPicker = true
         }
@@ -168,6 +169,22 @@ private struct TemplateDocument: View {
                 }
             }
             .presentationDetents([.large])
+        }
+    }
+
+    /// The details sheet, and the user activity that tells Siri and Apple Intelligence which template
+    /// is on screen – not the tour's practice copy.
+    private func withDetails(_ base: some View) -> some View {
+        base
+        .sheet(isPresented: $showDetails) {
+            TemplateDetailsSheet(template: template)
+                .presentationDetents([.medium, .large])
+        }
+        .userActivity(Self.activityType, isActive: practice == nil) { [name = template.name, id = template.id] activity in
+            activity.title = name
+            activity.appEntityIdentifier = EntityIdentifier(for: TemplateEntity.self, identifier: id)
+            // Nothing continues this activity on another device yet: no Handoff offer that opens nothing.
+            activity.isEligibleForHandoff = false
         }
     }
 
@@ -325,107 +342,22 @@ private struct TemplateDocument: View {
         store.save()
     }
 
-    private var headerSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 10) {
-                TextField("Name (e.g. UPPER)", text: $template.name)
-                    .font(.title2.weight(.bold))
-                TextField("Focus (e.g. UPPER BODY + SHOULDER/WRIST HEALTH)", text: $template.subtitle, axis: .vertical)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                DisclosureGroup(isExpanded: $showDetails) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                kindMenu
-                                programMenu
-                                priorityMenu
-                                colorMenu
-                            }
-                        }
-                        WeekdayPicker(selection: Binding(get: { template.scheduleDays }, set: { template.scheduleDays = $0; store.save() }))
-                        TagEditor(tags: Binding(get: { template.tags }, set: { template.tags = $0; store.save() }))
-                    }
-                    .padding(.top, 6)
-                } label: {
-                    Text(detailsSummary)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            }
-            .padding(.vertical, 4)
-        }
-    }
+    /// The user activity of a template on screen (its `TemplateEntity`).
+    static let activityType = "at.binisoft.george.template"
 
-    private var detailsSummary: String {
-        // "Gym – Strength Block", not "Gym · Gym – Strength Block".
-        var parts = HeaderSummary.kindAndProgram(kind: template.kind.displayName, program: template.program?.name)
-        if !template.scheduleDays.isEmpty { parts.append(DateLabel.weekdayNames(template.scheduleDays)) }
-        if template.priority != .none { parts.append(template.priority.displayName) }
-        return parts.joined(separator: " · ")
-    }
-
-    private var kindMenu: some View {
-        Menu {
-            ForEach(WorkoutKind.presets) { kind in
-                Button {
-                    template.kind = kind
-                    store.save()
-                } label: { Label(kind.displayName, systemImage: kind.symbol) }
-            }
-        } label: {
-            KindBadge(kind: template.kind, compact: true)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-    }
-
-    private var programMenu: some View {
-        Menu {
-            ForEach(programs) { program in
-                Button {
-                    store.move([template], to: program)
-                } label: { Label(program.name, systemImage: program.symbol) }
-            }
-        } label: {
-            Chip(text: template.program?.name ?? "No Program", systemImage: "folder", tint: template.program.map { Color(hex: $0.colorHex) } ?? .secondary)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-    }
-
-    private var priorityMenu: some View {
-        Menu {
-            ForEach(Priority.allCases) { priority in
-                Button {
-                    template.priority = priority
-                    store.save()
-                } label: { Label(priority.displayName, systemImage: priority.symbol) }
-            }
-        } label: {
-            Chip(text: template.priority == .none ? "Priority" : template.priority.displayName, systemImage: template.priority.symbol, tint: template.priority.color)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-    }
-
-    private var colorMenu: some View {
-        Menu {
-            Button("Default (\(template.kind.displayName))") { template.colorHex = nil; store.save() }
-            ForEach(colorChoices, id: \.self) { hex in
-                Button {
-                    template.colorHex = hex
-                    store.save()
-                } label: {
-                    Label(colorNames[hex] ?? hex, systemImage: template.colorHex == hex ? "checkmark.circle.fill" : "circle.fill")
-                }
-            }
-        } label: {
-            Chip(text: "Color", systemImage: "paintpalette", tint: Color(hex: template.displayColorHex))
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
+    /// What the template is at a glance; its title opens the details sheet.
+    private var heroSection: some View {
+        // The version the editor shows (a plan template's week), or the stored counts for a template
+        // this device can't read.
+        let shown = editorContent.wrappedValue
+        let readable = readState.isEditable
+        return TemplateHeroSection(
+            template: template,
+            exercises: readable ? shown.exerciseCount : template.exerciseCount,
+            sets: readable ? shown.totalSets : template.setCount,
+            seconds: readable ? Double(shown.estimatedSeconds()) : Double(template.estimatedMinutes * 60),
+            onEdit: { showDetails = true }
+        )
     }
 
     /// Start / Plan / Log, always reachable at the bottom.
@@ -525,6 +457,12 @@ private struct TemplateDocument: View {
             .accessibilityLabel("Share routine")
             .help("Share routine")
             Menu {
+                Button {
+                    showDetails = true
+                } label: {
+                    Label("Edit Details", systemImage: "pencil")
+                }
+                Divider()
                 if readState.isEditable && content.blocks.count > 1 {
                     Button {
                         showReorder = true
@@ -572,6 +510,66 @@ private struct TemplateHistorySection: View {
                 }
             }
         }
+    }
+}
+
+/// The template's hero: kind and program, name, focus, its size ("6 exercises | 18 sets | ~55 min"),
+/// when it was last done and its usual days. "Last done" is its own query of the one latest
+/// performed workout, so the page reads no history for a date.
+private struct TemplateHeroSection: View {
+    let template: WorkoutTemplate
+    let exercises: Int
+    let sets: Int
+    let seconds: Double
+    let onEdit: () -> Void
+    @Environment(GeorgeStore.self) private var store
+    @Query private var latest: [WorkoutSession]
+
+    init(template: WorkoutTemplate, exercises: Int, sets: Int, seconds: Double, onEdit: @escaping () -> Void) {
+        self.template = template
+        self.exercises = exercises
+        self.sets = sets
+        self.seconds = seconds
+        self.onEdit = onEdit
+        let id: UUID? = template.id
+        let completed = SessionStatus.completed.rawValue
+        let partial = SessionStatus.partial.rawValue
+        var descriptor = FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate<WorkoutSession> { session in
+                session.templateID == id && (session.statusRaw == completed || session.statusRaw == partial)
+            },
+            sortBy: [SortDescriptor(\.startedAt, order: .reverse)]
+        )
+        descriptor.fetchLimit = 1
+        descriptor.propertiesToFetch = [\WorkoutSession.startedAt, \WorkoutSession.plannedDate, \WorkoutSession.createdAt]
+        _latest = Query(descriptor)
+    }
+
+    var body: some View {
+        Section {
+            DetailHero(
+                title: template.name.isEmpty ? "Untitled Template" : template.name,
+                eyebrow: DetailHero.eyebrow(kind: template.kind.displayName, program: template.program?.name),
+                focus: template.subtitle,
+                figures: figures,
+                factLine: latest.first.map { DetailHero.lastDone($0.date, calendar: store.calendar) },
+                tint: Color(hex: template.displayColorHex),
+                symbol: template.kind.symbol,
+                weekdays: Set(template.scheduleDays),
+                onTitleTap: onEdit
+            )
+        }
+    }
+
+    /// Nothing for an empty template: its editor says "No exercises yet".
+    private var figures: [DetailHero.Figure] {
+        guard exercises > 0 else { return [] }
+        var figures = [
+            DetailHero.Figure(caption: exercises == 1 ? "Exercise" : "Exercises", value: "\(exercises)"),
+            DetailHero.Figure(caption: sets == 1 ? "Set" : "Sets", value: "\(sets)"),
+        ]
+        if seconds >= 30 { figures.append(DetailHero.durationFigure(seconds: seconds, approximate: true)) }
+        return figures
     }
 }
 
@@ -699,38 +697,5 @@ private struct TemplateWeekSection: View {
         }
         .font(.caption)
         .foregroundStyle(.secondary)
-    }
-}
-
-/// Mon–Sun toggles for a template's usual days.
-struct WeekdayPicker: View {
-    @Binding var selection: [Int]
-    private let order = [2, 3, 4, 5, 6, 7, 1]
-    private let letters = ["", "S", "M", "T", "W", "T", "F", "S"]
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "calendar")
-                .foregroundStyle(.secondary)
-                .font(.caption)
-            ForEach(order, id: \.self) { day in
-                let isOn = selection.contains(day)
-                Button {
-                    if isOn { selection.removeAll { $0 == day } } else { selection.append(day) }
-                } label: {
-                    Text(letters[day])
-                        .font(.caption.weight(.bold))
-                        .frame(width: 26, height: 26)
-                        .foregroundStyle(isOn ? Color.white : Color.secondary)
-                        .background(Circle().fill(isOn ? Color.accentColor : Color.secondary.opacity(0.12)))
-                }
-                .buttonStyle(.plain)
-                // Read out as "Monday, selected" – not seven times the group's label.
-                .accessibilityLabel(Calendar.current.weekdaySymbols[day - 1])
-                .accessibilityAddTraits(isOn ? .isSelected : [])
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Usual training days")
     }
 }

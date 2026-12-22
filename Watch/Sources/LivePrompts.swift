@@ -1,12 +1,14 @@
 import SwiftUI
 import GeorgeCore
 
-/// The coach's question and the energy check-in, when the phone asks for them.
+/// The coach's question and the energy check-in, when the phone asks for them. Not in Always On:
+/// nothing there can be answered with the wrist down.
 struct LivePrompts: View {
     let live: WatchLiveState
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     var body: some View {
-        if live.hasPrompt {
+        if live.hasPrompt, !isLuminanceReduced {
             VStack(alignment: .leading, spacing: 6) {
                 if let question = live.openQuestion {
                     CoachQuestionCard(question: question)

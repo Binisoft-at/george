@@ -8,14 +8,15 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
 
 ## Highlights
 
-- **Find your way in seconds** — iPhone/iPad: a Liquid Glass tab bar (Today · Workouts · Plans · Insights ·
-  Search) with the running workout as a "now playing" bar above it; iPad shows programs in the sidebar
-  and keeps lists next to the workout or template you pick. Today and Muscles use two columns on wide screens.
+- **Find your way in seconds** — iPhone/iPad: a Liquid Glass tab bar (Today · History · Programs · Progress ·
+  Search) with the running workout as a "now playing" bar above it and Settings behind the gear on every
+  tab; iPad shows programs and Settings in the sidebar and keeps lists next to the workout or template you
+  pick. Today and Muscles use two columns on wide screens.
   Mac: a three-column layout like Notes, with live mode in a window of its own next to your plan and
   history. **Today** shows what's next with one big Start button.
-- **One place to create** — the **+** button starts, plans or logs a workout, creates templates (straight into
-  the exercise picker) and programs, or imports a CSV. An interactive tutorial with try-it demos runs on
-  first launch (Settings → Show the Tutorial).
+- **One place to create** — the **+** button starts today's workout, an empty one or any template, plans or
+  logs a workout, creates templates (straight into the exercise picker) and programs, or imports a CSV. Five
+  welcome pages with try-it demos run on first launch (Settings → Help & Tour).
 - **Notes-style organisation** — Programs (folders) hold *templates* (UPPER, LOWER, FULLY…) and the
   *workouts* you did. Lists group like Notes (Today, Previous 7 Days, months) or by week, type, template,
   status or priority; sort, search with tokens, pin, favorite, prioritise, tag, plan with dates.
@@ -132,7 +133,7 @@ and can't start them live.
 
 - **Thalia**: George tells Thalia (Binisoft's planner) which workouts you finished – a small file per
   day in the shared App Group on each iPhone, iPad and Mac, never anything from Apple Health.
-  Settings → Thalia; details in [docs/THALIA.md](docs/THALIA.md).
+  Settings → iCloud & Backups → Thalia; details in [docs/THALIA.md](docs/THALIA.md).
 
 ### New in v6
 

@@ -4,8 +4,8 @@ import SwiftData
 import Charts
 import GeorgeCore
 
-/// Insights → Progress: "am I getting stronger?" – one calendar-week window for every tile and
-/// chart, each tile compared with the period before, the lifts with their trend, the records of
+/// Progress → Stats & Records: "am I getting stronger?" – one calendar-week window for every tile
+/// and chart, each tile compared with the period before, the lifts with their trend, the records of
 /// the range. Muscular load and freshness live on Today and Muscles.
 struct StatsView: View {
     @Environment(GeorgeStore.self) private var store
@@ -90,7 +90,7 @@ struct StatsView: View {
                 Section {
                     WorkoutDaysChart(weeks: model.weeks, goals: model.goals, showsUnits: model.current.hasParts, selection: $selectedWeek)
                         .frame(height: 200)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, Space.xs)
                 } header: {
                     Text("Workout days per week")
                 } footer: {
@@ -100,7 +100,7 @@ struct StatsView: View {
                 Section {
                     MinutesChart(weeks: model.weeks)
                         .frame(height: 180)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, Space.xs)
                 } header: {
                     Text("Active minutes per week")
                 } footer: {
@@ -112,7 +112,7 @@ struct StatsView: View {
                     Section {
                         MuscleChart(rows: Array(rows), target: target)
                             .frame(height: CGFloat(rows.count) * 28 + 20)
-                            .padding(.vertical, 8)
+                            .padding(.vertical, Space.xs)
                     } header: {
                         Text("Hard sets per muscle and week")
                     } footer: {
@@ -124,7 +124,7 @@ struct StatsView: View {
                     Section {
                         KindChart(rows: model.types)
                             .frame(height: CGFloat(model.types.count) * 30 + 20)
-                            .padding(.vertical, 8)
+                            .padding(.vertical, Space.xs)
                     } header: {
                         Text("Time by type")
                     } footer: {
@@ -183,7 +183,7 @@ struct StatsView: View {
         let compares = coverage != .noHistory
         let partial = coverage == .partial
         return Section {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12)], spacing: 12) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Space.s)], spacing: Space.s) {
                 // Workouts with a strength and a cardio part count once here, and once in each unit.
                 StatTile(title: "Workouts", value: "\(now.workouts)", symbol: "figure.strengthtraining.functional",
                          detail: now.hasParts ? now.units.breakdownText : nil,
@@ -377,7 +377,7 @@ struct LiftTrendRow: View {
 
     var body: some View {
         let change = deltaText
-        HStack(spacing: 12) {
+        HStack(spacing: Space.s) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(trend.exerciseName)
                     .font(.body.weight(.medium))
@@ -482,6 +482,8 @@ struct WorkoutDaysChart: View {
     /// Some workout in the range has parts: the tooltip shows the week's gym and cardio units.
     var showsUnits = false
     @Binding var selection: Date?
+    /// The Progress overview's mini chart: bars and the goal only, no axes.
+    var compact = false
 
     private func info(of week: WeekStat) -> WeekGoal {
         goals[week.weekStart] ?? WeekGoal(goal: 0, isBreak: false, effectiveDays: week.effectiveDays)
@@ -552,6 +554,8 @@ struct WorkoutDaysChart: View {
                 AxisValueLabel()
             }
         }
+        .chartYAxis(compact ? .hidden : .automatic)
+        .chartXAxis(compact ? .hidden : .automatic)
         .chartXSelection(value: $selection)
     }
 
@@ -571,7 +575,7 @@ struct WorkoutDaysChart: View {
                     .foregroundStyle(.secondary)
             }
         }
-        .padding(6)
+        .padding(Space.xs)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }

@@ -12,7 +12,7 @@ struct StillTrainingBanner: View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             if let end = live.stillTrainingEnd(at: context.date) {
                 banner(end: end)
-                    .padding(.bottom, 12)
+                    .padding(.bottom, Space.m)
             } else {
                 // Nothing to say: no size (the parent stacks it with spacing 0), but still here, so the
                 // clock above keeps checking.
@@ -22,32 +22,33 @@ struct StillTrainingBanner: View {
     }
 
     private func banner(end: Date) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             Label("Still training?", systemImage: "clock.badge.questionmark")
-                .font(.headline)
+                .font(.cardTitle)
             Text(message)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+            // Content buttons, not glass: Finish in the accent's label, Continue quiet.
+            HStack(spacing: Space.xs) {
                 Button {
                     live.finishLeftRunningWorkout()
                 } label: {
                     Text("Finish at \(end.formatted(date: .omitted, time: .shortened))")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glassProminent)
+                .buttonStyle(.georgeSecondary(prominent: true))
                 Button {
                     live.continueLeftRunningWorkout()
                 } label: {
                     Text("Continue")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.georgeSecondary)
             }
-            .font(.subheadline.weight(.semibold))
+            .padding(.top, Space.xxs)
         }
-        .padding(16)
+        .padding(Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
         .surface(Radius.card)
     }

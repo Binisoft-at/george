@@ -2,6 +2,9 @@ import SwiftUI
 import SwiftData
 import BinisoftKit
 import GeorgeCore
+#if os(iOS)
+import WidgetKit
+#endif
 
 /// Screens that list things (Mac sidebar items; pushed screens on iPhone/iPad).
 enum SidebarItem: Hashable {
@@ -39,7 +42,8 @@ enum DetailItem: Hashable {
     case routine(String)
 }
 
-/// Tabs on iPhone and iPad. Programs appear as extra tabs in the iPad sidebar.
+/// Tabs on iPhone and iPad: Today · History (`workouts`) · Programs (`plans`) · Progress (`insights`)
+/// · Search. Programs appear as extra tabs in the iPad sidebar.
 enum AppTab: Hashable {
     case today, workouts, plans, insights, search
     case program(UUID)
@@ -51,6 +55,8 @@ enum Route: Hashable {
     case detail(DetailItem)
 }
 
+/// The old Insights picker's sections. Nothing writes `Router.insights` any more – Progress pushes its
+/// full screens (`Router.show`); kept declared until the last reader is gone.
 enum InsightsSection: String, CaseIterable, Identifiable {
     case muscles, progress, energy, streak
     var id: String { rawValue }
@@ -74,6 +80,10 @@ final class Router {
     enum Request: Hashable {
         case newSession, newTemplate, newProgram, importCSV, startSuggested, create
     }
+
+    /// The app's router (set once in `GeorgeApp.init`), for App Intents that show something. The tour's
+    /// practice router never takes its place.
+    static weak var current: Router?
 
     // Mac
     /// The sidebar selection. A dashboard always opens clean; a list gets back the item it showed
@@ -119,12 +129,16 @@ final class Router {
     var insights: InsightsSection = .muscles
     /// Screenshots: a sheet opened straight from `-DemoScreen`.
     var demoSheet: DemoSheet?
-    var workoutsFilter: WorkoutsFilter = .all
+    /// History opens on what was done; `show(.allSessions / .planned / .favorites)` picks another.
+    var workoutsFilter: WorkoutsFilter = .done
     /// iPad at regular width (`SplitTabStack`): the item next to each tab's list, what was opened on
     /// top of it, and the tabs shown that way right now.
     var splitDetail: [AppTab: DetailItem] = [:]
     var splitPaths: [AppTab: [Route]] = [:]
     @ObservationIgnored var splitTabs: Set<AppTab> = []
+    /// The item George put next to a list by itself (`SplitTabStack`) – it stays behind when the window
+    /// narrows, instead of being pushed onto the tab as if it had been picked.
+    @ObservationIgnored var splitPreselected: [AppTab: DetailItem] = [:]
 
     var pendingRequest: Request?
     var showSettings = false
@@ -133,7 +147,7 @@ final class Router {
     var showCreate = false
     /// Opens the create sheet directly at a step.
     var createStep: CreateStep?
-    /// George's welcome & setup pages (first launch, Settings → Help).
+    /// George's welcome & setup pages (first launch, Settings → Help & Tour).
     var showWelcome = false
     /// The hands-on tour on a practice page (BinisoftKit tour engine).
     var tour: TourRequest?
@@ -234,10 +248,8 @@ final class Router {
         case .templates: select(.plans, path: [.screen(item)])
         case .program: select(.plans, path: [.screen(item)])
         case .library: select(.search, path: [.screen(item)])
-        case .stats: insights = .progress; select(.insights)
-        case .streak: insights = .streak; select(.insights)
-        case .muscles: insights = .muscles; select(.insights)
-        case .energy: insights = .energy; select(.insights)
+        // The full screen on top of the Progress overview, with Back to it.
+        case .stats, .streak, .muscles, .energy: select(.insights, path: [.screen(item)])
         case .routines: select(.plans, path: [.screen(item)])
         }
         #endif
@@ -319,7 +331,12 @@ final class Router {
         case "today":
             show(.today)
         case "workouts":
+            // iPhone/iPad: History as it opens at launch, on Done (`show(.allSessions)` picks All).
+            #if os(macOS)
             show(.allSessions)
+            #else
+            select(.workouts)
+            #endif
         case "plans":
             #if os(macOS)
             show(.templates)
@@ -443,6 +460,53 @@ final class Router {
                     live.pause()
                 }
             }
+        case "live-rest":
+            // Two sets done, the rest after them running.
+            if let template = store.suggestedTemplate(in: store.activeProgram) {
+                live.start(template: template)
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    live.demoProgress(sets: 2, focusSuperset: false)
+                    live.startRest(75)
+                }
+            }
+        case "live-working":
+            // A set in progress on a weighted exercise, so "Can't finish?" shows.
+            if let template = store.suggestedTemplate(in: store.activeProgram) {
+                live.start(template: template)
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    live.demoProgress(sets: 1, focusSuperset: false)
+                    let kind = live.session?.kind
+                    let weighted = live.content.allItems.first { item in
+                        item.isExerciseItem && item.mode == .reps && !item.usesBand(workoutKind: kind)
+                            && item.sets.contains { !$0.isDone && ($0.effectiveWeight ?? 0) > 0 }
+                    }
+                    if let weighted, live.currentItem?.id != weighted.id { live.focus(itemID: weighted.id) }
+                    live.startSet()
+                }
+            }
+        case "live-complete":
+            // Every set ticked: the moment before Finish.
+            if let template = store.suggestedTemplate(in: store.activeProgram) {
+                live.start(template: template)
+                Task { @MainActor in
+                    try? await Task.sleep(nanoseconds: 1_200_000_000)
+                    live.demoProgress(sets: live.content.totalSets, focusSuperset: false)
+                }
+            }
+        case "progress":
+            #if os(macOS)
+            show(.stats)
+            #else
+            select(.insights)
+            #endif
+        case "widgets":
+            #if os(iOS)
+            demoSheet = .widgetGallery
+            #else
+            break
+            #endif
         case "live-cardio":
             // Intervals with the watch recording: round 2 of 4 running, its heart rate inside the guide.
             var content = WorkoutContent(blocks: LiveCardioDemo.blocks())
@@ -522,10 +586,13 @@ enum DemoSheet: Identifiable, Hashable {
     case planWeek
     case logActivity
     case smartTrainer
+    /// Every widget state side by side (`-DemoScreen widgets`, iPhone and iPad only).
+    case widgetGallery
     var id: String {
         switch self {
         case .voice: return "voice"
         case .smartTrainer: return "smart-trainer"
+        case .widgetGallery: return "widgets"
         case .planWeek: return "plan-week"
         case .logActivity: return "log-activity"
         case .share(let id): return "share-\(id)"
@@ -554,15 +621,16 @@ struct TourRequest: Identifiable {
     let startAt: String?
 }
 
+/// History's filter, in the order of its picker: what was done first, then what's coming.
 enum WorkoutsFilter: String, CaseIterable, Identifiable {
-    case all, planned, done, favorites
+    case done, planned, favorites, all
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .all: return "All"
-        case .planned: return "Planned"
         case .done: return "Done"
+        case .planned: return "Upcoming"
         case .favorites: return "Favorites"
+        case .all: return "All"
         }
     }
     var scope: SessionScope {
@@ -774,16 +842,17 @@ struct TabRootView: View {
             Tab("Today", systemImage: "sun.max.fill", value: AppTab.today) {
                 TabStack(tab: .today) { TodayView() }
             }
-            Tab("Workouts", systemImage: "list.bullet.rectangle.portrait.fill", value: AppTab.workouts) {
+            Tab("History", systemImage: "list.bullet.rectangle.portrait.fill", value: AppTab.workouts) {
                 TabStack(tab: .workouts) { WorkoutsTabView() }
             }
-            Tab("Plans", systemImage: "square.stack.3d.up.fill", value: AppTab.plans) {
+            Tab("Programs", systemImage: "square.stack.3d.up.fill", value: AppTab.plans) {
                 TabStack(tab: .plans) { PlansView() }
             }
-            Tab("Insights", systemImage: "chart.bar.xaxis", value: AppTab.insights) {
+            Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.insights) {
                 TabStack(tab: .insights) { InsightsView() }
             }
-            TabSection("Programs") {
+            // Not "Programs": that is the tab above it in the sidebar.
+            TabSection("Your Programs") {
                 ForEach(sidebarPrograms) { program in
                     Tab(program.name, systemImage: program.symbol, value: AppTab.program(program.id)) {
                         TabStack(tab: .program(program.id)) { ProgramView(programID: program.id) }
@@ -796,10 +865,12 @@ struct TabRootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
+        // iPad: Settings stays at the bottom of the sidebar (the tab roots have the gear too).
+        .tabViewSidebarBottomBar { SettingsSidebarFooter() }
         .tabBarMinimizeBehavior(.onScrollDown)
         .liveWorkoutAccessory(enabled: live.isActive || live.workoutOnOtherDevice != nil)
         // The chosen program's tab went away (archived or deleted, also on another device, or the
-        // window turned compact): Plans, not a selection without a tab.
+        // window turned compact): Programs, not a selection without a tab.
         .onChange(of: sidebarPrograms.map(\.id)) { _, ids in
             if case .program(let id) = router.tab, !ids.contains(id) { router.tab = .plans }
         }
@@ -826,7 +897,8 @@ private extension View {
 }
 
 /// A tab's navigation stack, bound to the router so any screen can push. On iPad at regular width,
-/// Workouts, Plans and the programs show their list with the chosen item next to it (`SplitTabStack`).
+/// History, Programs and the programs show their list with the chosen item next to it (`SplitTabStack`).
+/// Every tab root gets the Settings gear here, so the tab screens don't add their own.
 struct TabStack<Root: View>: View {
     let tab: AppTab
     @ViewBuilder let root: () -> Root
@@ -850,6 +922,7 @@ struct TabStack<Root: View>: View {
         let path = router.paths[tab] ?? []
         return NavigationStack(path: Binding(get: { path }, set: { router.paths[tab] = $0 })) {
             root()
+                .settingsGear(tab.showsSettingsGear)
                 .navigationDestination(for: Route.self) { route in
                     switch route {
                     case .screen(let item): ScreenView(item: item)
@@ -857,6 +930,64 @@ struct TabStack<Root: View>: View {
                     }
                 }
         }
+    }
+}
+
+extension AppTab {
+    /// Today puts the gear in its own toolbar (next to its tip); every other tab root gets it from
+    /// its stack (`TabStack`, `SplitTabStack`).
+    var showsSettingsGear: Bool { self != .today }
+}
+
+/// The Settings gear, leading on a tab root. Settings is a sheet on iPhone and iPad.
+struct SettingsToolbarItem: ToolbarContent {
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            SettingsGearButton()
+        }
+    }
+}
+
+private struct SettingsGearButton: View {
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button {
+            router.showSettings = true
+        } label: {
+            Label("Settings", systemImage: "gearshape")
+        }
+        .help("Settings")
+    }
+}
+
+extension View {
+    /// Adds `SettingsToolbarItem` to a tab's root screen.
+    @ViewBuilder
+    func settingsGear(_ isShown: Bool) -> some View {
+        if isShown {
+            toolbar { SettingsToolbarItem() }
+        } else {
+            self
+        }
+    }
+}
+
+/// iPad: Settings pinned to the bottom of the tab sidebar.
+struct SettingsSidebarFooter: View {
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button {
+            router.showSettings = true
+        } label: {
+            Label("Settings", systemImage: "gearshape")
+                .font(.body.weight(.medium))
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, Space.m)
     }
 }
 #endif
@@ -923,6 +1054,12 @@ struct RootPresentation: ViewModifier {
                     NavigationStack { LogActivitySheet() }
                 case .smartTrainer:
                     NavigationStack { SmartTrainerView() }
+                case .widgetGallery:
+                    #if os(iOS)
+                    WidgetGalleryView()
+                    #else
+                    EmptyView()
+                    #endif
                 }
             }
             // A Start on a plan template whose week needs a choice (behind, review days): its start
@@ -1016,8 +1153,42 @@ struct RootPresentation: ViewModifier {
                     // The import sheet loads it – also when it's open already.
                     router.importURL = url
                     router.showImport = true
+                    return
                 }
+                if let link = AppLink.parse(url) { openLink(link) }
             }
+            #if os(iOS)
+            // The Live Activity tapped where it has no link of its own: the running workout.
+            .onContinueUserActivity(NSUserActivityTypeLiveActivity) { _ in
+                if live.isActive { live.isPresented = true }
+            }
+            #endif
+    }
+
+    /// A widget, notification, the Live Activity or the watch asks to show something. A link never
+    /// starts a workout: without one running, live links land on Today.
+    private func openLink(_ link: AppLink) {
+        switch link {
+        case .live:
+            if live.isActive { live.isPresented = true } else { router.show(.today) }
+        case .liveFinish:
+            if live.isActive {
+                live.isPresented = true
+                live.finishRequest = true
+            } else {
+                router.show(.today)
+            }
+        case .today:
+            router.show(.today)
+        case .streak:
+            router.show(.streak)
+        case .template(let id):
+            if store.template(id: id) != nil {
+                router.open(.template(id), in: .templates)
+            } else {
+                router.show(.today)
+            }
+        }
     }
 
     private var startDialogTitle: String {
@@ -1301,12 +1472,48 @@ struct ScreenLink<Label: View>: View {
 
 // MARK: - Now playing
 
+/// The running workout's clock as a timer the system advances by itself – no view update each
+/// second. Running: counts up from `resumedAt`, less the active time before it; paused: held at the
+/// active time on a fixed anchor (never "now", which would move with every redraw).
+struct NowPlayingClockText: View {
+    let session: WorkoutSession?
+
+    var body: some View {
+        let anchor = clockAnchor
+        Text(timerInterval: anchor.start...Date.distantFuture, pauseTime: anchor.pause, countsDown: false, showsHours: true)
+    }
+
+    private var clockAnchor: (start: Date, pause: Date?) {
+        let active = session?.accumulatedSeconds ?? 0
+        if let resumedAt = session?.resumedAt {
+            return (resumedAt.addingTimeInterval(-active), nil)
+        }
+        let fixed = Date(timeIntervalSinceReferenceDate: 0)
+        return (fixed, fixed.addingTimeInterval(active))
+    }
+}
+
+/// "Rest 0:45": redrawn once a second, and only while a rest runs.
+struct NowPlayingRestText: View {
+    let endsAt: Date
+    var prefix = "Rest "
+
+    var body: some View {
+        // Anchored a day before the end, as a schedule that starts in the future waits for its start;
+        // each tick lands just after a whole second of the countdown, so the number never lags.
+        TimelineView(.periodic(from: endsAt.addingTimeInterval(-86_400 + 0.05), by: 1)) { context in
+            Text(prefix + Format.clock(Int(max(0, endsAt.timeIntervalSince(context.date)).rounded(.up))))
+                .monospacedDigit()
+        }
+    }
+}
+
 #if os(iOS)
-/// Bar above the tab bar: the running workout (tap to open, ✓ to complete the set), or a one-tap start.
+/// Bar above the tab bar while a workout runs: the workout running here (tap to open, ✓ to complete
+/// the set), or one running on another device.
 struct NowPlayingAccessory: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(GeorgeStore.self) private var store
-    @Environment(Router.self) private var router
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
     var body: some View {
@@ -1317,8 +1524,6 @@ struct NowPlayingAccessory: View {
             active
         } else if let other = live.workoutOnOtherDevice {
             otherDevice(other)
-        } else {
-            idle
         }
     }
 
@@ -1359,17 +1564,14 @@ struct NowPlayingAccessory: View {
                     }
                     .frame(width: 28, height: 28)
                     VStack(alignment: .leading, spacing: 0) {
-                        TimelineView(.periodic(from: .now, by: 1)) { context in
-                            HStack(spacing: 6) {
-                                Text(Format.clock(Int(live.elapsed(at: context.date))))
-                                    .monospacedDigit()
-                                    .font(.subheadline.weight(.semibold))
-                                if live.restEndsAt != nil {
-                                    Text("Rest \(Format.clock(live.restRemaining(at: context.date)))")
-                                        .monospacedDigit()
-                                        .font(.caption.weight(.semibold))
-                                        .foregroundStyle(.teal)
-                                }
+                        HStack(spacing: 6) {
+                            NowPlayingClockText(session: live.session)
+                                .monospacedDigit()
+                                .font(.subheadline.weight(.semibold))
+                            if let restEndsAt = live.restEndsAt {
+                                NowPlayingRestText(endsAt: restEndsAt)
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(Tone.rest)
                             }
                         }
                         if placement != .inline, let undo = live.undoableTick {
@@ -1417,56 +1619,6 @@ struct NowPlayingAccessory: View {
         let what = "\(item.displayName), \(set.label(mode: item.mode, unit: live.unit))"
         return live.primaryIsStart ? "Start \(what)" : "Mark \(what) done"
     }
-
-    private var idle: some View {
-        // Today's planned workout first, as Today's hero, Siri and the widgets start it – never a
-        // second copy of a workout planned for today.
-        let next = store.nextWorkout()
-        return HStack(spacing: 10) {
-            Button {
-                switch next {
-                case .planned(let session)?: live.requestStart(.session(session))
-                case .template(let template)?: live.requestStart(.template(template))
-                case nil: router.showCreate = true
-                }
-            } label: {
-                HStack(spacing: 10) {
-                    Image(systemName: "play.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.accentColor)
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(next.map { "Start \($0.title)" } ?? "Start a workout")
-                            .font(.subheadline.weight(.semibold))
-                            .lineLimit(1)
-                        if placement != .inline {
-                            Text(next.map { subtitle(of: $0) } ?? "Pick a template or start empty")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                        }
-                    }
-                    Spacer(minLength: 0)
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            Button {
-                router.showCreate = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.subheadline.weight(.bold))
-            }
-            .accessibilityLabel("Create")
-        }
-        .padding(.horizontal, 14)
-    }
-
-    private func subtitle(of next: GeorgeStore.NextWorkout) -> String {
-        switch next {
-        case .planned(let session): return session.subtitle.isEmpty ? session.summaryLine : session.subtitle
-        case .template(let template): return template.subtitle.isEmpty ? template.summaryLine : template.subtitle
-        }
-    }
 }
 #endif
 
@@ -1490,21 +1642,18 @@ struct MiniPlayerBar: View {
                     Text(live.session?.title ?? "Workout")
                         .font(.subheadline.weight(.semibold))
                         .lineLimit(1)
-                    TimelineView(.periodic(from: .now, by: 1)) { context in
-                        HStack(spacing: 6) {
-                            Text(Format.clock(Int(live.elapsed(at: context.date))))
-                                .monospacedDigit()
-                            if live.restEndsAt != nil {
-                                Text("· Rest \(Format.clock(live.restRemaining(at: context.date)))")
-                                    .monospacedDigit()
-                                    .foregroundStyle(.teal)
-                            } else if let item = live.currentItem {
-                                Text("· \(item.displayName)").lineLimit(1)
-                            }
+                    HStack(spacing: 6) {
+                        NowPlayingClockText(session: live.session)
+                            .monospacedDigit()
+                        if let restEndsAt = live.restEndsAt {
+                            NowPlayingRestText(endsAt: restEndsAt, prefix: "· Rest ")
+                                .foregroundStyle(Tone.rest)
+                        } else if let item = live.currentItem {
+                            Text("· \(item.displayName)").lineLimit(1)
                         }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
                 if let set = live.currentSet, let item = live.currentItem {

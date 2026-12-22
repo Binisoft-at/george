@@ -3,6 +3,9 @@ import BinisoftKit
 import SwiftData
 import GeorgeCore
 
+/// Settings as an index: "Your training" first, then one row per area with its state at a glance,
+/// each opening a page with the sections that used to sit in one long form. The pages are parts of
+/// this view, so Done, the tour and Import still close the Settings sheet (`dismiss`, `inMainWindow`).
 struct SettingsView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(HealthKitManager.self) private var health
@@ -22,6 +25,9 @@ struct SettingsView: View {
     @AppStorage(Prefs.plateSet) private var plateSetRaw = PlateSet.standard.rawValue
     @AppStorage(Prefs.offerCoolDown) private var offerCoolDown = true
     @AppStorage(Prefs.countOtherSports) private var countOtherSports = true
+    @AppStorage(Prefs.voiceCoach) private var voiceCoach = true
+    @AppStorage(Prefs.trainingReminders) private var reminders = false
+    @AppStorage(Appearance.storageKey) private var appearanceRaw = Appearance.system.rawValue
     @State private var exportPayload: ExportPayload?
     @State private var hintsReset = false
 
@@ -29,31 +35,82 @@ struct SettingsView: View {
         let settings = store.settings
         GroundedForm {
             Section {
-                Button("Hands-on Tour", systemImage: "graduationcap") { inMainWindow { router.startTour() } }
-                Button("Welcome & Setup", systemImage: "hand.wave") {
-                    #if os(iOS)
-                    dismiss()
-                    router.afterDismiss { router.showWelcome = true }
-                    #else
-                    inMainWindow { router.showWelcome = true }
-                    #endif
+                NavigationLink {
+                    yourTrainingPage
+                } label: {
+                    HStack(spacing: Space.s) {
+                        IconTile(symbol: "figure.strengthtraining.traditional", tint: .secondary, size: 44)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Your training")
+                                .font(.headline)
+                            Text(trainingSummary(settings))
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                    .padding(.vertical, Space.xxs)
                 }
-                Button(hintsReset ? "Hints Come Back at the Next Launch" : "Show Hints Again", systemImage: "lightbulb") {
-                    BinisoftTips.requestReset()
-                    hintsReset = true
-                }
-                .disabled(hintsReset)
-            } header: {
-                Text("Help")
-            } footer: {
-                Text("The tour runs on a practice copy, so nothing you do there touches your workouts. Welcome & Setup explains streaks, muscles and sync, and sets your weekly goal.")
             }
 
-            Section("Appearance") {
-                AppearancePicker()
-                Toggle("Show exercise images", isOn: $showImages)
+            Section {
+                NavigationLink { trainingPage } label: {
+                    SettingsIndexRow(title: "Training", symbol: "dumbbell", value: "Bar \(Format.weight(barKg, unit: settings.unit))")
+                }
+                NavigationLink { coachPage } label: {
+                    SettingsIndexRow(title: "Live Workout & Coach", symbol: "waveform", value: voiceCoach ? "Voice on" : "Voice off")
+                }
+                NavigationLink { SmartTrainerView() } label: {
+                    SettingsIndexRow(title: "Smart Trainer", symbol: "sparkles", value: settings.extras.smartTrainerEnabled ? "On" : "Off")
+                }
+                NavigationLink { streakPage } label: {
+                    SettingsIndexRow(title: "Streak", symbol: "flame.fill", tint: Tone.flame, value: streakValue)
+                }
             }
 
+            Section {
+                NavigationLink { healthPage } label: {
+                    SettingsIndexRow(title: "Apple Health", symbol: "heart.fill", tint: .pink, value: healthShortStatus)
+                }
+                #if os(iOS)
+                NavigationLink { watchPage } label: {
+                    SettingsIndexRow(title: "Apple Watch", symbol: "applewatch", value: watchShortStatus)
+                }
+                #endif
+                NavigationLink { backupsPage } label: {
+                    SettingsIndexRow(title: "iCloud & Backups", symbol: "icloud", value: sync.state.mode.title)
+                }
+            }
+
+            Section {
+                NavigationLink { appearancePage } label: {
+                    SettingsIndexRow(title: "Appearance", symbol: "circle.lefthalf.filled", value: (Appearance(rawValue: appearanceRaw) ?? .system).title)
+                }
+                NavigationLink { helpPage } label: {
+                    SettingsIndexRow(title: "Help & Tour", symbol: "questionmark.circle")
+                }
+                NavigationLink { aboutPage } label: {
+                    SettingsIndexRow(title: "About & Diagnostics", symbol: "info.circle", value: AppVersion.main.display)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Settings")
+        #if os(iOS)
+        .toolbar {
+            ToolbarItem(placement: .confirmationAction) {
+                Button("Done") { dismiss() }
+            }
+        }
+        #endif
+    }
+
+    // MARK: Pages
+
+    /// Units, the week, the weekly goal and the profile behind the muscle targets.
+    private var yourTrainingPage: some View {
+        let settings = store.settings
+        return page("Your Training") {
             Section {
                 Picker("Units", selection: Binding(get: { settings.unit }, set: { value in store.updateSettings { $0.unit = value } })) {
                     Text("Kilograms").tag(WeightUnit.kg)
@@ -64,6 +121,27 @@ struct SettingsView: View {
                     Text("Sunday").tag(1)
                     Text("Saturday").tag(7)
                 }
+                // The streak's goal – the same setting as under Streak.
+                Stepper(
+                    "Weekly goal: \(settings.weeklyGoal) day\(settings.weeklyGoal == 1 ? "" : "s")",
+                    value: Binding(get: { settings.weeklyGoal }, set: { value in
+                        let calendar = store.calendar
+                        store.updateSettings { $0.setWeeklyGoal(value, calendar: calendar) }
+                    }),
+                    in: 1...7
+                )
+            } footer: {
+                Text("The weekly goal is the number of workout days that keep your streak going. Streak has the rest of its rules.")
+            }
+
+            ProfileSettingsSection()
+        }
+    }
+
+    private var trainingPage: some View {
+        let settings = store.settings
+        return page("Training") {
+            Section {
                 Toggle("Start at last time's weights", isOn: Binding(get: { settings.prefillFromLastTime }, set: { value in store.updateSettings { $0.prefillFromLastTime = value } }))
                 Toggle("Offer to update templates after edits", isOn: Binding(get: { settings.askToUpdateTemplate }, set: { value in store.updateSettings { $0.askToUpdateTemplate = value } }))
                 VStack(alignment: .leading, spacing: 6) {
@@ -86,20 +164,28 @@ struct SettingsView: View {
                 }
                 Toggle("Offer a cool-down after workouts", isOn: $offerCoolDown)
                 Toggle("Count other sports in muscle recovery", isOn: $countOtherSports)
-            } header: {
-                Text("Training")
             } footer: {
                 Text("Barbell and plates: for warm-up sets and “per side” plate maths. Other sports: tennis, runs and classes from Apple Health count toward muscle recovery and load.")
             }
+        }
+    }
 
+    /// Between sets, questions, cardio and the voice coach.
+    private var coachPage: some View {
+        page("Live Workout & Coach") {
             CoachSettingsSection()
+        }
+    }
 
-            SmartTrainerSettingsSection()
-
-            ProfileSettingsSection()
-
+    private var streakPage: some View {
+        page("Streak") {
             StreakSettingsSection()
+        }
+    }
 
+    private var healthPage: some View {
+        let settings = store.settings
+        return page("Apple Health") {
             Section {
                 if health.isAvailable {
                     LabeledContent {
@@ -127,13 +213,15 @@ struct SettingsView: View {
                 if let error = health.lastError {
                     Text(error).font(.caption).foregroundStyle(.red)
                 }
-            } header: {
-                Text("Apple Health")
             } footer: {
                 Text("George writes the workout type, duration, calories and your effort rating. Apps like Fitness and Bevel read these; heart rate comes from the Apple Watch app. Calories are estimated with your body weight – Apple Health's latest value when there is one.")
             }
+        }
+    }
 
-            #if os(iOS)
+    #if os(iOS)
+    private var watchPage: some View {
+        page("Apple Watch") {
             Section {
                 LabeledContent {
                     Text(watchStatus)
@@ -146,16 +234,19 @@ struct SettingsView: View {
                     Text("Install George on the watch: open the Watch app on this iPhone → My Watch → Available Apps → George → Install.")
                 }
             }
-            #endif
+        }
+    }
+    #endif
 
+    /// Sync, Thalia, and everything that moves data in or out.
+    private var backupsPage: some View {
+        page("iCloud & Backups") {
             SyncStatusSection(
                 monitor: sync,
                 footer: "George has no servers or accounts. Your workouts sync through your own private iCloud between iPhone, iPad and Mac."
             ) {
                 DataLocationView(sections: GeorgeDataFacts.sections, monitor: sync)
             }
-
-            ThaliaSettingsSection()
 
             Section {
                 Button {
@@ -201,18 +292,48 @@ struct SettingsView: View {
                 Text("A full backup holds everything and can be restored – George also saves one each week and before every import. The workout log is a readable list for Numbers or Excel – it can't be imported back. " + (sync.state.mode.isSynced ? "Your data lives in iCloud." : "Your data is on this device only – export a full backup to keep a copy."))
             }
 
-            Section {
-                NavigationLink {
-                    LogView(appName: AppInfo.name, mode: sync.state.mode)
-                } label: {
-                    Label("App Log", systemImage: "doc.text.magnifyingglass")
-                }
-            } header: {
-                Text("Diagnostics")
-            } footer: {
-                Text("If something doesn't work: App Log → Copy log, and paste it into the chat.")
-            }
+            ThaliaSettingsSection()
+        }
+        // On the page that asks for it: a sheet from a screen under the pushed one may not show.
+        .sheet(item: $exportPayload) { payload in
+            ExportSheet(payload: payload)
+        }
+    }
 
+    private var appearancePage: some View {
+        page("Appearance") {
+            Section {
+                AppearancePicker()
+                Toggle("Show exercise images", isOn: $showImages)
+            }
+        }
+    }
+
+    private var helpPage: some View {
+        page("Help & Tour") {
+            Section {
+                Button("Hands-on Tour", systemImage: "graduationcap") { inMainWindow { router.startTour() } }
+                Button("Welcome & Setup", systemImage: "hand.wave") {
+                    #if os(iOS)
+                    dismiss()
+                    router.afterDismiss { router.showWelcome = true }
+                    #else
+                    inMainWindow { router.showWelcome = true }
+                    #endif
+                }
+                Button(hintsReset ? "Hints Come Back at the Next Launch" : "Show Hints Again", systemImage: "lightbulb") {
+                    BinisoftTips.requestReset()
+                    hintsReset = true
+                }
+                .disabled(hintsReset)
+            } footer: {
+                Text("The tour runs on a practice copy, so nothing you do there touches your workouts. Welcome & Setup explains streaks, muscles and sync, and sets your weekly goal.")
+            }
+        }
+    }
+
+    private var aboutPage: some View {
+        page("About & Diagnostics") {
             Section("About") {
                 LabeledContent("Version", value: AppVersion.main.display)
                 LabeledContent("Storage", value: sync.state.mode.title)
@@ -226,22 +347,59 @@ struct SettingsView: View {
                     }
                 }
             }
-        }
-        .formStyle(.grouped)
-        .navigationTitle("Settings")
-        #if os(iOS)
-        .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Done") { dismiss() }
+
+            Section {
+                NavigationLink {
+                    LogView(appName: AppInfo.name, mode: sync.state.mode)
+                } label: {
+                    Label("App Log", systemImage: "doc.text.magnifyingglass")
+                }
+            } header: {
+                Text("Diagnostics")
+            } footer: {
+                Text("If something doesn't work: App Log → Copy log, and paste it into the chat.")
             }
-        }
-        #endif
-        .sheet(item: $exportPayload) { payload in
-            ExportSheet(payload: payload)
         }
     }
 
+    private func page<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        GroundedForm { content() }
+            .formStyle(.grouped)
+            .navigationTitle(title)
+            .inlineTitle()
+    }
+
     // MARK: Pieces
+
+    /// "3 days a week · kg · Build muscle" – the goal only once one is picked.
+    private func trainingSummary(_ settings: SyncedSettings) -> String {
+        var parts = ["\(settings.weeklyGoal) day\(settings.weeklyGoal == 1 ? "" : "s") a week", settings.unit.rawValue]
+        if let goal = TrainingGoal(rawValue: settings.goalRaw) { parts.append(goal.title) }
+        return parts.joined(separator: " · ")
+    }
+
+    private var streakValue: String? {
+        #if os(iOS)
+        return reminders ? "Reminders on" : nil
+        #else
+        return nil
+        #endif
+    }
+
+    private var healthShortStatus: String {
+        guard health.isAvailable else { return "Via iPhone" }
+        return health.isAuthorizedToShare ? "Connected" : "Not connected"
+    }
+
+    private var watchShortStatus: String {
+        #if os(iOS)
+        if !watch.isPaired { return "Not paired" }
+        if !watch.isWatchAppInstalled { return "Not installed" }
+        return watch.isReachable ? "Connected" : "Installed"
+        #else
+        return ""
+        #endif
+    }
 
     /// "Connected" only when Health really allows George to save workouts.
     private var healthStatus: String {
@@ -321,6 +479,27 @@ struct SettingsView: View {
         #else
         action()
         #endif
+    }
+}
+
+/// A row of the Settings index: a 30-pt icon, the area and its state at a glance.
+private struct SettingsIndexRow: View {
+    let title: String
+    let symbol: String
+    var tint: Color = .secondary
+    var value: String? = nil
+
+    var body: some View {
+        HStack(spacing: Space.s) {
+            IconTile(symbol: symbol, tint: tint, size: 30)
+            Text(title)
+            Spacer(minLength: Space.xs)
+            if let value, !value.isEmpty {
+                Text(value)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+        }
     }
 }
 
@@ -482,7 +661,7 @@ enum GeorgeDataFacts {
         sections.insert(DataSection("Apple Health, Watch and exercises", [
             DataFact("heart.fill", "Apple Health", "Heart rate and measured calories are read from Apple Health and stay on the device – George never puts them in iCloud. Finished workouts go into Health, where Fitness and Bevel can see them."),
             DataFact("applewatch", "Apple Watch", "The Watch gets the running workout straight from your iPhone and records heart rate into Health."),
-            DataFact("arrow.left.arrow.right", "Thalia", "If you use Thalia, George leaves a small note in the shared folder on this device for each finished workout (when, which template, its name). Thalia reads it there; nothing from Apple Health is in it. Settings → Thalia turns it off."),
+            DataFact("arrow.left.arrow.right", "Thalia", "If you use Thalia, George leaves a small note in the shared folder on this device for each finished workout (when, which template, its name). Thalia reads it there; nothing from Apple Health is in it. Settings → iCloud & Backups → Thalia turns it off."),
             DataFact("photo", "Exercise pictures", "The exercise library is built into the app. Its pictures load from the open-source library online and are cached; tutorial links open YouTube or the site you added."),
         ]), at: 1)
         // The standard "Export" line promises a CSV of everything; George's CSV is a readable log.
@@ -490,7 +669,7 @@ enum GeorgeDataFacts {
             guard section.facts.contains(where: { $0.title == "Export" }) else { return section }
             return DataSection(section.title, section.facts.map { (fact: DataFact) -> DataFact in
                 guard fact.title == "Export" else { return fact }
-                return DataFact("square.and.arrow.up", "Export", "Settings → Import & Export saves your workout log as a CSV to read in Numbers or Excel. It can't be imported back – your workouts are kept on your devices and in iCloud. Export Full Backup saves everything in one file you can restore; George also keeps its last 8 backups on this device (weekly and before every import), outside iCloud.")
+                return DataFact("square.and.arrow.up", "Export", "Settings → iCloud & Backups → Export Workout Log saves your workout log as a CSV to read in Numbers or Excel. It can't be imported back – your workouts are kept on your devices and in iCloud. Export Full Backup saves everything in one file you can restore; George also keeps its last 8 backups on this device (weekly and before every import), outside iCloud.")
             })
         }
     }

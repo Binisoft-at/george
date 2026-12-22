@@ -9,6 +9,7 @@ struct ItemRowView: View {
     let isGrouped: Bool
     /// "A1", "A2" … for exercises in a superset/circuit.
     var groupLabel: String? = nil
+    /// The block's (workout's) colour: thumbnail, group label and group bar. Done sets keep the accent.
     let tint: Color
     let previous: [WorkoutSet]?
     let onToggleSet: (UUID) -> Void
@@ -33,12 +34,14 @@ struct ItemRowView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         HStack(spacing: 6) {
                             if let groupLabel {
+                                // The block's colour, not the accent; the letters in the primary colour
+                                // stay readable on light workout colours.
                                 Text(groupLabel)
                                     .font(.caption2.weight(.heavy))
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .foregroundStyle(.white)
-                                    .background(Color.accentColor, in: Capsule())
+                                    .foregroundStyle(.primary)
+                                    .background(tint.opacity(0.22), in: Capsule())
                             }
                             Text(item.name)
                                 .font(.headline)
@@ -92,14 +95,15 @@ struct ItemRowView: View {
     }
 
     private var setChips: some View {
-        FlowLayout(spacing: 6) {
+        // Chips carry their own 44-pt hit areas (outside the capsule), so the flow keeps a small gap.
+        FlowLayout(spacing: 2) {
             ForEach(item.sets) { set in
                 SetChip(
                     index: item.displayIndex(of: set),
                     label: set.label(mode: item.mode, unit: store.unit, preferActual: mode.isSession),
                     isDone: set.isDone,
                     checkable: mode.isSession && checkable,
-                    tint: tint
+                    tint: .accentColor
                 )
                 .onTapGesture {
                     guard checkable else { return }
@@ -122,9 +126,12 @@ struct ItemRowView: View {
                 Button(action: onAddSet) {
                     Image(systemName: "plus")
                         .font(.caption.weight(.bold))
-                        .frame(width: 30, height: 30)
                         .foregroundStyle(.secondary)
-                        .background(Color.secondary.opacity(0.1), in: Capsule())
+                        .frame(width: 34, height: 34)
+                        .background(Color.secondary.opacity(0.1), in: Circle())
+                        // A small circle, a full 44-pt target.
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Add set")
@@ -146,24 +153,29 @@ struct SetChip: View {
     let label: String
     let isDone: Bool
     let checkable: Bool
-    let tint: Color
+    /// The done colour: the accent ("done" is the accent everywhere).
+    var tint: Color = .accentColor
+    @ScaledMetric(relativeTo: .caption2) private var badge: CGFloat = 20
 
     var body: some View {
         HStack(spacing: 6) {
             ZStack {
+                // An open set's number stays neutral: the accent marks done, not "to do".
                 Circle()
-                    .fill(isDone ? tint : tint.opacity(0.15))
+                    .fill(isDone ? tint : Color.primary.opacity(0.08))
                 if isDone {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 9, weight: .heavy))
+                        .font(.caption2.weight(.heavy))
                         .foregroundStyle(.white)
                 } else {
                     Text(index)
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(tint)
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
-            .frame(width: 18, height: 18)
+            .frame(width: badge, height: badge)
             Text(label)
                 .font(.caption.weight(.medium))
                 .monospacedDigit()
@@ -178,7 +190,10 @@ struct SetChip: View {
         .overlay(
             Capsule().strokeBorder(isDone ? tint.opacity(0.5) : Color.clear, lineWidth: 1)
         )
-        .contentShape(Capsule())
+        // The capsule stays compact; the hit area around it is a full 44 pt tall.
+        .frame(minHeight: 44)
+        .padding(.horizontal, 2)
+        .contentShape(Rectangle())
         .animation(.snappy, value: isDone)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Set \(index), \(label)\(isDone ? ", done" : "")")

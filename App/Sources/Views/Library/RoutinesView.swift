@@ -2,7 +2,7 @@ import SwiftUI
 import BinisoftKit
 import GeorgeCore
 
-/// Plans → Stretch & Yoga Routines: ready-made routines to add as a template (then start, edit or
+/// Programs → Stretch & Yoga Routines: ready-made routines to add as a template (then start, edit or
 /// share them like any template).
 struct RoutinesView: View {
     @Environment(ExerciseLibrary.self) private var library
@@ -39,7 +39,7 @@ struct RoutineRow: View {
     let content: WorkoutContent
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.s) {
             IconTile(symbol: routine.symbol, tint: routine.kind.color, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(routine.name).font(.headline)
@@ -49,7 +49,7 @@ struct RoutineRow: View {
                     .lineLimit(2)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, Space.xxs)
     }
 }
 
@@ -65,7 +65,7 @@ struct RoutineDetailView: View {
         let content = routine.content(using: library.catalog)
         GroundedList {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     Label(routine.subtitle, systemImage: routine.symbol)
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(routine.kind.color)
@@ -73,7 +73,7 @@ struct RoutineDetailView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, Space.xxs)
             }
             Section("Moves") {
                 ForEach(content.allItems) { item in

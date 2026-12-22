@@ -23,10 +23,10 @@ struct MuscleDetailView: View {
 
         GroundedList {
             Section {
-                HStack(spacing: 18) {
-                    BodyMapPair(fill: { $0 == group ? color(for: freshness) : MusclePalette.empty }, selected: group, spacing: 4)
+                HStack(spacing: Space.l) {
+                    BodyMapPair(fill: { $0 == group ? color(for: freshness) : MusclePalette.empty }, selected: group, spacing: Space.xxs)
                         .frame(width: 120, height: 130)
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: Space.xxs) {
                         Text("\(freshness.percent) %")
                             .font(.system(.largeTitle, design: .rounded).weight(.bold))
                             .monospacedDigit()
@@ -48,7 +48,7 @@ struct MuscleDetailView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, Space.xxs)
             } footer: {
                 Text(freshness.isCalibrating
                      ? "Calibrating: after three workouts that train your \(group.displayName.lowercased()) within six weeks, George sizes the estimate to your usual volume."
@@ -58,13 +58,13 @@ struct MuscleDetailView: View {
             Section("Recovery") {
                 RecoveryChart(group: group, engine: engine, now: now)
                     .frame(height: 160)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, Space.xs)
             }
 
             Section {
                 WeeklySetsChart(weeks: weekly, target: profile.weeklySets)
                     .frame(height: 180)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, Space.xs)
                 let status = TargetStatus(thisWeek, target: profile.weeklySets)
                 Label(weeklyVerdict(thisWeek, target: profile.weeklySets), systemImage: status == .below ? "arrow.up.circle" : (status == .within ? "checkmark.circle.fill" : "exclamationmark.circle"))
                     .font(.subheadline)
@@ -79,7 +79,7 @@ struct MuscleDetailView: View {
                 NavigationLink {
                     MuscularLoadDetailView(group: group)
                 } label: {
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(load.current.showsRatio ? "\(load.current.percentOfUsual) % of your usual week" : "\(Int(load.current.acuteSets.rounded())) sets · last 7 days")
                                 .font(.headline)
@@ -97,7 +97,7 @@ struct MuscleDetailView: View {
                                 .monospacedDigit()
                         }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, Space.xxs)
                 }
             }
 
@@ -279,24 +279,19 @@ struct MuscleFreshnessCard: View {
     @AppStorage("muscleMetric") private var metric: MuscleMetric = .freshness
 
     var body: some View {
-        // At launch the history is still read off the main thread: a placeholder until it's in.
-        let ready = analytics.historyIsReady
-        let all = ready ? analytics.engine.freshness().filter { $0.lastTrained != nil } : []
+        // The engine is built off the main thread (at launch, after a new workout): a placeholder
+        // until there is one – never a whole-history build inside Today's redraw.
+        let engine = analytics.engineIfReady()
+        let ready = engine != nil
+        let all = engine?.freshness().filter { $0.lastTrained != nil } ?? []
         let tired = all.filter { $0.status != .recovered }.sorted { $0.freshness < $1.freshness }
         let shown = Array((tired.isEmpty ? all.sorted { ($0.lastTrained ?? .distantPast) > ($1.lastTrained ?? .distantPast) } : tired).prefix(6))
         Button {
             metric = .freshness
             router.show(.muscles)
         } label: {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Eyebrow(text: "Muscle Freshness", symbol: "battery.75percent")
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
-                        .accessibilityHidden(true)
-                }
+            VStack(alignment: .leading, spacing: Space.s) {
+                CardHeader(title: "Muscle Freshness", chevron: true)
                 if !ready {
                     Text("Loading history…")
                         .font(.subheadline)
@@ -308,9 +303,9 @@ struct MuscleFreshnessCard: View {
                 } else {
                     Text(tired.isEmpty ? "All trained muscles are recovered." : "\(tired.count) \(tired.count == 1 ? "muscle is" : "muscles are") still recovering.")
                         .font(.subheadline.weight(.semibold))
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: 12, alignment: .leading)], alignment: .leading, spacing: 10) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 140), spacing: Space.s, alignment: .leading)], alignment: .leading, spacing: Space.s) {
                         ForEach(shown) { item in
-                            VStack(alignment: .leading, spacing: 4) {
+                            VStack(alignment: .leading, spacing: Space.xxs) {
                                 Text(item.group.displayName)
                                     .font(.caption.weight(.semibold))
                                     .lineLimit(1)
@@ -327,7 +322,7 @@ struct MuscleFreshnessCard: View {
                     }
                 }
             }
-            .padding(Space.m + 2)
+            .padding(Space.m)
             .surface(Radius.card)
             .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }

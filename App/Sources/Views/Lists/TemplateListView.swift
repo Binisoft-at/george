@@ -44,7 +44,7 @@ struct TemplateListView: View {
                     if !sorted.isEmpty { Text("Templates") }
                 } footer: {
                     if !sorted.isEmpty {
-                        Text("Tap ▶︎ to start a workout. It's named automatically (e.g. “W44: 3 UPPER - 29.10”) and saved under Workouts.")
+                        Text("Tap ▶︎ to start a workout. It's named automatically (e.g. “W44: 3 UPPER - 29.10”) and saved under History.")
                     }
                 }
             }
@@ -91,11 +91,14 @@ struct TemplateListView: View {
                     Image(systemName: "arrow.up.arrow.down")
                 }
                 .help("Sort templates")
-                Button(action: newTemplate) {
+                // In a program: straight to a new template there. All Templates: the same + as History.
+                Button {
+                    if programID == nil { router.showCreate = true } else { newTemplate() }
+                } label: {
                     Image(systemName: "plus")
                 }
-                .accessibilityLabel("New Template")
-                .help("New Template")
+                .accessibilityLabel(programID == nil ? "Create" : "New Template")
+                .help(programID == nil ? "Create" : "New Template")
             }
         }
         .sheet(item: $logPastFor) { template in
@@ -296,14 +299,14 @@ struct ProgramHeader: View {
     var body: some View {
         let calendar = store.calendar
         let thisWeek = program.performedSessions.filter { calendar.weekStart(for: $0.date) == calendar.weekStart(for: Date()) }.count
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(spacing: Space.s) {
                 IconTile(symbol: program.symbol, tint: Color(hex: program.colorHex), size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     if !program.subtitle.isEmpty {
                         Text(program.subtitle).font(.subheadline).foregroundStyle(.secondary)
                     }
-                    HStack(spacing: 10) {
+                    HStack(spacing: Space.xs) {
                         Label("\(program.templates?.count ?? 0)", systemImage: "square.on.square")
                         Label("\(program.performedSessions.count)", systemImage: "checkmark.circle")
                         Label("\(thisWeek) this week", systemImage: "calendar")
@@ -313,7 +316,8 @@ struct ProgramHeader: View {
                 }
                 Spacer()
                 if store.settings.activeProgramID == program.id {
-                    Chip(text: "Active", systemImage: "star.fill", tint: .orange)
+                    // A quiet mark: the accent stays for actions and "done".
+                    Chip(text: "Active", systemImage: "checkmark.circle.fill", tint: .secondary)
                 }
             }
             // A plan with only the import's keys has no weeks to show.
@@ -326,8 +330,8 @@ struct ProgramHeader: View {
             .pickerStyle(.segmented)
             .labelsHidden()
         }
-        .padding(.vertical, 6)
-        .padding(.horizontal, 4)
+        .padding(.vertical, Space.xs)
+        .padding(.horizontal, Space.xxs)
         .sheet(isPresented: $showPlan) {
             WeekPlanView(programID: program.id)
         }
@@ -335,14 +339,14 @@ struct ProgramHeader: View {
 
     /// A program with a multi-week plan: where it stands ("Week 9 of 12 · 25–31 Jan") and its Plan screen.
     private func planLine(_ plan: ProgramPlan) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: Space.xs) {
             Label(PlanText.programLine(plan: plan, on: Date(), calendar: store.calendar), systemImage: "calendar")
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(2)
-            Spacer(minLength: 4)
+            Spacer(minLength: Space.xxs)
+            // Content sits on plain grounds: no glass in a list header.
             Button("Plan") { showPlan = true }
-                .font(.subheadline.weight(.semibold))
-                .buttonStyle(.glass)
+                .buttonStyle(.georgeSecondary)
         }
     }
 }

@@ -20,7 +20,7 @@ struct ExerciseLibraryView: View {
         NavList {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
+                    HStack(spacing: Space.xs) {
                         FilterChip(title: "All", isSelected: kind == nil && !favoritesOnly, symbol: "square.grid.2x2") {
                             kind = nil
                             favoritesOnly = false
@@ -30,10 +30,10 @@ struct ExerciseLibraryView: View {
                             FilterChip(title: k.shortName, isSelected: kind == k, symbol: k.symbol, tint: k.color) { kind = kind == k ? nil : k }
                         }
                     }
-                    .padding(.vertical, 2)
+                    .padding(.vertical, Space.xxs)
                 }
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(top: Space.xxs, leading: 0, bottom: Space.xxs, trailing: 0))
             }
             Section("\(results.count) exercises") {
                 ForEach(Array(results.prefix(500))) { exercise in
@@ -353,21 +353,22 @@ struct ExerciseDetailView: View {
                 }
                 FlowLayout(spacing: 6) {
                     KindBadge(kind: exercise.kind, compact: true)
-                    ForEach(exercise.primary, id: \.self) { Chip(text: $0.capitalized, systemImage: "target", tint: Tone.accent) }
+                    // Primary muscles stand out in the primary colour: the accent stays for actions.
+                    ForEach(exercise.primary, id: \.self) { Chip(text: $0.capitalized, systemImage: "target", tint: Tone.selected) }
                     ForEach(exercise.secondary, id: \.self) { Chip(text: $0.capitalized, tint: .secondary) }
                     if let equipment = exercise.equipment { Chip(text: equipment.capitalized, systemImage: "wrench.and.screwdriver", tint: .secondary) }
                     if let level = exercise.level { Chip(text: level.capitalized, systemImage: "chart.bar", tint: .secondary) }
                     ForEach(exercise.tags, id: \.self) { Chip(text: "#" + $0, tint: .secondary) }
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, Space.xxs)
         }
     }
 
     private func progressSection(_ exercise: LibraryExercise) -> some View {
         Section {
             ExerciseProgressChart(points: history, mode: exercise.mode, unit: store.unit)
-                .padding(.vertical, 6)
+                .padding(.vertical, Space.xs)
             ForEach(Array(history.reversed().prefix(8))) { point in
                 ExerciseSessionRow(point: point, mode: exercise.mode, unit: store.unit)
             }
@@ -486,7 +487,7 @@ struct ExerciseProgressChart: View {
                             Text(text(selected, metric: metric) + (selected.isRecord ? " · record" : ""))
                                 .font(.caption.weight(.semibold))
                         }
-                        .padding(6)
+                        .padding(Space.xs)
                         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
                     }
             }
@@ -565,7 +566,7 @@ struct ExerciseHistorySheet: View {
                         let exerciseMode = mode(of: history)
                         Section {
                             ExerciseProgressChart(points: history, mode: exerciseMode, unit: store.unit, chartHeight: 160)
-                                .padding(.vertical, 4)
+                                .padding(.vertical, Space.xxs)
                         }
                         Section("Last sessions") {
                             ForEach(Array(history.reversed().prefix(4))) { point in

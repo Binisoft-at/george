@@ -88,7 +88,15 @@ final class LiveWorkoutController {
     private(set) var currentRef: WorkoutContent.SetRef?
     /// The exercise shown in the live pager (follows the current set unless the user swipes).
     var focusedItemID: UUID?
-    var isPresented = false
+    var isPresented = false {
+        // Live mode on screen keeps the phone awake; minimised, it locks as usual.
+        didSet { if isPresented != oldValue { applyIdleTimer() } }
+    }
+    /// The app is in the foreground (`scenePhaseChanged`): only then is the screen kept awake.
+    @ObservationIgnored var sceneIsActive = true
+    /// A notice card (off plan, feedback, energy, …) shows above the coach bar (`LiveNoticeSlot`):
+    /// tips wait until it is gone.
+    var noticeShowing = false
     /// The expanded coach panel (tap the bar at the bottom of live mode).
     var showPanel = false
     /// Screenshots: open the "lower the weight" ("drop") or "swap" sheet in live mode.
@@ -747,7 +755,7 @@ final class LiveWorkoutController {
             currentRef = content.nextPendingSet()
         }
         focusedItemID = resume?.focusedItemID.flatMap { content.item(id: $0) != nil ? $0 : nil } ?? currentRef.flatMap { content.item(at: $0)?.id }
-        setIdleTimer(disabled: true)
+        applyIdleTimer()
         if newSession.energyBefore > 0 {
             intensity = CoachIntensity.from(energy: newSession.energyBefore)
         } else {
@@ -1518,15 +1526,55 @@ final class LiveWorkoutController {
         return pace.overdueSeconds(at: date, expectedGap: expectedGap())
     }
 
+    /// While waiting for the next set after a rest: seconds over (+) or under (−) the planned rest;
+    /// nil while resting, working or before the first set. Cheap: the coach bar asks every tick.
+    func waitingDelta(at date: Date) -> Double? {
+        phase == .ready ? pace.waitingDelta(at: date, plannedRest: restBeforeNext) : nil
+    }
+
+    /// All breaks against the plan so far, the one running now included (positive = behind).
+    func totalDelta(at date: Date) -> Double {
+        pace.totalDelta + max(0, waitingDelta(at: date) ?? 0)
+    }
+
+    /// How late the next set is, in the steps of the spoken nudges (`checkNudge`).
+    enum Lateness { case onTime, late, veryLate }
+
+    /// On time within today's slack, late past it, very late 90 s after that.
+    func lateness(waiting: Double) -> Lateness {
+        if waiting > pace.slack + 90 { return .veryLate }
+        if waiting > pace.slack { return .late }
+        return .onTime
+    }
+
+    /// The fraction of a second the live clocks tick on (`LiveTickSchedule`): the rest's, the hold's
+    /// or the phase's end, the set's start, the last set, else the workout clock's own start – so a
+    /// number changes when its second runs out, not up to a second later.
+    var tickAnchor: Date {
+        if let restEndsAt { return restEndsAt }
+        if let timedSetEndsAt { return timedSetEndsAt }
+        // A set's own time counts from its Start; the wait for the next set from the last one.
+        if let started = pace.startedAt { return started }
+        if let last = pace.lastSetAt { return last }
+        return clockStart()
+    }
+
+    /// Where the workout clock would have started had it never paused: `Text(timerInterval:)` counts
+    /// up from it (with `pauseTime` while paused).
+    func clockStart(at date: Date = Date()) -> Date {
+        guard let session, let resumedAt = session.resumedAt else { return date.addingTimeInterval(-elapsed(at: date)) }
+        return resumedAt.addingTimeInterval(-session.accumulatedSeconds)
+    }
+
     /// Planned versus actual so far, and where the workout is heading.
     func paceSnapshot(at date: Date = Date()) -> PaceSnapshot {
         let remaining = remainingSeconds()
         var projected = elapsed(at: date) + remaining
         if let restEndsAt { projected += max(0, restEndsAt.timeIntervalSince(date)) }
-        let waiting = phase == .ready ? pace.waitingDelta(at: date, plannedRest: restBeforeNext) : nil
+        let waiting = waitingDelta(at: date)
         if let waiting, waiting > 0 { projected += waiting }
         return PaceSnapshot(
-            plannedRest: restBeforeNext, waitingDelta: waiting, totalDelta: pace.totalDelta + max(0, waiting ?? 0),
+            plannedRest: restBeforeNext, waitingDelta: waiting, totalDelta: totalDelta(at: date),
             averageDelta: pace.averageDelta, lastGap: pace.lastGap, gaps: pace.gaps,
             plannedDuration: plannedDuration, projectedDuration: projected,
             tips: WorkoutPace.tips(for: pace, restRange: profileRestRange())
@@ -1601,10 +1649,6 @@ final class LiveWorkoutController {
         if let fatigue { recordFatigue(fatigue) }
         if let rir { recordReps(inReserve: rir) }
         if effortRequest != nil { closeFeedback() }
-    }
-
-    func answerEffort(repsInReserve rir: Int?) {
-        answerFeedback(repsInReserve: rir, fatigue: nil)
     }
 
     /// Saved as soon as it's tapped – the card may time out afterwards without losing it.
@@ -2712,16 +2756,25 @@ final class LiveWorkoutController {
         currentRef = nil
         focusedItemID = nil
         isPresented = false
-        setIdleTimer(disabled: false)
+        noticeShowing = false
+        applyIdleTimer()
         // No workout: no phase notifications left.
         refreshPhaseNotifications()
         syncWatch()
     }
 
-    private func setIdleTimer(disabled: Bool) {
+    /// Live mode's scene went to the background or came back (`LiveWorkoutView`).
+    func scenePhaseChanged(_ phase: ScenePhase) {
+        sceneIsActive = phase == .active
+        applyIdleTimer()
+    }
+
+    /// Keeps the screen on only while a workout runs in live mode on screen and in the foreground
+    /// (Coach settings, "Keep screen awake"); minimised or in the background the phone locks as usual.
+    func applyIdleTimer() {
         #if os(iOS)
         let keepAwake = UserDefaults.standard.object(forKey: Prefs.keepAwake) as? Bool ?? true
-        UIApplication.shared.isIdleTimerDisabled = disabled && keepAwake
+        UIApplication.shared.isIdleTimerDisabled = session != nil && isPresented && sceneIsActive && keepAwake
         #endif
     }
 
@@ -3500,6 +3553,15 @@ extension LiveWorkoutController {
     /// Seconds left of the current phase at `date`, running or paused mid-way; nil before it starts.
     func phaseRemaining(at date: Date) -> Double? {
         guard let set = currentSet, currentItem?.phase != nil else { return nil }
+        if let end = timedSetEndsAt { return max(0, end.timeIntervalSince(date)) }
+        if let paused = pausedTimed, paused.setID == set.id { return paused.remaining }
+        return nil
+    }
+
+    /// Seconds left of the current hold or phase at `date`, running or paused mid-way; nil before it
+    /// starts (a paused dial shows what was left).
+    func timedRemaining(at date: Date) -> Double? {
+        guard let set = currentSet else { return nil }
         if let end = timedSetEndsAt { return max(0, end.timeIntervalSince(date)) }
         if let paused = pausedTimed, paused.setID == set.id { return paused.remaining }
         return nil

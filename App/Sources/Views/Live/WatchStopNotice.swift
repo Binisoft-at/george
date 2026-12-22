@@ -3,7 +3,8 @@ import GeorgeCore
 
 /// "Apple Watch stopped recording – George saves the rest from iPhone": the watch's recording ended
 /// while the workout goes on (ended there, a late Discard, or watchOS). Live mode covers toasts, so
-/// it shows here, above the coach bar, until closed or the watch records again.
+/// it shows in the notice slot above the coach bar (`LiveNoticeSlot`) until closed or the watch
+/// records again.
 struct WatchStopNotice: View {
     @Environment(LiveWorkoutController.self) private var live
 
@@ -18,8 +19,9 @@ struct WatchStopNotice: View {
                 Spacer(minLength: 4)
                 closeButton
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.leading, 14)
+            .padding(.trailing, 2)
+            .padding(.vertical, 2)
             .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }
@@ -32,6 +34,9 @@ struct WatchStopNotice: View {
             Image(systemName: "xmark")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
+                // A small mark, a full 44-pt target.
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Close")

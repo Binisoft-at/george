@@ -39,7 +39,7 @@ public enum GeorgeTour {
         appName: "George",
         version: version,
         practiceNoun: "workouts",
-        replayHint: "Settings → Help (Help → George Tour on the Mac)",
+        replayHint: "Settings → Help & Tour (Help → George Tour on the Mac)",
         steps: [
             TourStep(
                 id: "add", symbol: "plus.circle", title: "Add an exercise",

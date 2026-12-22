@@ -35,7 +35,10 @@ struct DropWeightSheet: View {
                             ScrollView(.horizontal, showsIndicators: false) {
                                 HStack(spacing: 8) {
                                     ForEach(0...max(target, 1), id: \.self) { reps in
-                                        chip("\(reps)", selected: (repsDone ?? max(0, target - 2)) == reps) { repsDone = reps }
+                                        FilterChip(title: "\(reps)", isSelected: (repsDone ?? max(0, target - 2)) == reps) {
+                                            Haptics.tap()
+                                            repsDone = reps
+                                        }
                                     }
                                 }
                             }
@@ -96,21 +99,6 @@ struct DropWeightSheet: View {
             }
         }
         .macSheet(width: 520, height: 560)
-    }
-
-    private func chip(_ text: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button {
-            Haptics.tap()
-            action()
-        } label: {
-            Text(text)
-                .font(.title3.weight(.bold))
-                .monospacedDigit()
-                .frame(width: 46, height: 46)
-                .background(selected ? Color.accentColor.opacity(0.25) : Color.clear, in: Circle())
-        }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
     }
 
     struct Option {
