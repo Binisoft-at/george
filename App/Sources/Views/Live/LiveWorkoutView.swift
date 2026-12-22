@@ -323,12 +323,12 @@ struct LiveWorkoutView: View {
                  countsDown: false, showsHours: true)
                 .font(.system(.headline, design: .rounded))
                 .monospacedDigit()
-                .foregroundStyle(live.isPaused ? Color.secondary : Color.primary)
+                .foregroundStyle(live.isPaused ? Ink.secondary : Ink.primary)
                 .fixedSize()
             if let origin {
                 Text(origin)
                     .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(1)
                     .fixedSize()
             }
@@ -563,6 +563,7 @@ struct LiveWorkoutView: View {
                 .foregroundStyle(item.isComplete ? Color.accentColor : (isNow ? Color.primary : Color.secondary))
             Text(item.displayName).lineLimit(1)
             Spacer()
+            // A selectable list: the system's label colours, so a selected row's highlight keeps them readable.
             Text("\(item.completedSets)/\(item.sets.count)").foregroundStyle(.secondary).monospacedDigit()
         }
         .tag(item.id)
@@ -857,7 +858,7 @@ struct LiveExerciseCard: View {
                 Text(section)
                     .font(.caption.weight(.heavy))
                     .tracking(1)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             ExerciseAnimation(urls: plays ? pictures : Array(pictures.prefix(1)),
                               symbol: library.exercise(for: item)?.displaySymbol ?? (item.kind ?? .gym).symbol, tint: .accentColor)
@@ -903,17 +904,17 @@ struct LiveExerciseCard: View {
                     .minimumScaleFactor(0.6)
                 Text(item.prescription(unit: live.unit))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 if let notes = item.notes, !notes.isEmpty {
                     Text(notes)
                         .font(.callout)
                         .italic()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 if let setup = userEntry?.notes, !setup.isEmpty, setup != item.notes {
                     Label(setup, systemImage: "wrench.adjustable")
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .accessibilityLabel("Your setup: \(setup)")
                 }
             }
@@ -1009,7 +1010,7 @@ struct TutorialRow: View {
                         Text(link == nil ? "Find Tutorial" : "Watch Tutorial")
                     } icon: {
                         Image(systemName: "play.rectangle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                     .font(.subheadline.weight(.semibold))
                 }
@@ -1033,7 +1034,7 @@ struct TutorialRow: View {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("\(index + 1)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                                 .frame(minWidth: 18)
                             Text(step)
                                 .font(.callout)
@@ -1084,10 +1085,10 @@ struct ProgressionChip: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title(for: suggestion))
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Ink.primary)
                         Text(suggestion.reason + " · tap to use")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -1210,20 +1211,20 @@ struct LiveSetRow: View {
                         Text(live.phase == .resting ? eyebrow.replacingOccurrences(of: "NOW", with: GlanceCopy.upNext) : eyebrow)
                             .font(.caption2.weight(.heavy))
                             .tracking(1)
-                            .foregroundStyle(live.phase == .resting ? Color.secondary : Color.primary)
+                            .foregroundStyle(live.phase == .resting ? Ink.secondary : Ink.primary)
                         dueMeta
                     } else {
                         Text(set.label(mode: item.mode, unit: live.unit))
                             .font(set.isDone ? .subheadline.weight(.semibold) : .body.weight(.semibold))
                             .monospacedDigit()
-                            .foregroundStyle(set.isDone ? Color.primary : Color.secondary)
+                            .foregroundStyle(set.isDone ? Ink.primary : Ink.secondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                         if let closed = closedText {
                             // Skipped or stopped (a part finished early, a phase): closed, not done.
                             Text(closed)
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(set.outcome == .stopped ? Color.orange : Color.secondary)
+                                .foregroundStyle(set.outcome == .stopped ? Tone.cautionText : Ink.secondary)
                         }
                         // The best for the reps stays on every set still to do.
                         if let bestLine {
@@ -1253,10 +1254,10 @@ struct LiveSetRow: View {
                     ValueTiles(item: item, set: set)
                 }
                 if let plates = plateText {
-                    // Orange when the plates at hand can't make up the weight ("≈ 60 kg").
+                    // Amber when the plates at hand can't make up the weight ("≈ 60 kg").
                     Label(plates, systemImage: "circle.grid.2x1")
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(platesExact ? Color.secondary : Color.orange)
+                        .foregroundStyle(platesExact ? Ink.secondary : Tone.cautionText)
                         .accessibilityLabel("Plates: \(plates)")
                 }
                 // While the set is being done (or always, without the Start button). A band exercise
@@ -1310,7 +1311,7 @@ struct LiveSetRow: View {
     private func bestLabel(_ text: String) -> some View {
         Label(text, systemImage: "trophy")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Ink.secondary)
             .labelStyle(.titleAndIcon)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
@@ -1337,7 +1338,7 @@ struct LiveSetRow: View {
             } label: {
                 Label("Last \(last)", systemImage: "chart.line.uptrend.xyaxis")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .labelStyle(.titleAndIcon)
                     .lineLimit(1)
             }
@@ -1410,7 +1411,7 @@ struct SetStateBadge: View {
             Text(index)
                 .font(.headline)
                 .monospacedDigit()
-                .foregroundStyle(isDone ? Color.accentColor : (isCurrent ? Tone.selectedLabel : Color.secondary))
+                .foregroundStyle(isDone ? Color.accentColor : (isCurrent ? Tone.selectedLabel : Ink.secondary))
         }
         .frame(width: 34, height: 34)
         .accessibilityHidden(true)
@@ -1442,10 +1443,11 @@ struct CheckButton: View {
         } label: {
             Group {
                 if isDone {
-                    // White check on the accent disc in light and dark mode alike.
+                    // The accent's label colour on the accent disc: white in light mode, navy on the
+                    // dark mode's peach.
                     Image(systemName: "checkmark.circle.fill")
                         .symbolRenderingMode(.palette)
-                        .foregroundStyle(.white, Color.accentColor)
+                        .foregroundStyle(Tone.onAccent, Color.accentColor)
                 } else {
                     Image(systemName: isSkipped ? "forward.circle" : "circle")
                         .foregroundStyle(isCurrent ? (isWaiting ? Color.primary.opacity(0.35) : Color.accentColor) : Color.secondary.opacity(0.5))
@@ -1681,7 +1683,7 @@ struct ValueTile: View {
                         .minimumScaleFactor(0.5)
                     Text(caption)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 .frame(maxWidth: .infinity, minHeight: 68)
                 .contentShape(Rectangle())
@@ -1724,7 +1726,7 @@ struct ValueTile: View {
         }
         .buttonStyle(.plain)
         // The steppers are quiet: the accent is the Start/Done button's.
-        .foregroundStyle(Color.primary)
+        .foregroundStyle(Ink.primary)
         .buttonRepeatBehavior(.enabled)
     }
 }
@@ -1835,7 +1837,7 @@ struct SupersetCard: View {
                     } label: {
                         Label("+\(later.count) more \(later.count == 1 ? "round" : "rounds")", systemImage: "chevron.down")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .contentShape(Rectangle())
                     }
@@ -1854,7 +1856,7 @@ struct SupersetCard: View {
             // Warm-ups come first as a lead-in (round -1), then the rounds.
             Text(roundTitle(slots))
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             if isDue && stacksCurrentRound {
                 VStack(spacing: 6) {
                     ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
@@ -1879,7 +1881,7 @@ struct SupersetCard: View {
                         if isDue && index > 0 {
                             Image(systemName: "arrow.right")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                                 .accessibilityHidden(true)
                         }
                         cells(of: item, in: slots)
@@ -1910,7 +1912,7 @@ struct SupersetCard: View {
                 Spacer(minLength: 4)
                 Image(systemName: showsDoneRounds ? "chevron.up" : "chevron.down")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             .padding(.horizontal, 12)
             .frame(minHeight: 44)
@@ -1963,7 +1965,7 @@ struct SupersetCard: View {
         if found.isEmpty {
             Text("—")
                 .frame(maxWidth: .infinity, minHeight: 56)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Ink.tertiary)
                 .background(Color.secondary.opacity(0.04), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         } else {
             VStack(spacing: 4) {
@@ -1985,13 +1987,13 @@ struct SupersetCard: View {
                     Text(section.uppercased())
                         .font(.caption.weight(.heavy))
                         .tracking(1)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 Text("\(block.style.displayName) \(letter)")
                     .font(.title2.weight(.bold))
                 Text(roundText)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             Spacer()
         }
@@ -2054,7 +2056,7 @@ struct SupersetCard: View {
                 Text(notes)
                     .font(.caption)
                     .italic()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             // A timed exercise of the round runs on its dial; the band in use can change here too.
             if current.mode == .time {
@@ -2110,7 +2112,7 @@ struct SupersetCell: View {
     private func bestLabel(_ text: String) -> some View {
         Label(text, systemImage: "trophy")
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Ink.secondary)
             .labelStyle(.titleAndIcon)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
@@ -2125,7 +2127,7 @@ struct SupersetCell: View {
                     Text(live.phase == .resting ? GlanceCopy.upNext : "NOW")
                         .font(.caption2.weight(.heavy))
                         .tracking(1)
-                        .foregroundStyle(live.phase == .resting ? Color.secondary : Color.primary)
+                        .foregroundStyle(live.phase == .resting ? Ink.secondary : Ink.primary)
                 }
                 Text(set.label(mode: item.mode, unit: live.unit))
                     .font(.subheadline.weight(isCurrent ? .bold : .medium))
@@ -2133,7 +2135,7 @@ struct SupersetCell: View {
                     // One line when the best line sits under it, so the cell keeps its 56-pt height.
                     .lineLimit(best == nil ? 2 : 1)
                     .minimumScaleFactor(0.7)
-                    .foregroundStyle(set.isDone || isCurrent ? Color.primary : Color.secondary)
+                    .foregroundStyle(set.isDone || isCurrent ? Ink.primary : Ink.secondary)
                 if let best {
                     // The full line where it fits; two or three exercises side by side get the short one.
                     ViewThatFits(in: .horizontal) {
@@ -2207,9 +2209,9 @@ struct ExerciseStrip: View {
                                 ZStack {
                                     Circle().fill(item.isComplete ? Color.accentColor : (isDue ? Tone.selected : Color.secondary.opacity(0.18)))
                                     if item.isComplete {
-                                        Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(.white)
+                                        Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(Tone.onAccent)
                                     } else {
-                                        Text("\(index + 1)").font(.caption2.weight(.bold)).foregroundStyle(isDue ? Tone.selectedLabel : Color.secondary)
+                                        Text("\(index + 1)").font(.caption2.weight(.bold)).foregroundStyle(isDue ? Tone.selectedLabel : Ink.secondary)
                                     }
                                 }
                                 .frame(width: 22, height: 22)
@@ -2220,7 +2222,7 @@ struct ExerciseStrip: View {
                                 Text("\(item.completedSets)/\(item.sets.count)")
                                     .font(.caption2)
                                     .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Ink.secondary)
                             }
                             .padding(.horizontal, 10)
                             .frame(minHeight: 44)
@@ -2276,7 +2278,7 @@ struct HowToCard: View {
                     Spacer()
                     Image(systemName: collapsed ? "chevron.down" : "chevron.up")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 .contentShape(Rectangle())
             }
@@ -2287,7 +2289,7 @@ struct HowToCard: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text("\(index + 1)")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .frame(minWidth: 18)
                         Text(step)
                             .font(.callout)
@@ -2321,7 +2323,7 @@ struct HowToCard: View {
                                 Text("Video")
                             } icon: {
                                 Image(systemName: "play.rectangle.fill")
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Ink.secondary)
                             }
                             .font(.caption.weight(.semibold))
                         }
@@ -2382,7 +2384,7 @@ struct StationChips: View {
                         let corners = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
                         Label("Band: \(currentBand.map { BandLevel.parse($0)?.label ?? $0 } ?? "choose")", systemImage: "circle.dashed")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(Ink.primary)
                             .lineLimit(1)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 10)
@@ -2565,7 +2567,7 @@ struct EmptyLiveWorkout: View {
                 // A note, not another card: there's nothing to tap – the clock runs already.
                 Label("Just tracking the time? Tennis, a run, a class: the clock runs – tap Finish when you're done.", systemImage: "stopwatch")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .padding(.horizontal, 14)
                     .padding(.top, 4)
             }
@@ -2577,11 +2579,11 @@ struct EmptyLiveWorkout: View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
                 .font(.title2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .frame(width: 44)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.headline).foregroundStyle(.primary)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                Text(title).font(.headline).foregroundStyle(Ink.primary)
+                Text(detail).font(.subheadline).foregroundStyle(Ink.secondary)
             }
             Spacer(minLength: 0)
         }

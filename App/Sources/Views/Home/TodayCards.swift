@@ -16,14 +16,14 @@ struct WhatsNewCard: View {
             HStack(spacing: Space.s) {
                 Image(systemName: "sparkles")
                     .font(.title2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("What's new in George")
                         .font(.cardTitle)
                     Text("A short tour of what changed – about a minute.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 Spacer(minLength: Space.xxs)
                 // An accent label, not a fill: the hero's Start stays the one primary.
@@ -38,7 +38,7 @@ struct WhatsNewCard: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         // A small glyph with a full 44-pt hit area.
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
@@ -75,9 +75,10 @@ struct RescueSheet: View {
                             HStack {
                                 RoutineRow(routine: routine, content: routine.content(using: library.catalog))
                                 Spacer(minLength: 4)
+                                // Starts it: the action colour.
                                 Image(systemName: "play.circle.fill")
                                     .font(.title2)
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(Color.accentColor)
                             }
                             .contentShape(Rectangle())
                         }

@@ -21,7 +21,7 @@ struct MomentumHeader: View {
             Text("\(done) of \(live.content.totalSets) \(noun)")
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .rolls(done)
                 .fixedSize()
             ProgressBar(progress: Double(done) / Double(total), hot: motivation == .full && live.pace.level == .onFire, height: 4)
@@ -110,7 +110,7 @@ struct FlameBadge: View {
             // can't be read on a tinted pill in light mode.
             Text(text)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(pace.level == .slow ? Color.secondary : Color.primary)
+                .foregroundStyle(pace.level == .slow ? Ink.secondary : Ink.primary)
                 .monospacedDigit()
         }
         .padding(.horizontal, 8)
@@ -173,10 +173,11 @@ struct MiniBodyFill: View {
 
 // MARK: - Bursts
 
-/// A ring of sparks flying out – played whenever `trigger` changes.
+/// A ring of sparks flying out – played whenever `trigger` changes (0.6 s; callers leave it out
+/// with Reduce Motion). George's orange family: the action orange, the brand and the peach.
 struct BurstView: View {
     let trigger: Int
-    var colors: [Color] = [.accentColor, .orange, .yellow]
+    var colors: [Color] = [Tone.accent, BrandPalette.brand, BrandPalette.peach]
     var count = 12
     var distance: Double = 34
 
@@ -219,59 +220,6 @@ struct BurstView: View {
     }
 }
 
-/// Confetti for the finish: lots of small pieces falling from the top.
-struct ConfettiView: View {
-    let trigger: Int
-    var pieces = 48
-
-    var body: some View {
-        let seeds = ConfettiView.seeds(pieces)
-        return GeometryReader { proxy in
-            let size = proxy.size
-            KeyframeAnimator(initialValue: 1.0, trigger: trigger) { progress in
-                ZStack {
-                    ForEach(seeds) { seed in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(seed.color)
-                            .frame(width: 7, height: 12)
-                            .rotationEffect(.degrees(360 * progress * seed.spin))
-                            .position(x: Double(size.width) * seed.column + sin(progress * 6 + seed.phase * 6) * 18,
-                                      y: Double(size.height) * (0.15 + 0.85 * progress) * seed.speed - 20)
-                            .opacity(progress >= 1 ? 0 : 1 - progress * progress)
-                    }
-                }
-            } keyframes: { _ in
-                KeyframeTrack {
-                    MoveKeyframe(0.0)
-                    LinearKeyframe(1.0, duration: 2.4)
-                }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
-    struct Seed: Identifiable, Sendable {
-        let id: Int
-        let column: Double
-        let phase: Double
-        let speed: Double
-        let spin: Double
-        let color: Color
-    }
-
-    /// Fixed pseudo-random pieces: spread across the width, each falling, swaying and spinning a bit differently.
-    nonisolated static func seeds(_ count: Int) -> [Seed] {
-        // George's blues with a little gold – the same family as the finish screen.
-        let palette: [Color] = [Color(hex: "#6CC4FF"), Color(hex: "#2E7BFF"), Color(hex: "#6A5CFF"), Color(hex: "#FFD15C"), .white, Color(hex: "#DCEBFF")]
-        return (0..<count).map { index in
-            let phase = Double((index * 7919) % 1000) / 1000
-            return Seed(id: index, column: Double((index * 104729) % 1000) / 1000, phase: phase,
-                        speed: 0.6 + 0.4 * phase, spin: phase > 0.5 ? 2 : -2, color: palette[index % palette.count])
-        }
-    }
-}
-
 // MARK: - Banners and prompts
 
 /// "Bench Press done · 4 sets", "New best: 85 kg", "Halfway there" – one line in live mode's notice
@@ -289,7 +237,7 @@ struct CelebrationBanner: View {
                 .symbolEffect(.bounce, value: reduceMotion ? nil : celebration.id)
                 .overlay {
                     if motivation == .full && !reduceMotion {
-                        BurstView(trigger: celebration.id.hashValue, colors: [tint, .orange, .yellow], distance: 28)
+                        BurstView(trigger: celebration.id.hashValue, colors: [tint, BrandPalette.brand, BrandPalette.peach], distance: 28)
                     }
                 }
             // Title and subtitle when they fit on the line, else the title alone.
@@ -297,7 +245,7 @@ struct CelebrationBanner: View {
                 HStack(spacing: 6) {
                     Text(celebration.title).font(.subheadline.weight(.semibold))
                     if !celebration.subtitle.isEmpty {
-                        Text(celebration.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                        Text(celebration.subtitle).font(.subheadline).foregroundStyle(Ink.secondary)
                     }
                 }
                 Text(celebration.title).font(.subheadline.weight(.semibold))
@@ -316,7 +264,8 @@ struct CelebrationBanner: View {
         switch celebration.kind {
         case .record: return Tone.record
         case .allDone: return .accentColor
-        case .halfway: return .orange
+        // The ink, not orange: orange is the action colour.
+        case .halfway: return Ink.primary
         case .exercise: return .accentColor
         }
     }
@@ -335,7 +284,7 @@ struct EnergyCheckInCard: View {
                         .font(.headline)
                     Text("George adapts the pace – and looks for your rhythm over the weeks.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 Spacer(minLength: 4)
                 Button("Skip") { onPick(nil) }
@@ -344,7 +293,7 @@ struct EnergyCheckInCard: View {
             if let readiness {
                 Label("\(readiness.headline) – \(readiness.summary)", systemImage: "heart.text.square")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             EnergyPicker(selected: readiness?.suggestedEnergy, onPick: { onPick($0) })
         }
@@ -398,7 +347,8 @@ struct EnergyPicker: View {
     static func color(for level: Int) -> Color {
         switch level {
         case 1: return .red
-        case 2: return .orange
+        // Amber, never orange: orange is the action colour.
+        case 2: return Tone.warning
         case 3: return .yellow
         case 4: return .green
         default: return .mint
@@ -504,10 +454,11 @@ struct ValuePadSheet: View {
                 } else {
                     display
                     if field == .weight, let plates = plates(item) {
-                        // Orange when the plates at hand can't make up the weight ("≈ 60 kg").
+                        // Amber when the plates at hand can't make up the weight ("≈ 60 kg"):
+                        // a caution, never the action orange.
                         Label(plates.text, systemImage: "circle.grid.2x1")
                             .font(.subheadline.weight(.medium))
-                            .foregroundStyle(plates.exact ? Color.secondary : Color.orange)
+                            .foregroundStyle(plates.exact ? Ink.secondary : Tone.cautionText)
                     }
                     suggestions(item, set)
                     keypad
@@ -588,7 +539,7 @@ struct ValuePadSheet: View {
             Spacer()
             Text(set.label(mode: item.mode, unit: live.unit))
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .monospacedDigit()
         }
     }
@@ -600,12 +551,12 @@ struct ValuePadSheet: View {
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .monospacedDigit()
                 .contentTransition(.numericText())
-                .foregroundStyle(replaceOnType ? Color.accentColor : Color.primary)
+                .foregroundStyle(replaceOnType ? Tone.accent : Ink.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.5)
             Text(unitCaption)
                 .font(.title3.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)
@@ -625,7 +576,7 @@ struct ValuePadSheet: View {
                     } label: {
                         VStack(spacing: 0) {
                             Text(Format.number(chip.value)).font(.subheadline.weight(.bold)).monospacedDigit()
-                            Text(chip.title).font(.caption2).foregroundStyle(.secondary)
+                            Text(chip.title).font(.caption2).foregroundStyle(Ink.secondary)
                         }
                         .padding(.horizontal, 6)
                     }
@@ -662,9 +613,9 @@ struct ValuePadSheet: View {
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
                                 if level == lastTime {
-                                    Text("last time").font(.caption2).foregroundStyle(.secondary)
+                                    Text("last time").font(.caption2).foregroundStyle(Ink.secondary)
                                 } else if level == BandLevel.parse(set.targetLoad), set.load != nil {
-                                    Text("plan").font(.caption2).foregroundStyle(.secondary)
+                                    Text("plan").font(.caption2).foregroundStyle(Ink.secondary)
                                 }
                             }
                             .frame(maxWidth: .infinity, minHeight: 44)
@@ -742,6 +693,7 @@ struct ValuePadSheet: View {
                 Text("Save")
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 44)
+                    .onAccentLabel()
             }
             .buttonStyle(.glassProminent)
         }

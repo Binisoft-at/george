@@ -27,7 +27,7 @@ struct PhaseTimelineView: View {
             }
             Text("Total \(Format.minutes(Double(total)))")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
         }
         .padding(.vertical, 4)
     }
@@ -59,15 +59,15 @@ struct PhaseTimelineView: View {
             HStack(spacing: 8) {
                 Text(entry.clock)
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .frame(minWidth: 84, alignment: .leading)
                 Circle()
                     .fill(entry.kind.timelineTint)
                     .frame(width: 8, height: 8)
                 Text(entry.label)
                     .font(.subheadline.weight(entry.kind.isHard ? .semibold : .regular))
-                    .foregroundStyle(state == .skipped ? Color.secondary : Color.primary)
-                    .strikethrough(state == .skipped, color: .secondary)
+                    .foregroundStyle(state == .skipped ? Ink.secondary : Ink.primary)
+                    .strikethrough(state == .skipped, color: Ink.secondary)
                 Spacer(minLength: 4)
                 if mode.isSession {
                     stateSymbol(state)
@@ -88,7 +88,7 @@ struct PhaseTimelineView: View {
         case .done:
             Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
         case .skipped:
-            Image(systemName: "forward.circle").foregroundStyle(.secondary)
+            Image(systemName: "forward.circle").foregroundStyle(Ink.secondary)
         case .stopped:
             Image(systemName: "stop.circle").foregroundStyle(Tone.cautionText)
         case .open:

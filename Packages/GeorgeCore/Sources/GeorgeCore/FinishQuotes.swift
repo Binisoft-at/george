@@ -1,7 +1,9 @@
 import Foundation
 
-/// The line on the finish screen – written for George (no borrowed quotes), picked to fit the
-/// workout: a record, a low-energy day, a long streak, stopping early, or just a good session.
+/// The line on the finish screen, shown once the workout is saved – in George's voice (`BuddyCopy`):
+/// praise for clean logging and sensible decisions, rests and adjustments included, never for
+/// training through exhaustion. Picked to fit the workout: a confirmed record, a low-energy day, a
+/// long streak, stopping early, or just a good session.
 public enum FinishQuote {
     public struct Context: Sendable {
         public var hasRecord: Bool
@@ -19,40 +21,45 @@ public enum FinishQuote {
         }
     }
 
+    /// Only for a confirmed record: the caller passes `hasRecord` from `StatsEngine.newRecords` on
+    /// the saved workout (done sets that beat an earlier stored best).
     static let records = [
-        "Records don't happen by accident. You built this one set by set.",
-        "Yesterday's limit is today's warm-up.",
-        "New best. Remember this feeling next time it gets heavy.",
+        "New best – built set by set, and now it's on the record.",
+        "A new best. All the sets you logged before made this one possible.",
+        "New best. Enjoy it, and recover well before the next one.",
     ]
+    /// A low-energy start: a sensible, lighter choice is the praise, never toughness.
     static let lowEnergy = [
-        "You showed up on a hard day. Those count double.",
-        "Low battery, full effort. That's what discipline looks like.",
-        "The days you didn't feel like it are the ones that make you.",
+        "Low-energy days call for a lighter touch. Recover well today.",
+        "Adjusting to a low day is good training, not a step back.",
+        "Logged and saved. On a low day, easing off is a smart call.",
     ]
     static let streak = [
-        "Week %d of your streak. Consistency is your superpower.",
-        "%d weeks in a row. This isn't motivation any more – it's who you are.",
+        "Week %d of your streak. Steady weeks like this add up.",
+        "%d weeks in a row – rest days included. That's what keeps it going.",
     ]
+    /// Stopped early: an adjustment, and every set done still counts.
     static let partial = [
-        "Something beats nothing – every single time.",
-        "You kept the habit alive. That's the part that matters.",
+        "Ending early can be the right call. Every set you did is saved.",
+        "You adjusted the plan to the day. Every set you logged counts.",
     ]
     static let long = [
-        "That was serious work. Eat well, sleep well – recovery is where you grow.",
+        "That was a long one. Eat well and sleep well – recovery does the rest.",
     ]
     static let general = [
-        "Strong isn't a feeling. It's a habit – and you just fed it.",
-        "One more workout in the bank. Compound interest for your body.",
-        "You didn't wait for motivation. You built it.",
-        "The weights don't care how you felt. They only know you showed up.",
-        "Small steps every week. That's what big changes look like up close.",
-        "Today's hard sets are tomorrow's warm-ups.",
-        "Done is the best feeling in the gym.",
+        "Workout logged. Clean numbers make next time easy to plan.",
+        "Another workout saved. Steady weeks are what build strength.",
+        "Good session. Recovery is part of training too – enjoy the rest.",
+        "Every set is logged. Next time starts from these numbers.",
+        "Done and saved. Small steps every week add up.",
+        "That's in the books. Rest well and come back fresh.",
+        "Nice work. Clean logging today, better planning tomorrow.",
     ]
 
     /// A line for this workout; `seed` varies it between workouts (e.g. the session id's hash).
     public static func pick(_ context: Context, seed: Int) -> String {
-        let index = abs(seed)
+        // abs(Int.min) would trap; every other seed picks as before.
+        let index = seed == .min ? Int.max : abs(seed)
         if context.hasRecord { return records[index % records.count] }
         if (1...2).contains(context.energyBefore) { return lowEnergy[index % lowEnergy.count] }
         if context.completion < 0.75 { return partial[index % partial.count] }

@@ -20,8 +20,22 @@ extension Color {
             blue: Double(value & 0xFF) / 255
         )
     }
+}
 
-    static let georgeBlue = Color(hex: "#2E7BFF")
+extension View {
+    /// The label of anything filled with the accent – the one primary of a state
+    /// (`primaryActionStyle()`, `.glassProminent`, `.borderedProminent`) or an accent fill behind a
+    /// label: `Tone.onAccent`, so dark mode reads navy on the peach accent instead of white.
+    ///
+    /// Put it on the label content inside the button – the innermost foreground style always wins
+    /// over what a button style sets, whichever style it is:
+    /// `Button { Text("Start Workout").onAccentLabel() } .primaryActionStyle()`, or
+    /// `Button(action: start) { Label("Start", systemImage: "play.fill").onAccentLabel() }`.
+    /// Don't rely on it outside the button: an outer foreground style is not guaranteed to reach
+    /// the label of a glass button.
+    func onAccentLabel() -> some View {
+        foregroundStyle(Tone.onAccent)
+    }
 }
 
 extension WorkoutKind {
@@ -33,7 +47,8 @@ extension Priority {
         switch self {
         case .none: return .secondary
         case .low: return .blue
-        case .medium: return .orange
+        // Amber like every attention mark: orange is the action colour.
+        case .medium: return Tone.warning
         case .high: return .red
         }
     }
@@ -68,7 +83,7 @@ struct KindBadge: View {
     var body: some View {
         Label {
             Text(compact ? kind.shortName : kind.displayName)
-                .foregroundStyle(.primary)
+                .foregroundStyle(Ink.primary)
         } icon: {
             Image(systemName: kind.symbol)
                 .foregroundStyle(kind.color)
@@ -101,7 +116,7 @@ struct Chip: View {
     var body: some View {
         HStack(spacing: 4) {
             if let systemImage { Image(systemName: systemImage).foregroundStyle(tint) }
-            Text(text).foregroundStyle(.primary.opacity(0.85))
+            Text(text).foregroundStyle(Ink.primary)
         }
         .font(.caption.weight(.medium))
         .padding(.horizontal, 8)
@@ -144,7 +159,7 @@ struct CardHeader<Trailing: View>: View {
                 if let eyebrow { Eyebrow(text: eyebrow) }
                 Text(title)
                     .font(.cardTitle)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Ink.primary)
                     .lineLimit(2)
                     .accessibilityAddTraits(.isHeader)
             }
@@ -153,7 +168,7 @@ struct CardHeader<Trailing: View>: View {
             if chevron {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Ink.tertiary)
                     .accessibilityHidden(true)
             }
         }
@@ -166,8 +181,8 @@ extension CardHeader where Trailing == EmptyView {
     }
 }
 
-/// A filter that is on or off (a muscle bucket, an exercise kind). Selected: inverted in the primary
-/// colour (`Tone.selected`), so the accent stays the action. Read-only tags stay `Chip`.
+/// A filter that is on or off (a muscle bucket, an exercise kind). Selected: inverted in the ink
+/// (`Tone.selected`), so the accent stays the action. Read-only tags stay `Chip`.
 struct FilterChip: View {
     let title: String
     let isSelected: Bool
@@ -196,18 +211,18 @@ struct FilterChip: View {
                 }
                 if let symbol {
                     Image(systemName: symbol)
-                        .foregroundStyle(isSelected ? Tone.selectedLabel : (tint ?? Color.secondary))
+                        .foregroundStyle(isSelected ? Tone.selectedLabel : (tint ?? Ink.secondary))
                 }
                 Text(title)
                     .lineLimit(1)
             }
             .font(.caption.weight(.semibold))
-            .foregroundStyle(isSelected ? Tone.selectedLabel : Color.primary)
+            .foregroundStyle(isSelected ? Tone.selectedLabel : Ink.primary)
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .background(Capsule().fill(isSelected ? Tone.selected : Ground.raised))
-            // A hairline keeps an unselected chip visible on the page (the raised ground is the page's grey in light mode).
-            .overlay(Capsule().strokeBorder(Color.primary.opacity(isSelected ? 0 : 0.08), lineWidth: 1))
+            // A hairline keeps an unselected chip visible on the page (the raised ground is close to the page's tone in light mode).
+            .overlay(Capsule().strokeBorder(Ink.primary.opacity(isSelected ? 0 : 0.08), lineWidth: 1))
             // The capsule stays compact; the hit area is a full 44 pt.
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -241,18 +256,19 @@ struct GlanceTile: View {
                     }
                 }
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .lineLimit(1)
                 if chevron {
                     Spacer(minLength: Space.xxs)
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Ink.tertiary)
                         .accessibilityHidden(true)
                 }
             }
             Text(value)
                 .font(.tileValue)
+                .foregroundStyle(Ink.primary)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
@@ -260,7 +276,7 @@ struct GlanceTile: View {
             if let meta {
                 Text(meta)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -298,6 +314,7 @@ struct StatFigure: View {
             HStack(alignment: .firstTextBaseline, spacing: unit == "%" ? 1 : 4) {
                 Text(value)
                     .font(numeral)
+                    .foregroundStyle(Ink.primary)
                     // Large numerals (34 pt and up) set a little tighter, as the system's large titles do.
                     .tracking(size == .hero ? -0.5 : 0)
                     .monospacedDigit()
@@ -307,7 +324,7 @@ struct StatFigure: View {
                 if let unit {
                     Text(unit)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                 }
             }
@@ -396,11 +413,11 @@ struct DayCell: View {
             VStack(spacing: 4) {
                 Text(model.weekdayLetter)
                     .font(.caption2.weight(model.isToday ? .heavy : .semibold))
-                    .foregroundStyle(model.isToday ? Color.primary : Color.secondary)
+                    .foregroundStyle(model.isToday ? Ink.primary : Ink.secondary)
                 Text("\(model.dayNumber)")
                     .font(.system(.callout, design: .rounded, weight: .semibold))
                     .monospacedDigit()
-                    .foregroundStyle(model.isToday ? Tone.selectedLabel : Color.primary)
+                    .foregroundStyle(model.isToday ? Tone.selectedLabel : Ink.primary)
                     .padding(.horizontal, 6)
                     .frame(minWidth: 28)
                     .background {
@@ -410,7 +427,7 @@ struct DayCell: View {
                     .frame(width: markSize, height: markSize)
                 Image(systemName: "battery.25")
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     // Always laid out, so the marks of every day stay on one line.
                     .opacity(model.lowEnergy ? 1 : 0)
             }
@@ -453,26 +470,26 @@ struct DayCell: View {
                 Circle().strokeBorder(tint, lineWidth: 2)
                 Text(initial)
                     .font(.system(size: markSize * 0.46, weight: .bold, design: .rounded))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Ink.primary)
             }
         case .scheduled(let initial):
             // A quiet solid ring: something here, not planned yet (planned has a coloured ring, missed a dashed one).
             ZStack {
-                Circle().strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1.5)
+                Circle().strokeBorder(Ink.secondary.opacity(0.35), lineWidth: 1.5)
                 Text(initial)
                     .font(.system(size: markSize * 0.46, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         case .missed:
             ZStack(alignment: .topTrailing) {
-                Circle().strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                Circle().strokeBorder(Ink.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                 Circle().fill(Tone.cautionText)
                     .frame(width: markSize * 0.28, height: markSize * 0.28)
             }
         case .rest:
             Image(systemName: "bed.double")
                 .font(.system(size: markSize * 0.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
         case .none:
             Color.clear
         }
@@ -618,8 +635,8 @@ extension ToolbarItemPlacement {
 
 // MARK: - Empty states
 
-/// An informational empty state (not found, nothing selected). List screens use BinisoftKit
-/// `EmptyStateView`, which also offers "Import my data".
+/// An informational empty state (not found, nothing selected). An empty list where George helps you
+/// start uses `ListEmptyState` (Lists/ListOptions.swift), which wraps `BuddyEmptyState`.
 struct MessageView: View {
     let title: String
     let systemImage: String
@@ -634,8 +651,11 @@ struct MessageView: View {
             if let message { Text(message) }
         } actions: {
             if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.glassProminent)
+                Button(action: action) {
+                    Text(actionTitle).onAccentLabel()
+                }
+                .buttonStyle(.glassProminent)
+                .tint(Tone.accent)
             }
         }
     }

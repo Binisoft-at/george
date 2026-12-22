@@ -5,29 +5,45 @@ import UIKit
 import AppKit
 #endif
 
-/// One meaning per colour, everywhere in George (and the same on the watch, widgets and Live Activity):
+/// One meaning per colour, everywhere in George (and the same on the watch, widgets and Live Activity).
+/// The values follow the Unison Buddy design system (docs/PLAN-1.6.md §2):
 ///
-/// * `accent` – action and done (brand blue): the one primary control of a state and a done mark.
+/// * `accent` – action and done (George's action orange, the AccentColor asset: #AE4018 light,
+///   #FFB38C dark): the one primary control of a state, accent text and a done mark. Never a status.
+/// * `onAccent` – the label on anything filled with the accent (white light, navy dark).
+/// * George's body orange (the buddy figure, `BuddyAvatar`) is character, never a button or text.
 /// * A workout's own colour – identity (hero wash, icon, ring around a planned day). Never an action.
 /// * `rest` – teal: resting and recovering, on every device.
 /// * `work` – green: a running set clock (rings and clocks only, never buttons).
-/// * `warning`, then red – late (orange past the slack, red well past it). Never decoration.
+/// * `warning`, then red – late (amber past the slack, red well past it). Amber, never orange, so
+///   it can't be mistaken for an action. Never decoration.
 /// * `flame` / `flameGlow` – the streak only: the flame, the streak dots, a done day.
 /// * Red (`badText`, the system red) – destructive actions and too much.
 /// * `record` – personal records (gold).
-/// * `selected` / `selectedLabel` – a chosen filter or day: inverted, never the accent.
+/// * `selected` / `selectedLabel` – a chosen filter or day: inverted ink, never the accent.
 ///
 /// Never colour alone: a symbol or a word says the same. Fills (bars, maps, dots) may use the bright
 /// system colours; words in a status colour use the `…Text` variants, which keep at least 4.5 : 1
-/// contrast on the card background in light and dark.
+/// contrast on the card and page grounds in light and dark (the handbook's success, attention,
+/// error and info text).
 enum Tone {
     static let accent = Color.accentColor
-    static let warning = Color.orange
+    /// The label (text and symbol) on an accent fill: white on the light action orange, navy on the
+    /// dark mode's peach. Put it on the label content inside the button (`onAccentLabel()`).
+    static let onAccent = Color.dynamic(light: "#FFFFFF", dark: "#17213B")
+    /// The fill of a swipe action that is an action in the accent's sense ("Plan Today", "All
+    /// Done"). The system draws a swipe action's label white in both modes, so this is the light
+    /// action orange in dark mode too (#AE4018, 5.9 : 1 with white) – the dark mode's peach accent
+    /// would leave the white label unreadable.
+    static let swipeAction = Color(hex: "#AE4018")
+    /// Late and attention as a fill or symbol: amber that reads on both card grounds (3 : 1 and up).
+    /// Words use `cautionText`.
+    static let warning = Color.dynamic(light: "#B7791F", dark: "#F1CD79")
     static let rest = Color.dynamic(light: "#16968D", dark: "#4FD1C5")
     /// The running work clock (a set or hold in progress). Rings and clocks only, never a button.
     static let work = Color.dynamic(light: "#1E9E4A", dark: "#4CD964")
-    /// A selected chip or day: the primary colour as the fill, so the accent stays the action.
-    static let selected = Color.primary
+    /// A selected chip or day: the ink as the fill, so the accent stays the action.
+    static let selected = Ink.primary
     /// Text and symbols on a `selected` fill (the card ground, so it inverts with the mode).
     static let selectedLabel = Ground.card
     static let flame = Color(hex: "#FF6A1A")
@@ -37,13 +53,13 @@ enum Tone {
     // MARK: Status words (contrast-safe)
 
     /// "Recovered", "In target", "Productive".
-    static let goodText = Color.dynamic(light: "#1E7A34", dark: "#5FD27A")
-    /// "Recovering", "Fatigued", "Detraining" – take it a bit easier.
-    static let cautionText = Color.dynamic(light: "#B85C00", dark: "#FFB35C")
+    static let goodText = Color.dynamic(light: "#17653F", dark: "#8DDAB0")
+    /// "Recovering", "Fatigued", "Detraining", late – take it a bit easier. Amber, never orange.
+    static let cautionText = Color.dynamic(light: "#825500", dark: "#F1CD79")
     /// "Depleted", "Overtraining" – too much.
-    static let badText = Color.dynamic(light: "#C4281C", dark: "#FF7B72")
+    static let badText = Color.dynamic(light: "#AD2636", dark: "#FFABB4")
     /// Neutral information in colour ("Peaking", "Below target").
-    static let infoText = Color.dynamic(light: "#0B67A8", dark: "#7CCBFF")
+    static let infoText = Color.dynamic(light: "#2459AE", dark: "#A8C8FF")
     /// "Maintaining".
     static let calmText = Color.dynamic(light: "#5B4BC4", dark: "#BDB4FF")
 
@@ -59,9 +75,7 @@ extension Color {
     /// A colour that follows light and dark mode ("#RRGGBB" each).
     static func dynamic(light: String, dark: String) -> Color {
         #if os(iOS)
-        let lightColor = UIColor(rgbHex: light)
-        let darkColor = UIColor(rgbHex: dark)
-        return Color(UIColor { $0.userInterfaceStyle == .dark ? darkColor : lightColor })
+        return Color(UIColor.dynamic(light: light, dark: dark))
         #elseif os(macOS)
         let lightColor = NSColor(rgbHex: light)
         let darkColor = NSColor(rgbHex: dark)
@@ -83,6 +97,16 @@ private func rgbComponents(_ hex: String) -> (red: CGFloat, green: CGFloat, blue
 }
 
 #if os(iOS)
+extension UIColor {
+    /// A UIKit colour that follows light and dark mode ("#RRGGBB" each) – for UIKit appearance
+    /// proxies (the navigation bar titles) and `Color.dynamic`.
+    static func dynamic(light: String, dark: String) -> UIColor {
+        let lightColor = UIColor(rgbHex: light)
+        let darkColor = UIColor(rgbHex: dark)
+        return UIColor { $0.userInterfaceStyle == .dark ? darkColor : lightColor }
+    }
+}
+
 private extension UIColor {
     convenience init(rgbHex: String) {
         let c = rgbComponents(rgbHex)

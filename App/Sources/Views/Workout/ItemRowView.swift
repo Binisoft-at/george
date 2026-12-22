@@ -40,13 +40,13 @@ struct ItemRowView: View {
                                     .font(.caption2.weight(.heavy))
                                     .padding(.horizontal, 6)
                                     .padding(.vertical, 2)
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Ink.primary)
                                     .background(tint.opacity(0.22), in: Capsule())
                             }
                             Text(item.name)
                                 .font(.headline)
-                                .foregroundStyle(item.isComplete && mode.isSession ? Color.secondary : Color.primary)
-                                .strikethrough(item.isComplete && mode.isSession, color: .secondary)
+                                .foregroundStyle(item.isComplete && mode.isSession ? Ink.secondary : Ink.primary)
+                                .strikethrough(item.isComplete && mode.isSession, color: Ink.secondary)
                                 .lineLimit(2)
                             if !item.links.isEmpty {
                                 Image(systemName: "play.rectangle.fill")
@@ -56,18 +56,18 @@ struct ItemRowView: View {
                         }
                         Text(item.prescription(unit: store.unit))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .lineLimit(2)
                         if let previousText {
                             Label(previousText, systemImage: "clock.arrow.circlepath")
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(Ink.secondary)
                                 .lineLimit(1)
                         }
                         if let notes = item.notes, !notes.isEmpty {
                             Text(notes)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                                 .italic()
                                 .lineLimit(2)
                         }
@@ -126,7 +126,7 @@ struct ItemRowView: View {
                 Button(action: onAddSet) {
                     Image(systemName: "plus")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .frame(width: 34, height: 34)
                         .background(Color.secondary.opacity(0.1), in: Circle())
                         // A small circle, a full 44-pt target.
@@ -164,13 +164,14 @@ struct SetChip: View {
                 Circle()
                     .fill(isDone ? tint : Color.primary.opacity(0.08))
                 if isDone {
+                    // On the accent its label colour (navy on the dark mode's peach), else white.
                     Image(systemName: "checkmark")
                         .font(.caption2.weight(.heavy))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(tint == Color.accentColor ? Tone.onAccent : Color.white)
                 } else {
                     Text(index)
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }

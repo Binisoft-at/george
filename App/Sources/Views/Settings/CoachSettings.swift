@@ -78,18 +78,19 @@ struct CoachSettingsSection: View {
                     Text(style.title).tag(style.rawValue)
                 }
             } label: {
-                Label("Celebrations", systemImage: "flame.fill")
+                // The flame is the streak's own mark; celebrations get theirs.
+                Label("Celebrations", systemImage: "party.popper")
             }
             Text((MotivationStyle(rawValue: motivationRaw) ?? .full).detail)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             Toggle(isOn: $sounds) { Label("Sound when rest ends", systemImage: "bell") }
             Toggle(isOn: $haptics) { Label("Haptics", systemImage: "iphone.radiowaves.left.and.right") }
             VStack(alignment: .leading, spacing: 2) {
                 Toggle(isOn: $nudges) { Label("Nudge when I'm over the rest", systemImage: "hourglass") }
                 Text("A buzz; spoken too if Voice → Over the rest is on.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         } header: {
             Text("Feedback")
@@ -152,7 +153,7 @@ struct VoiceSettingsView: View {
         GroundedForm {
             Section {
                 Toggle(isOn: $voice) {
-                    Label { Text("Voice coach") } icon: { Image(systemName: "waveform").foregroundStyle(Color.secondary) }
+                    Label { Text("Voice coach") } icon: { Image(systemName: "waveform").foregroundStyle(Ink.secondary) }
                 }
                 if voice {
                     Picker("Voice", selection: $engineRaw) {
@@ -195,7 +196,7 @@ struct VoiceSettingsView: View {
                         })) {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(cue.title)
-                                Text(cue.example).font(.caption).foregroundStyle(.secondary)
+                                Text(cue.example).font(.caption).foregroundStyle(Ink.secondary)
                             }
                         }
                     }
@@ -209,13 +210,13 @@ struct VoiceSettingsView: View {
                     Picker(selection: $musicRaw) {
                         ForEach(MusicMode.allCases) { Text($0.title).tag($0.rawValue) }
                     } label: {
-                        Label { Text("Music") } icon: { Image(systemName: "music.note").foregroundStyle(Color.secondary) }
+                        Label { Text("Music") } icon: { Image(systemName: "music.note").foregroundStyle(Ink.secondary) }
                     }
                     VStack(alignment: .leading) {
                         LabeledContent {
                             Text("\(Int((volume * 100).rounded())) %").monospacedDigit()
                         } label: {
-                            Label { Text("Voice volume") } icon: { Image(systemName: "speaker.wave.2").foregroundStyle(Color.secondary) }
+                            Label { Text("Voice volume") } icon: { Image(systemName: "speaker.wave.2").foregroundStyle(Ink.secondary) }
                         }
                         Slider(value: $volume, in: 0.3...1, onEditingChanged: { editing in
                             if !editing { VoiceCoach.shared.preview(sample) }
@@ -225,7 +226,7 @@ struct VoiceSettingsView: View {
                         LabeledContent {
                             Text(String(format: "%.2f×", rate)).monospacedDigit()
                         } label: {
-                            Label { Text("Speed") } icon: { Image(systemName: "hare").foregroundStyle(Color.secondary) }
+                            Label { Text("Speed") } icon: { Image(systemName: "hare").foregroundStyle(Ink.secondary) }
                         }
                         Slider(value: $rate, in: 0.85...1.25, onEditingChanged: { editing in
                             if !editing { VoiceCoach.shared.preview(sample) }
@@ -239,7 +240,7 @@ struct VoiceSettingsView: View {
 
                 Section {
                     Toggle(isOn: $background) {
-                        Label { Text("Keep coaching when the phone is locked") } icon: { Image(systemName: "lock.iphone").foregroundStyle(Color.secondary) }
+                        Label { Text("Keep coaching when the phone is locked") } icon: { Image(systemName: "lock.iphone").foregroundStyle(Ink.secondary) }
                     }
                 } footer: {
                     Text("With the screen locked, George keeps the workout running on the iPhone (an Apple Health workout session – nothing extra is saved), so the voice keeps coming. If iOS still pauses George, the end of a rest is spoken by the notification instead.")
@@ -300,7 +301,7 @@ struct VoiceSettingsView: View {
                 .disabled(keyText.trimmingCharacters(in: .whitespaces).count < 10)
             }
             if let voiceError {
-                Text(voiceError).font(.caption).foregroundStyle(.red)
+                Text(voiceError).font(.caption).foregroundStyle(Tone.badText)
             }
         } header: {
             Text("Natural voice (ElevenLabs)")
@@ -360,7 +361,7 @@ struct ProfileSettingsSection: View {
                     }
                 }
                 if let healthMessage {
-                    Text(healthMessage).font(.caption).foregroundStyle(.secondary)
+                    Text(healthMessage).font(.caption).foregroundStyle(Ink.secondary)
                 }
             }
             Picker(selection: Binding(get: { settings.experienceRaw }, set: { value in store.updateSettings { $0.experienceRaw = value } })) {
@@ -427,16 +428,18 @@ struct OptimalForYouSection: View {
     var body: some View {
         Section {
             HStack(spacing: 10) {
+                // A mark, not an action: the accent stays for what can be tapped.
                 Image(systemName: "person.crop.circle.badge.checkmark")
                     .font(.title2)
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Ink.secondary)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(profile.headline)
                         .font(.subheadline.weight(.semibold))
                     if !store.hasProfile {
                         Text("Defaults – set your age, experience and goal to make them yours.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
             }
@@ -488,7 +491,7 @@ struct OptimalForYouSection: View {
         } header: {
             Text("Optimal for You")
         } footer: {
-            Text("Guidelines from training research, not rules. Listen to your body – and a doctor, if something hurts.")
+            Text("Guidelines from training research, not rules. Rest days are part of training. If something hurts, stop and check with a doctor.")
         }
     }
 
@@ -496,7 +499,7 @@ struct OptimalForYouSection: View {
         VStack(alignment: .leading, spacing: 4) {
             Label(title, systemImage: symbol)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
             Text(value)

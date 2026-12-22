@@ -154,7 +154,9 @@ struct HomeView: View {
 
                 if let next {
                     Section {
-                        NextWorkoutCard(target: next) { presentCountdown(for: next) }
+                        NextWorkoutCard(target: next, restReason: snapshot.restDay.flatMap { $0.isOn(Date()) ? $0.reason : nil }) {
+                            presentCountdown(for: next)
+                        }
                     }
                 }
 
@@ -228,11 +230,16 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ContentUnavailableView(
-                "Open George on your iPhone",
-                systemImage: "iphone",
-                description: Text("Your workouts, plan and streak will show up here.")
-            )
+            // George instead of a phone glyph; the words still say the iPhone is needed.
+            ContentUnavailableView {
+                Label {
+                    Text("Open George on your iPhone")
+                } icon: {
+                    WatchBuddy(height: 44)
+                }
+            } description: {
+                Text("Your workouts, plan and streak will show up here.")
+            }
         }
     }
 
@@ -347,19 +354,32 @@ private struct ShownSummary: Identifiable {
 // MARK: - Next workout
 
 /// Home's first thing: the workout a plain Start means, on a plain card, with Start (Double Tap).
+/// George leads it, small and still; the eyebrow and the wash keep the workout's own colour.
+/// On a rest day (the phone's Today says so) the eyebrow says REST DAY in the rest colour, the reason
+/// shows, and Start is a plain capsule without Double Tap – it's there, but nothing pushes.
 private struct NextWorkoutCard: View {
     let target: StartTarget
+    /// Why today is a rest day ("Goal met · 3 of 3 days"); nil on a training day.
+    var restReason: String? = nil
     let onStart: () -> Void
 
     var body: some View {
+        let resting = restReason != nil
+        let startLabel: String = resting ? "Start \(target.title) anyway" : "Start \(target.title)"
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                KindIcon(kind: target.kind, size: 24)
-                Text(target.isPlannedToday ? "TODAY · PLANNED" : GlanceCopy.upNext)
+                WatchBuddy(height: 26)
+                Text(resting ? GlanceCopy.restDay : (target.isPlannedToday ? "TODAY · PLANNED" : GlanceCopy.upNext))
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(target.kind.tint)
+                    .foregroundStyle(resting ? Color.rest : target.kind.tint)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
+            }
+            if let restReason {
+                Text(restReason)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             Text(target.title)
                 .watchFont(.hero, design: .default)
@@ -372,11 +392,13 @@ private struct NextWorkoutCard: View {
                     .lineLimit(2)
             }
             Button(action: onStart) {
-                Label("Start", systemImage: "play.fill")
+                Label(resting ? "Start Anyway" : "Start", systemImage: "play.fill")
             }
-            .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .white))
-            .handGestureShortcut(.primaryAction)
-            .accessibilityLabel(Text("Start \(target.title)"))
+            .buttonStyle(resting
+                         ? CapsuleButtonStyle(fill: Color.white.opacity(0.18), foreground: .white)
+                         : CapsuleButtonStyle(fill: .brand, foreground: .onBrand))
+            .handGestureShortcut(.primaryAction, isEnabled: !resting)
+            .accessibilityLabel(Text(startLabel))
             .padding(.top, 2)
         }
         .padding(.vertical, 6)
@@ -433,7 +455,7 @@ private struct StartCountdownView: View {
                     Button(action: start) {
                         Label("Start now", systemImage: "play.fill")
                     }
-                    .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .white))
+                    .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .onBrand))
                     .handGestureShortcut(.primaryAction)
                 }
                 .frame(maxWidth: .infinity)
@@ -561,9 +583,10 @@ private struct StartProblemRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            // Attention is amber: orange is the action colour now.
             Label("Not started", systemImage: "exclamationmark.triangle.fill")
                 .font(.headline)
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.attention)
             Text(message)
                 .font(.caption2)
                 .foregroundStyle(.secondary)

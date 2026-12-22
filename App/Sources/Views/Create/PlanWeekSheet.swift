@@ -45,7 +45,7 @@ struct PlanWeekSheet: View {
                 if rows.isEmpty {
                     Section {
                         Label(emptyMessage, systemImage: "calendar.badge.checkmark")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                 } else {
                     // The active program's plan: what this program week has had so far.
@@ -79,7 +79,7 @@ struct PlanWeekSheet: View {
                                         .lineLimit(1)
                                     Text(session.subtitle.isEmpty ? session.summaryLine : session.subtitle)
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Ink.secondary)
                                         .lineLimit(1)
                                 }
                                 Spacer()
@@ -102,6 +102,7 @@ struct PlanWeekSheet: View {
                         plan()
                     } label: {
                         Label(planTitle, systemImage: "calendar.badge.plus")
+                            .onAccentLabel()
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
@@ -129,11 +130,11 @@ struct PlanWeekSheet: View {
                     HStack(spacing: 4) {
                         Text(name(of: value.choice))
                             .font(.headline)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Ink.primary)
                             .lineLimit(1)
                         Image(systemName: "chevron.up.chevron.down")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
                 .menuStyle(.button)
@@ -143,7 +144,7 @@ struct PlanWeekSheet: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(replacedLine(value, replaced: replaced))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .lineLimit(1)
                         if value.movedTo == nil, let free = nextFreeDay(after: value.date) {
                             Button("Move \(replaced) to \(store.shortDay(free))") {
@@ -172,7 +173,7 @@ struct PlanWeekSheet: View {
                 } else {
                     Text(detail(of: value.choice, on: value.date))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                 }
             }

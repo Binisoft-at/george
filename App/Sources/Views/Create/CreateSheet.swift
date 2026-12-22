@@ -66,7 +66,7 @@ struct WorkoutCreateSheet: View {
 
                     Label("Tip: templates live in programs. Start one and George names the workout for you, e.g. “W44: 3 UPPER - 31.10”.", systemImage: "lightbulb")
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .padding(.horizontal, 4)
                 }
                 .padding()
@@ -217,18 +217,18 @@ private struct CreateRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
                         .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Ink.primary)
                         .lineLimit(1)
                     Text(subtitle)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if pushes {
                     Image(systemName: "chevron.right")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Ink.tertiary)
                         .accessibilityHidden(true)
                 }
             }
@@ -292,7 +292,7 @@ struct TemplateChooser: View {
             if templates.isEmpty {
                 Section {
                     Text("No templates yet. Create one with “New Template”, or import a CSV.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
         }

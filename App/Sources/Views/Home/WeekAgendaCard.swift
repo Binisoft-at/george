@@ -81,11 +81,11 @@ struct WeekAgendaCard: View {
                 Image(systemName: "flame.fill")
                     .foregroundStyle(weeks > 0
                         ? AnyShapeStyle(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .top, endPoint: .bottom))
-                        : AnyShapeStyle(Color.secondary))
+                        : AnyShapeStyle(Ink.secondary))
                     .symbolEffect(.bounce, value: weeks)
                 Text("\(weeks) wk")
                     .monospacedDigit()
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Ink.primary)
             }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, Space.s)
@@ -105,7 +105,7 @@ struct WeekAgendaCard: View {
             HStack(spacing: Space.s) {
                 Text(text)
                     .font(.subheadline.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -117,7 +117,7 @@ struct WeekAgendaCard: View {
             if let units = store.programWeekUnitsLine() {
                 Label(units, systemImage: "calendar")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -193,7 +193,7 @@ struct WeekAgendaCard: View {
         if day.entries.isEmpty && scheduled == nil {
             Text(isPast ? "No workout" : "Nothing planned")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .frame(minHeight: 44, alignment: .leading)
         }
         ForEach(day.entries) { entry in
@@ -224,7 +224,7 @@ struct WeekAgendaCard: View {
                 rowText(entry.title, detail: session.summaryLine(energy: store.displayEnergy(for: session)))
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Ink.tertiary)
                     .accessibilityHidden(true)
             }
             .frame(minHeight: 44)
@@ -285,11 +285,11 @@ struct WeekAgendaCard: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title)
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Ink.primary)
                 .lineLimit(1)
             Text(detail)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -359,12 +359,13 @@ struct WeekAgendaCard: View {
             Button {
                 showRescue = true
             } label: {
-                // Orange on the symbol only: the accent stays the Start.
+                // The streak's flame colour on the symbol only (a rescue saves the streak); the
+                // accent stays the Start.
                 Label {
                     Text("Rescue · \(store.settings.rescueMinutes) min")
                 } icon: {
                     Image(systemName: "lifepreserver")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Tone.flame)
                 }
             }
             .buttonStyle(.georgeSecondary)

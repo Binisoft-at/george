@@ -97,14 +97,7 @@ struct SessionListView: View {
                 if !appliedQuery.isEmpty || !tokens.isEmpty {
                     ContentUnavailableView.search(text: appliedQuery)
                 } else {
-                    EmptyStateView(
-                        title: "No Workouts Yet",
-                        message: "Start a template, plan one for later, or log something you already did.",
-                        symbol: "figure.strengthtraining.functional",
-                        createTitle: "Create",
-                        onCreate: { router.showCreate = true },
-                        onImport: { router.showImport = true }
-                    )
+                    emptyState
                 }
             }
         }
@@ -112,6 +105,33 @@ struct SessionListView: View {
         .animation(.default, value: filtered.count)
         .sheet(item: $logSession) { session in
             NavigationStack { LogPastWorkoutSheet(session: session) }
+        }
+    }
+
+    /// Nothing in this list yet. Where nothing is logged yet (History, All, a program's workouts)
+    /// George helps you start; a filter with nothing in it (Upcoming, Favorites, a type) says so plainly.
+    @ViewBuilder
+    private var emptyState: some View {
+        switch scope {
+        case .all:
+            // "Start Workout": a free workout, in the active program.
+            ListEmptyState(kind: .noWorkouts, systemImage: "figure.strengthtraining.functional", action: {
+                live.requestStart(.empty(program: store.activeProgram, kind: nil, rescue: false))
+            })
+        case .done, .program:
+            // "New Workout": the create sheet – start one, plan one or log one you already did.
+            ListEmptyState(kind: .emptyHistory, systemImage: "clock.arrow.circlepath", action: {
+                router.showCreate = true
+            })
+        case .planned:
+            MessageView(title: "Nothing Planned", systemImage: "calendar",
+                        message: "Workouts you plan for later show up here.")
+        case .favorites:
+            MessageView(title: "No Favorites Yet", systemImage: "star",
+                        message: "Mark a workout as a favorite to find it here.")
+        case .kind(let kind):
+            MessageView(title: "No \(kind.displayName) Workouts Yet", systemImage: kind.symbol,
+                        message: "Workouts of this type show up here.")
         }
     }
 
@@ -547,26 +567,27 @@ struct WorkoutPreview: View {
                 VStack(alignment: .leading) {
                     Text(title).font(.headline)
                     if !subtitle.isEmpty {
-                        Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                        Text(subtitle).font(.caption).foregroundStyle(Ink.secondary)
                     }
                 }
             }
             Divider()
             ForEach(content.allItems.prefix(10)) { item in
                 HStack {
+                    // Done is the accent, as on the rows and in live mode.
                     Image(systemName: item.isComplete ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(item.isComplete ? Color.green : Color.secondary)
+                        .foregroundStyle(item.isComplete ? Tone.accent : Ink.tertiary)
                     Text(item.name).lineLimit(1)
                     Spacer()
                     Text(item.prescription(unit: store.unit))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                 }
                 .font(.subheadline)
             }
             if content.exerciseCount > 10 {
-                Text("+ \(content.exerciseCount - 10) more").font(.caption).foregroundStyle(.secondary)
+                Text("+ \(content.exerciseCount - 10) more").font(.caption).foregroundStyle(Ink.secondary)
             }
         }
         .padding(Space.m)

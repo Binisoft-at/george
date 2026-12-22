@@ -73,7 +73,7 @@ private struct GlanceMeta: View {
     var body: some View {
         Text(text)
             .font(.meta)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Ink.secondary)
             .lineLimit(lines)
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(.leading)
@@ -203,7 +203,7 @@ private struct TrainingGlanceCard: View {
                     .accessibilityHidden(true)
                 Text("Workout days · last 8 weeks")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             .redacted(reason: glance == nil ? .placeholder : [])
         }
@@ -230,9 +230,9 @@ private struct TrainingGlanceCard: View {
     private func delta(_ change: Double, _ glance: TrainingGlance, threshold: Double = 0.5,
                        format: (Double) -> String) -> GlanceDelta? {
         guard glance.coverage != .noHistory else { return nil }
-        if abs(change) < threshold { return (text: "Same", symbol: "equal", tone: Color.secondary) }
+        if abs(change) < threshold { return (text: "Same", symbol: "equal", tone: Ink.secondary) }
         let up = change > 0
-        let tone: Color = up && glance.coverage == .complete ? Tone.goodText : .secondary
+        let tone: Color = up && glance.coverage == .complete ? Tone.goodText : Ink.secondary
         return (text: (up ? "+" : "−") + format(abs(change)), symbol: up ? "arrow.up.right" : "arrow.down.right", tone: tone)
     }
 
@@ -310,7 +310,7 @@ private struct StreakGlanceCard: View {
                     .contentTransition(.numericText())
                 Text(summary.currentWeeks == 1 ? "week" : "weeks")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 Spacer(minLength: Space.xs)
                 SavesBadge(credits: summary.credits, max: summary.maxCredits)
             }
@@ -349,7 +349,7 @@ private struct EnergyGlanceCard: View {
             if byDay.isEmpty {
                 Label("Check in", systemImage: "battery.50percent")
                     .font(.tileValue)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Ink.primary)
                 GlanceMeta(text: "No check-in in the last 7 days. One tap tells George how you feel.")
             } else {
                 let average = byDay.values.reduce(0, +) / Double(byDay.count)
@@ -370,7 +370,7 @@ private struct EnergyGlanceCard: View {
     /// Up or down over the last weeks, or steady (words and a symbol, never colour alone).
     private var trendDelta: GlanceDelta? {
         guard let trend else { return nil }
-        if abs(trend) < 0.1 { return (text: "Steady", symbol: "equal", tone: Color.secondary) }
+        if abs(trend) < 0.1 { return (text: "Steady", symbol: "equal", tone: Ink.secondary) }
         return trend > 0
             ? (text: "Trending up", symbol: "arrow.up.right", tone: Tone.goodText)
             : (text: "Trending down", symbol: "arrow.down.right", tone: Tone.cautionText)

@@ -54,7 +54,7 @@ struct MacHealthNote: View {
         if applies {
             Label(MacHealth.note, systemImage: "applewatch")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(.leading)
         }

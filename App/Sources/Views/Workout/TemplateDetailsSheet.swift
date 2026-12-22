@@ -20,7 +20,7 @@ struct TemplateDetailsSheet: View {
                         .font(.title2.weight(.bold))
                     TextField("Focus", text: $template.subtitle, prompt: Text("Focus (e.g. UPPER BODY + SHOULDER/WRIST HEALTH)"), axis: .vertical)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 Section {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -145,7 +145,7 @@ struct WeekdayPicker: View {
                     Text(letters[day])
                         .font(.caption.weight(.bold))
                         .minimumScaleFactor(0.6)
-                        .foregroundStyle(isOn ? Tone.selectedLabel : Color.secondary)
+                        .foregroundStyle(isOn ? Tone.selectedLabel : Ink.secondary)
                         .frame(width: side, height: side)
                         .background(Circle().fill(isOn ? Tone.selected : Ground.raised))
                         .overlay(Circle().strokeBorder(Color.primary.opacity(isOn ? 0 : 0.08), lineWidth: 1))

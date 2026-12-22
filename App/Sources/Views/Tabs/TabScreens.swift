@@ -60,15 +60,8 @@ struct PlansView: View {
             // In the list, not over it: the Library rows below stay visible and tappable.
             if programs.isEmpty {
                 Section {
-                    EmptyStateView(
-                        title: "No Programs Yet",
-                        message: "Programs hold your templates, like “Gym – Hypertrophy” or “Bands – Tennis”.",
-                        symbol: "square.stack.3d.up",
-                        createTitle: "New Program",
-                        onCreate: { router.showNewProgram = true },
-                        onImport: { router.showImport = true }
-                    )
-                    .listRowBackground(Color.clear)
+                    noProgramsYet
+                        .listRowBackground(Color.clear)
                 }
             }
             if let active = store.activeProgram {
@@ -166,6 +159,28 @@ struct PlansView: View {
         }
     }
 
+    /// George helps you start: New Program is the screen's one primary, and Import stays next to
+    /// it (every empty screen offers to bring your own data).
+    private var noProgramsYet: some View {
+        let copy = BuddyCopy.emptyState(.noPrograms)
+        return VStack(spacing: Space.xs) {
+            BuddyEmptyState(title: copy.title, message: copy.message, systemImage: "square.stack.3d.up",
+                            actionTitle: copy.actionTitle) {
+                router.showNewProgram = true
+            }
+            Button {
+                router.showImport = true
+            } label: {
+                Label("Import My Plan", systemImage: "square.and.arrow.down")
+            }
+            .buttonStyle(.georgeSecondary)
+            // Under the primary, inside the empty state's bottom margin.
+            .padding(.top, -Space.m)
+            .padding(.bottom, Space.m)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     private var visiblePrograms: [Program] {
         programs
             .filter { showArchived || !$0.isArchived }
@@ -254,19 +269,19 @@ struct ActiveProgramCard: View {
                         Eyebrow(text: "Active program")
                         Text(program.name)
                             .font(.title2.weight(.bold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Ink.primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                         Text(weekLine)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .frame(width: 28, height: 28)
-                        .background(Color.primary.opacity(0.06), in: Circle())
+                        .background(Ink.primary.opacity(0.06), in: Circle())
                         .accessibilityHidden(true)
                 }
                 .contentShape(Rectangle())
@@ -325,11 +340,11 @@ struct ActiveProgramCard: View {
                         Spacer(minLength: Space.xs)
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Ink.tertiary)
                             .accessibilityHidden(true)
                     }
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Ink.primary)
                     .padding(.leading, RotationRow.textInset)
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
@@ -382,17 +397,17 @@ private struct RotationRow: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(name)
                             .font(.headline)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Ink.primary)
                             .lineLimit(1)
                         Text(meta)
                             .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: Space.xs)
                     Text(last)
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                         .fixedSize()
                 }
@@ -418,7 +433,7 @@ private struct RotationRow: View {
             let tint = Color(hex: template.displayColorHex)
             Text("Next")
                 .font(.caption2.weight(.bold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Ink.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .padding(.horizontal, Space.xxs + 2)
@@ -429,7 +444,7 @@ private struct RotationRow: View {
             Text("\(order)")
                 .font(.footnote.weight(.semibold))
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(Ground.raised))
         }
@@ -581,8 +596,12 @@ struct SearchView: View {
             searched = query
         }
         .overlay {
+            // No figure here: George stays off the keyboard (it's up while you search) – the
+            // plain words and a symbol.
             if found?.isEmpty == true {
-                ContentUnavailableView.search(text: searched)
+                let copy = BuddyCopy.emptyState(.noSearchResults)
+                MessageView(title: "\(copy.title) for \u{201C}\(searched)\u{201D}", systemImage: "magnifyingglass",
+                            message: copy.message)
             }
         }
         #if os(iOS)

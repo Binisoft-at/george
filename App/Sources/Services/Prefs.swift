@@ -20,6 +20,9 @@ enum Prefs {
     /// version in BinisoftKit `TourSchedule`).
     static let welcomeVersion = "tutorialVersion"
     static let currentWelcomeVersion = 1
+    /// How present George the buddy is (`BuddyPresence` raw value, Settings → Appearance → George):
+    /// full, compact (the default) or quiet. This device only.
+    static let buddyPresence = "buddyPresence"
 
     // Workout coach (Settings → Live Workout & Coach)
     static let voiceCoach = "voiceCoach"
@@ -119,9 +122,9 @@ enum MotivationStyle: String, CaseIterable, Identifiable {
     }
     var detail: String {
         switch self {
-        case .full: return "Flame, growing muscles, bursts and cheers."
+        case .full: return "The flame, bursts and short cheers."
         case .calm: return "Progress only – no bursts or banners."
-        case .off: return "Just your sets and the rest timer."
+        case .off: return "Just your sets and the rest timer. George stays still after the save."
         }
     }
 }

@@ -4,10 +4,13 @@ import GeorgeCore
 import SwiftUI
 import WidgetKit
 
-/// Up Next: the running workout, today's done one, or the next with a one-tap Start.
+/// Up Next: the running workout, today's done one, a rest day (no Start), or the next with a one-tap
+/// Start.
 struct NextWorkoutView: View {
     /// False in StandBy and CarPlay: no container, so the title grows.
     @Environment(\.showsWidgetContainerBackground) private var showsBackground
+    /// George shows only in full colour: a tinted or clear Home Screen and StandBy would recolour him.
+    @Environment(\.widgetRenderingMode) private var renderingMode
     /// Nil until the app has written its first snapshot.
     let snapshot: WidgetSnapshot?
     /// The timeline entry's date: "today" and the done state follow it.
@@ -27,6 +30,7 @@ struct NextWorkoutView: View {
         /// "Next: LOWER · Sat" on a done day.
         var note: String?
         var isDone = false
+        var isRest = false
     }
 
     private var face: Face {
@@ -37,6 +41,10 @@ struct NextWorkoutView: View {
         case .done(let done):
             return Face(symbol: done.symbol, tintHex: done.tintHex, eyebrow: GlanceCopy.doneToday, title: done.title,
                         facts: done.facts, note: done.nextLine(from: date), isDone: true)
+        case .rest(let rest, let next):
+            // As Today's hero: why it's a rest day, and what comes next – no Start.
+            return Face(symbol: "moon.zzz.fill", tintHex: nil, eyebrow: "Today", title: "Rest day",
+                        facts: rest.reason, note: next.map { "Next: \($0.title)" }, isRest: true)
         case .next(let next):
             let caption = next.caption(on: date, updatedAt: snapshot?.updatedAt ?? date)
             return Face(symbol: next.symbol, tintHex: next.tintHex, eyebrow: caption == "Up next" ? GlanceCopy.upNext : caption,
@@ -44,7 +52,16 @@ struct NextWorkoutView: View {
         case .empty:
             return Face(symbol: "figure.strengthtraining.traditional", tintHex: nil, eyebrow: GlanceCopy.upNext,
                         title: snapshot == nil ? "Get started" : "Nothing planned",
-                        facts: snapshot == nil ? "Open George to set up" : "Plan a workout in George")
+                        facts: snapshot == nil ? "Open George to set up" : "Pick a program or start a free workout.")
+        }
+    }
+
+    /// Two lines for the empty state's invitation and a rest day's reason (there's no Start below
+    /// them); one line elsewhere.
+    private var factsLineLimit: Int {
+        switch showing {
+        case .empty, .rest: return 2
+        case .live, .done, .next: return 1
         }
     }
 
@@ -80,7 +97,7 @@ struct NextWorkoutView: View {
                 Text(facts)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(factsLineLimit)
                     .minimumScaleFactor(0.8)
             }
             if let note = face.note {
@@ -94,7 +111,7 @@ struct NextWorkoutView: View {
             case .next: StartWorkoutButton()
             // The whole small widget is the link (`widgetURL`).
             case .live: OpenWorkoutLabel()
-            case .done, .empty: EmptyView()
+            case .done, .rest, .empty: EmptyView()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -109,7 +126,7 @@ struct NextWorkoutView: View {
                     Text(facts)
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(factsLineLimit)
                         .minimumScaleFactor(0.8)
                 }
                 if let note = face.note {
@@ -122,7 +139,7 @@ struct NextWorkoutView: View {
                 switch showing {
                 case .next: StartWorkoutButton()
                 case .live: Link(destination: AppLink.live.url) { OpenWorkoutLabel() }
-                case .done, .empty: EmptyView()
+                case .done, .rest, .empty: EmptyView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -132,13 +149,29 @@ struct NextWorkoutView: View {
         }
     }
 
-    /// The badge (a check on a done day) and the eyebrow.
+    /// The badge and the eyebrow. On a done day and a rest day George stands in for the badge – the
+    /// only places the widgets show him (never on the Lock Screen or in the Live Activity) – or a
+    /// check (done) or the moon (rest) where he'd be recoloured or the owner chose Quiet. The words
+    /// say "done" or "rest day" either way.
     private var lead: some View {
         HStack(spacing: 8) {
-            if face.isDone {
+            if face.isDone || face.isRest, renderingMode == .fullColor, snapshot?.buddyQuiet != true {
+                // The approved tile as it is: never mirrored, recoloured or animated; decorative.
+                Image("GeorgeBuddy")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 30)
+                    .accessibilityHidden(true)
+            } else if face.isDone {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 24, weight: .semibold))
                     .foregroundStyle(WidgetStyle.accent)
+                    .widgetAccentable()
+                    .accessibilityHidden(true)
+            } else if face.isRest {
+                Image(systemName: "moon.zzz.fill")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(WidgetStyle.rest)
                     .widgetAccentable()
                     .accessibilityHidden(true)
             } else {
@@ -195,7 +228,7 @@ struct NextWorkoutView: View {
             } else {
                 week
             }
-        case .done, .empty:
+        case .done, .rest, .empty:
             week
         }
     }
@@ -243,7 +276,10 @@ struct NextWorkoutView: View {
         switch showing {
         case .next(let next): return next.minutes.map { "~\($0) min" } ?? face.facts
         case .done: return face.note ?? face.facts
-        case .live, .empty: return face.facts
+        case .rest(let rest, _): return rest.reason
+        case .live: return face.facts
+        // One short line here: the Home Screen's two-line invitation wouldn't fit.
+        case .empty: return snapshot == nil ? face.facts : "Pick a program in George"
         }
     }
 
@@ -253,6 +289,7 @@ struct NextWorkoutView: View {
         switch showing {
         case .live(let live): lead = "\(live.title) in progress"
         case .done(let done): lead = "\(done.title) done"
+        case .rest: lead = "Rest day"
         case .next(let next):
             let caption = next.caption(on: date, updatedAt: snapshot?.updatedAt ?? date)
             switch caption {

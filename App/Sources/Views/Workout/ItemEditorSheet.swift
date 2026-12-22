@@ -347,7 +347,7 @@ struct AllSetsRow: View {
                 Spacer()
                 Text(open == total ? "every set" : "the \(open) open sets")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
@@ -473,16 +473,17 @@ struct SetEditRow: View {
                 fields
                 if inSession {
                     Spacer(minLength: 0)
+                    // Done is the accent everywhere (green is a running clock).
                     Toggle("Done", isOn: doneBinding)
                         .labelsHidden()
                         .toggleStyle(.button)
-                        .tint(.green)
+                        .tint(Tone.accent)
                 }
             }
             if let planText {
                 Text("Plan was \(planText)")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
     }

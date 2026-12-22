@@ -85,7 +85,7 @@ public enum TodayCoachLine {
             return Line(text: "Low energy today – hold last time's numbers.", tone: .calm)
         }
         if input.slackDays == 0, let days = input.daysLeftForGoal, days > 0 {
-            let text = "\(days) day\(days == 1 ? "" : "s") left for your goal – today keeps the streak."
+            let text = "\(days) day\(days == 1 ? "" : "s") left for your goal this week."
             if text.count <= maxLength { return Line(text: text, tone: .caution) }
         }
         if muscles.isEmpty, readiness.map({ $0 >= lowReadiness }) ?? true,

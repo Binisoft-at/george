@@ -264,7 +264,7 @@ struct SidebarView: View {
 }
 
 /// A sidebar row's symbol in its tint (the accent when none) – in the selected row like its title
-/// (white on the Mac's blue selection), where a fixed accent nearly vanished.
+/// (white on the Mac's selection), where a fixed accent nearly vanished.
 private struct SidebarSymbol: View {
     let symbol: String
     let tint: Color?

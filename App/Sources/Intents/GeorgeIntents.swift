@@ -501,7 +501,9 @@ extension WidgetBridge {
             doneToday: parts?.doneToday, week: parts?.week, upcoming: parts?.upcoming,
             // Only a time the owner chose ranks the widgets by the hour.
             trainingMinutes: ReminderScheduler.isEnabled ? ReminderScheduler.minutesAfterMidnight : nil,
-            templates: templates
+            templates: templates,
+            buddyQuiet: snapshot.buddyQuiet,
+            restDay: snapshot.restDay
         )
     }
 

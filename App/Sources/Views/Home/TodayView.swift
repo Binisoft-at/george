@@ -150,10 +150,12 @@ struct TodayView: View {
                     HStack(spacing: Space.s) {
                         IconTile(symbol: "heart.fill", tint: .pink, size: 30)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(workout.name).font(.subheadline.weight(.semibold))
+                            Text(workout.name)
+                                .font(.subheadline.weight(.semibold))
+                                .foregroundStyle(Ink.primary)
                             Text("\(workout.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))) · \(Format.minutes(workout.durationSeconds)) · Apple Health")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         }
                         Spacer(minLength: 0)
                     }
@@ -186,11 +188,11 @@ struct DayBadge: View {
         VStack(spacing: 0) {
             Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
                 .font(.caption2.weight(.bold))
-                .foregroundStyle(isToday ? Tone.selectedLabel.opacity(0.8) : Color.secondary)
+                .foregroundStyle(isToday ? Tone.selectedLabel.opacity(0.8) : Ink.secondary)
             Text(date.formatted(.dateTime.day()))
                 .font(.system(.headline, design: .rounded, weight: .bold))
                 .monospacedDigit()
-                .foregroundStyle(isToday ? Tone.selectedLabel : Color.primary)
+                .foregroundStyle(isToday ? Tone.selectedLabel : Ink.primary)
         }
         .lineLimit(1)
         .minimumScaleFactor(0.8)
@@ -204,41 +206,13 @@ struct DayBadge: View {
     }
 }
 
-/// Grouped background with the brand's light at the top. Light mode: the accent from the leading
-/// corner, a cooler violet from the trailing one – like the app icon. Dark mode: the warm ground lit
-/// like dusk – amber and ember from the top, a quiet breath of the accent – never a cold glow.
+/// The page behind Today, Progress, Create and Welcome: George's calm page ground (`Ground.page`,
+/// warm off-white or navy). No brand glow any more – the Unison Buddy handbook keeps large surfaces
+/// calm and gradients to a workout's identity (the hero's wash) and the buddy.
 struct BrandBackdrop: View {
-    @Environment(\.colorScheme) private var colorScheme
-
     var body: some View {
-        let dark = colorScheme == .dark
-        ZStack(alignment: .top) {
-            Ground.page
-            RadialGradient(
-                colors: [(dark ? BrandPalette.amber : Color.accentColor).opacity(dark ? 0.20 : 0.17), .clear],
-                center: UnitPoint(x: 0.1, y: 0),
-                startRadius: 10,
-                endRadius: 420
-            )
-            .frame(height: 560)
-            RadialGradient(
-                colors: [(dark ? BrandPalette.ember : BrandPalette.violet).opacity(dark ? 0.18 : 0.10), .clear],
-                center: UnitPoint(x: 0.95, y: 0.02),
-                startRadius: 10,
-                endRadius: 360
-            )
-            .frame(height: 480)
-            if dark {
-                RadialGradient(
-                    colors: [Color.accentColor.opacity(0.08), .clear],
-                    center: UnitPoint(x: 0.5, y: 0.35),
-                    startRadius: 10,
-                    endRadius: 300
-                )
-                .frame(height: 620)
-            }
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
+        Ground.page
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }

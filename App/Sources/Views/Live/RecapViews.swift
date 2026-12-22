@@ -44,17 +44,18 @@ struct WorkoutRecap: Identifiable, Equatable {
 
     /// The best line for the top: a record beats a full workout beats "stopped early".
     var headline: String {
-        if !records.isEmpty { return records.count == 1 ? "New personal record!" : "\(records.count) new personal records!" }
-        if completedSets >= totalSets && totalSets > 0 { return "Every set done!" }
+        if !records.isEmpty { return records.count == 1 ? "New personal record" : "\(records.count) new personal records" }
+        if completedSets >= totalSets && totalSets > 0 { return "Every set done" }
         if (1...2).contains(energyBefore) { return "Showed up on a low day" }
         return "Workout done"
     }
 
     var subline: String {
         if (1...2).contains(energyBefore) {
-            return "You started at “\(EnergyEntry.label(for: energyBefore))” and still did \(completedSets) sets. That's how streaks are built."
+            // Praise for showing up and adjusting, never for pushing through.
+            return "You started at “\(EnergyEntry.label(for: energyBefore))” and still logged \(completedSets) sets."
         }
-        if streakWeeks >= 2 { return "\(streakWeeks)-week streak and counting." }
+        if streakWeeks >= 2 { return "\(streakWeeks)-week streak." }
         return "\(completedSets) sets in \(Format.minutes(duration))."
     }
 
@@ -117,17 +118,16 @@ struct WorkoutRecap: Identifiable, Equatable {
 
 // MARK: - Hero
 
-/// The big top of a recap: ring of sets done, headline, counting numbers.
+/// The big top of a recap: ring of sets done, headline, the sets.
 struct RecapHero: View {
     let recap: WorkoutRecap
     var animated = true
     @State private var shown = 0.0
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Gold for a record; otherwise George's blue – amber on the warm dark ground.
+    /// Gold for a record; otherwise the accent, which marks "done".
     private var ringTint: Color {
-        if !recap.records.isEmpty { return BrandPalette.gold }
-        return scheme == .dark ? BrandPalette.amber : BrandPalette.blue
+        recap.records.isEmpty ? Tone.accent : Tone.record
     }
 
     var body: some View {
@@ -138,45 +138,46 @@ struct RecapHero: View {
                     Image(systemName: recap.records.isEmpty ? "checkmark.seal.fill" : "trophy.fill")
                         .font(.largeTitle.weight(.bold))
                         .foregroundStyle(ringTint.gradient)
-                        .symbolEffect(.bounce, value: shown >= 1)
+                        .accessibilityHidden(true)
                     Text("\(Int((Double(recap.completedSets) * shown).rounded()))/\(recap.totalSets)")
                         .font(.headline)
                         .monospacedDigit()
                         .contentTransition(.numericText())
                     Text("sets")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
             .frame(width: 140, height: 140)
             Text(recap.headline)
-                .font(.title.weight(.heavy))
+                .font(.heroTitle)
+                .foregroundStyle(Ink.primary)
                 .multilineTextAlignment(.center)
             Text(recap.subline)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .onAppear {
-            guard animated else { shown = 1; return }
-            withAnimation(.easeOut(duration: 1.2).delay(0.2)) { shown = 1 }
+            guard animated && !reduceMotion else { shown = 1; return }
+            withAnimation(.easeOut(duration: 0.6)) { shown = 1 }
         }
     }
 }
 
 // MARK: - Share card
 
-/// The share picture's look: warm ember (espresso to copper, amber light), midnight blue or clean
-/// white.
+/// The share picture's look: George's deep orange, the handbook's navy, or light paper. The raw
+/// values are 1.5's, so a style chosen then stays chosen.
 enum ShareCardStyle: String, CaseIterable, Identifiable {
     case ember, midnight, clean
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .ember: "Ember"
-        case .midnight: "Midnight"
-        case .clean: "Clean"
+        case .ember: "Orange"
+        case .midnight: "Navy"
+        case .clean: "Light"
         }
     }
 }
@@ -191,24 +192,70 @@ enum ShareCardFormat: String, CaseIterable, Identifiable {
 }
 
 /// The workout as a picture for Messages, Instagram & co. Only takes plain data, so it renders
-/// off-screen with `ImageRenderer`. One colour family per style (warm ember, George's blues, gold
-/// only for records), numbers big, everything else quiet.
+/// off-screen with `ImageRenderer`. One colour family per style (George's orange, the navy, light
+/// paper; gold only for records, the flame only for the streak), numbers big, everything else
+/// quiet. Every word keeps at least 4.5 : 1 on its ground; the brand orange is never text.
 struct ShareCardView: View {
     let recap: WorkoutRecap
     var style: ShareCardStyle = .ember
     var format: ShareCardFormat = .post
 
     private var dark: Bool { style != .clean }
-    private var primary: Color { dark ? .white : BrandPalette.ink }
-    private var secondary: Color { dark ? .white.opacity(0.62) : BrandPalette.ink.opacity(0.55) }
-    private var accent: Color {
+
+    /// Titles and numbers.
+    private var primary: Color {
         switch style {
-        case .ember: BrandPalette.amber
-        case .midnight: BrandPalette.sky
-        case .clean: BrandPalette.blue
+        case .ember: .white
+        case .midnight: BrandPalette.snow
+        case .clean: BrandPalette.ink
         }
     }
-    private var hairline: Color { dark ? .white.opacity(0.14) : BrandPalette.ink.opacity(0.1) }
+
+    /// Captions and the date: white at 88 % on the deep orange (4.9 : 1 and up), the handbook's
+    /// secondary on navy and on paper.
+    private var secondary: Color {
+        switch style {
+        case .ember: .white.opacity(0.88)
+        case .midnight: BrandPalette.mist
+        case .clean: BrandPalette.slate
+        }
+    }
+
+    /// The headline and the stat captions: blush on the orange, peach on navy, deep orange on paper.
+    private var accent: Color {
+        switch style {
+        case .ember: BrandPalette.blush
+        case .midnight: BrandPalette.peachText
+        case .clean: BrandPalette.deep
+        }
+    }
+
+    private var hairline: Color { dark ? .white.opacity(0.16) : BrandPalette.ink.opacity(0.1) }
+
+    /// Behind the stats row: a darker band on the orange (the words gain contrast), a faint lift on
+    /// navy, the headband's cream on paper.
+    private var panel: Color {
+        switch style {
+        case .ember: .black.opacity(0.14)
+        case .midnight: .white.opacity(0.06)
+        case .clean: BrandPalette.cream
+        }
+    }
+
+    /// The trophy: gold on the orange and navy, a deeper gold on paper (3 : 1 and up).
+    private var trophy: Color { style == .clean ? Color(hex: "#B07D00") : BrandPalette.gold }
+
+    /// A record's number: gold words where gold reads (navy, paper), white on the orange.
+    private var recordWords: Color {
+        switch style {
+        case .ember: .white
+        case .midnight: BrandPalette.gold
+        case .clean: BrandPalette.goldOnPaper
+        }
+    }
+
+    /// The streak's flame: its own orange-red, a lighter glow on the orange ground.
+    private var flame: Color { style == .ember ? Tone.flameGlow : Tone.flame }
 
     var body: some View {
         let maxSets = max(1, recap.muscleSets.values.max() ?? 1)
@@ -229,11 +276,11 @@ struct ShareCardView: View {
                 BodyMapPair(fill: { group in
                     let t = (recap.muscleSets[group] ?? 0) / maxSets
                     switch style {
-                    case .ember: return BrandPalette.muscleOnDark(t)
-                    case .midnight: return BrandPalette.muscleOnMidnight(t)
+                    case .ember: return BrandPalette.muscleOnEmber(t)
+                    case .midnight: return BrandPalette.muscleOnDark(t)
                     case .clean: return BrandPalette.muscleOnLight(t)
                     }
-                }, spacing: 4, base: style == .midnight ? BrandPalette.bodyOnMidnight : nil)
+                }, spacing: 4, base: bodyBase)
                 .frame(height: format == .story ? 200 : 150)
                 VStack(alignment: .leading, spacing: 7) {
                     Text("TOP LIFTS")
@@ -258,19 +305,19 @@ struct ShareCardView: View {
             if let record = recap.records.first {
                 HStack(spacing: 8) {
                     Image(systemName: "trophy.fill")
-                        .foregroundStyle(BrandPalette.gold)
+                        .foregroundStyle(trophy)
                     Text("PR · \(record.exerciseName)")
                         .foregroundStyle(primary)
                         .lineLimit(1)
                     Spacer(minLength: 4)
                     Text(recap.recordText(record))
-                        .foregroundStyle(dark ? BrandPalette.gold : Color(hex: "#B07D00"))
+                        .foregroundStyle(recordWords)
                         .monospacedDigit()
                 }
                 .font(.subheadline.weight(.bold))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(BrandPalette.gold.opacity(dark ? 0.14 : 0.18), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(BrandPalette.gold.opacity(style == .clean ? 0.18 : 0.15), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             Spacer(minLength: 0)
             footer
@@ -281,13 +328,19 @@ struct ShareCardView: View {
         .environment(\.colorScheme, dark ? .dark : .light)
     }
 
+    /// The body's own colour: a darker orange on the orange, the navy body on navy, the light one on paper.
+    private var bodyBase: Color? {
+        switch style {
+        case .ember: return BrandPalette.bodyOnEmber
+        case .midnight: return BrandPalette.bodyOnDark
+        case .clean: return nil
+        }
+    }
+
     private var header: some View {
         HStack(spacing: 8) {
-            Image("GeorgeMark")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 26, height: 26)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            // George's tile is the mark – the same in every presence, like the app icon.
+            BuddyAvatar(height: 30)
             Text("GEORGE")
                 .font(.caption.weight(.heavy))
                 .tracking(2)
@@ -318,7 +371,7 @@ struct ShareCardView: View {
             }
         }
         .padding(.vertical, 12)
-        .background(dark ? Color.white.opacity(0.07) : BrandPalette.ice.opacity(0.7), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(panel, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
     private var divider: some View {
@@ -344,33 +397,38 @@ struct ShareCardView: View {
     private var footer: some View {
         HStack {
             if recap.streakWeeks > 0 {
-                Label("\(recap.streakWeeks)-week streak", systemImage: "flame.fill")
-                    .foregroundStyle(dark ? BrandPalette.gold : Color(hex: "#B07D00"))
+                Label {
+                    Text("\(recap.streakWeeks)-week streak").foregroundStyle(primary)
+                } icon: {
+                    Image(systemName: "flame.fill").foregroundStyle(flame)
+                }
             }
             Spacer()
-            Text("your gym buddy")
+            Text(BuddyCopy.role)
                 .foregroundStyle(secondary)
         }
         .font(.caption.weight(.semibold))
     }
 
+    /// The one gradient: George's orange or the navy with a soft brand glow where nothing is read
+    /// on its brightest part, or paper with a cream corner.
     @ViewBuilder
     private var background: some View {
-        if style == .ember {
+        switch style {
+        case .ember:
             ZStack {
-                LinearGradient(colors: [BrandPalette.espresso, BrandPalette.umber, BrandPalette.rust], startPoint: .top, endPoint: .bottom)
-                RadialGradient(colors: [BrandPalette.amber.opacity(0.38), .clear], center: .topTrailing, startRadius: 10, endRadius: 320)
-                RadialGradient(colors: [BrandPalette.ember.opacity(0.22), .clear], center: .bottomLeading, startRadius: 10, endRadius: 300)
+                LinearGradient(colors: [BrandPalette.deep, BrandPalette.burnt], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [BrandPalette.brand.opacity(0.35), .clear], center: .bottomLeading, startRadius: 10, endRadius: 300)
             }
-        } else if dark {
+        case .midnight:
             ZStack {
-                LinearGradient(colors: [BrandPalette.midnight, BrandPalette.navy, BrandPalette.royal], startPoint: .top, endPoint: .bottom)
-                RadialGradient(colors: [BrandPalette.blue.opacity(0.45), .clear], center: .topTrailing, startRadius: 10, endRadius: 320)
+                LinearGradient(colors: [BrandPalette.navy, BrandPalette.navyCard], startPoint: .top, endPoint: .bottom)
+                RadialGradient(colors: [BrandPalette.brand.opacity(0.28), .clear], center: .topTrailing, startRadius: 10, endRadius: 320)
             }
-        } else {
+        case .clean:
             ZStack {
                 Color.white
-                RadialGradient(colors: [BrandPalette.ice, .white.opacity(0)], center: .topTrailing, startRadius: 10, endRadius: 340)
+                RadialGradient(colors: [BrandPalette.cream, .white.opacity(0)], center: .topTrailing, startRadius: 10, endRadius: 340)
             }
         }
     }
@@ -399,7 +457,8 @@ struct ShareRecapButton: View {
         } label: {
             Label("Share", systemImage: "square.and.arrow.up")
                 .font(.headline)
-                .foregroundStyle(.white)
+                // The ink on clear glass; the label colour of an accent fill on the tinted one.
+                .foregroundStyle(secondary ? Ink.primary : Tone.onAccent)
                 .frame(maxWidth: prominent ? .infinity : nil, minHeight: prominent ? 44 : nil)
         }
         .sheet(isPresented: $showPreview) {
@@ -434,22 +493,24 @@ struct ShareCardSheet: View {
                     .pickerStyle(.segmented)
                     ShareCardView(recap: recap, style: style, format: format)
                         .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                        .shadow(color: .black.opacity(0.25), radius: 20, y: 10)
+                        .shadow(color: .black.opacity(0.18), radius: 20, y: 10)
                         .scaleEffect(format == .story ? 0.82 : 0.92)
                         .frame(height: format.size.height * (format == .story ? 0.82 : 0.92))
+                        .accessibilityElement(children: .combine)
                     if let image {
                         ShareLink(item: image, preview: SharePreview(recap.title, image: image)) {
                             Label("Share Picture", systemImage: "square.and.arrow.up")
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 48)
+                                .onAccentLabel()
                         }
-                        .buttonStyle(.glassProminent)
+                        .primaryActionStyle()
                     } else {
                         ProgressView()
                     }
                     Text("Only what's on the picture is shared – no account, no link to your data.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .multilineTextAlignment(.center)
                 }
                 .padding()
@@ -549,7 +610,7 @@ struct RecapOverviewSection: View {
                 // The workout's own colour for the done seal: the one accent stays for actions.
                 Image(systemName: recap.records.isEmpty ? "checkmark.seal.fill" : "trophy.fill")
                     .font(.title3)
-                    .foregroundStyle(recap.records.isEmpty ? Color(hex: session.displayColorHex) : BrandPalette.gold)
+                    .foregroundStyle(recap.records.isEmpty ? Color(hex: session.displayColorHex) : Tone.record)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(belowHero ? detailLine(recap) : summaryLine(recap))
@@ -558,12 +619,12 @@ struct RecapOverviewSection: View {
                         .lineLimit(2)
                     Text(showsRecap ? "Hide recap" : "Show recap")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .rotationEffect(.degrees(showsRecap ? 0 : -90))
                     .accessibilityHidden(true)
             }
@@ -606,7 +667,7 @@ struct RecapOverviewSection: View {
                 if !recap.records.isEmpty {
                     ForEach(recap.records) { record in
                         HStack {
-                            Image(systemName: "trophy.fill").foregroundStyle(BrandPalette.gold)
+                            Image(systemName: "trophy.fill").foregroundStyle(Tone.record)
                             Text(record.exerciseName)
                             Spacer()
                             Text(recap.recordText(record)).fontWeight(.semibold).monospacedDigit()
@@ -638,13 +699,13 @@ struct CardioRecapCard: View {
         VStack(alignment: .leading, spacing: 10) {
             heading(sets)
                 .font(.headline)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(Tone.accent)
             Text(summary(sets))
                 .font(.subheadline.weight(.semibold))
                 .monospacedDigit()
             Text("Planned \(Format.minutes(Double(steps.reduce(0) { $0 + $1.seconds })))")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             if sets.contains(where: { $0.isDone || $0.outcome == .stopped }) {
                 Button {
                     showDetails = true

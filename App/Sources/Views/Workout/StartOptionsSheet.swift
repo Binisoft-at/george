@@ -143,7 +143,7 @@ struct StartOptionsSheet: View {
                                 if let note = alternative.note {
                                     Text(note)
                                         .font(.caption)
-                                        .foregroundStyle(.secondary)
+                                        .foregroundStyle(Ink.secondary)
                                 }
                             }
                         }
@@ -169,12 +169,12 @@ struct StartOptionsSheet: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 // A choice, not an action: the chosen week in the primary colour (`Tone.selected`).
                 Image(systemName: stage == row.week ? "checkmark.circle.fill" : "circle")
-                    .foregroundStyle(stage == row.week ? Tone.selected : Color.secondary)
+                    .foregroundStyle(stage == row.week ? Tone.selected : Ink.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 6) {
                         Text("Week \(row.week)")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(Ink.primary)
                         if let badge = PlanText.weekBadge(week: row.week, plan: model.plan) {
                             Text(badge)
                                 .font(.caption2.weight(.semibold))
@@ -190,7 +190,7 @@ struct StartOptionsSheet: View {
                     if !row.summaryLine.isEmpty {
                         Text(row.summaryLine)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .lineLimit(2)
                     }
                 }
@@ -198,7 +198,7 @@ struct StartOptionsSheet: View {
                 if row.seconds > 0 {
                     Text("~\(Int((Double(row.seconds) / 60).rounded())) min")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .monospacedDigit()
                 }
             }
@@ -236,7 +236,7 @@ struct StartOptionsSheet: View {
             if let note = resolution.versionNote {
                 Text(note)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
     }
@@ -262,6 +262,7 @@ struct StartOptionsSheet: View {
                 }
             } label: {
                 Label(startTitle, systemImage: "play.fill")
+                    .onAccentLabel()
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)

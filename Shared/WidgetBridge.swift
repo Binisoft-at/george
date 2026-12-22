@@ -144,6 +144,12 @@ struct WidgetSnapshot: Codable, Hashable {
     /// The templates the Workout widget offers, at most 30, in the order Siri and Shortcuts list them
     /// (the active program's first). Nil from older apps.
     var templates: [Template]? = nil
+    /// The owner chose Quiet for George (Settings → Appearance → George): the widgets show no buddy
+    /// figure. Nil for Compact and Full and from older apps.
+    var buddyQuiet: Bool? = nil
+    /// Today is a rest day, as Today's hero says it (`WatchSnapshot.restDay`): Up Next says so on that
+    /// day and offers no Start. Nil otherwise and from older apps.
+    var restDay: WatchRestDay? = nil
 
     static let fileName = "widgets.json"
     /// As many templates as the snapshot carries.
@@ -360,6 +366,8 @@ extension WidgetSnapshot {
     enum Showing: Equatable {
         case live(Live)
         case done(Done)
+        /// A rest day: why, and the workout that waits (no Start – it's behind the app).
+        case rest(WatchRestDay, next: Workout?)
         case next(Workout)
         case empty
     }
@@ -367,6 +375,7 @@ extension WidgetSnapshot {
     func showing(on date: Date, calendar: Calendar = .current) -> Showing {
         if let live { return .live(live) }
         if let doneToday, doneToday.isOn(date, calendar: calendar) { return .done(doneToday) }
+        if let restDay, restDay.isOn(date, calendar: calendar) { return .rest(restDay, next: next) }
         if let next { return .next(next) }
         return .empty
     }

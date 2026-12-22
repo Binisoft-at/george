@@ -27,7 +27,7 @@ struct StillTrainingBanner: View {
                 .font(.cardTitle)
             Text(message)
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             // Content buttons, not glass: Finish in the accent's label, Continue quiet.
             HStack(spacing: Space.xs) {

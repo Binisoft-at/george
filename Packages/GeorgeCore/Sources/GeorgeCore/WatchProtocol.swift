@@ -505,6 +505,25 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
     }
 }
 
+/// Today is a rest day, as the phone's Today says it (the goal is met, a break week, nothing
+/// scheduled today): the watch and the widgets say so on that day instead of pushing a Start.
+public struct WatchRestDay: Codable, Hashable, Sendable {
+    /// The start of the day it is for; on any other day it says nothing.
+    public var day: Date
+    /// Why, in fragments: "Goal met · 3 of 3 days".
+    public var reason: String
+
+    public init(day: Date, reason: String) {
+        self.day = day
+        self.reason = reason
+    }
+
+    /// True on the day it was written for.
+    public func isOn(_ date: Date, calendar: Calendar = .current) -> Bool {
+        calendar.isDate(day, inSameDayAs: date)
+    }
+}
+
 public struct WatchSnapshot: Codable, Hashable, Sendable {
     public var generatedAt: Date
     public var templates: [WatchTemplate]
@@ -526,6 +545,11 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
     /// When the owner trains, in minutes after midnight (the training reminder's time); nil while
     /// the reminder is off and from older phones. Widgets and complications rank themselves by it.
     public var trainingMinutes: Int?
+    /// The owner chose Quiet for George (Settings → Appearance → George): the watch shows no buddy
+    /// figure. Nil for Compact and Full and from older phones.
+    public var buddyQuiet: Bool?
+    /// Today is a rest day (nil otherwise, while a workout runs and from older phones).
+    public var restDay: WatchRestDay?
 
     /// What this build of George reads.
     public static let currentProtocolVersion = 2
@@ -534,7 +558,8 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
     public var readsSkipSet: Bool { (protocolVersion ?? 0) >= 2 }
 
     public init(generatedAt: Date = Date(), templates: [WatchTemplate], upcoming: [WatchSessionSummary], streak: WatchStreak?, live: WatchLiveState?, unit: WeightUnit, discardedSessionID: UUID? = nil, lastFinished: WatchFinishSummary? = nil,
-                protocolVersion: Int? = WatchSnapshot.currentProtocolVersion, handedOver: WatchHandOver? = nil, trainingMinutes: Int? = nil) {
+                protocolVersion: Int? = WatchSnapshot.currentProtocolVersion, handedOver: WatchHandOver? = nil, trainingMinutes: Int? = nil,
+                buddyQuiet: Bool? = nil, restDay: WatchRestDay? = nil) {
         self.generatedAt = generatedAt
         self.templates = templates
         self.upcoming = upcoming
@@ -546,6 +571,8 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
         self.protocolVersion = protocolVersion
         self.handedOver = handedOver
         self.trainingMinutes = trainingMinutes
+        self.buddyQuiet = buddyQuiet
+        self.restDay = restDay
     }
 }
 

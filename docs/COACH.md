@@ -87,7 +87,7 @@ Each set goes **ready → working → resting**:
 
 | Phase | Bottom bar | Ring |
 |---|---|---|
-| **Ready** | NOW + exercise, set 2 of 4; “+0:23” once the rest is over; round **Start** | time since the last set, accent → orange → red against the planned rest |
+| **Ready** | NOW + exercise, set 2 of 4; “+0:23” once the rest is over; round **Start** | time since the last set, accent → amber → red against the planned rest |
 | **Working** | SET IN PROGRESS + the set time, or the hold / phase countdown in green; round **Done** | a timed set (warm-up bike, plank) counts down and ticks itself off at zero; a rep set shows how long it's going |
 | **Resting** | REST · UP NEXT + what's next, the rest left in teal, −15 s / +15 s; **Start** skips the rest | the rest countdown (teal) |
 
@@ -151,7 +151,7 @@ With every set done the bar is one full-width **Finish Workout** (an empty worko
 *Add Exercise*). The first state is GET READY, never “+0:00”.
 
 **Lateness** (the waiting number and its ring, after the planned rest): the accent up to the
-slack, orange past it, red only past the slack + 90 s. The slack follows the day's pace: calm
+slack, amber past it (never orange, the action colour – 1.6), red only past the slack + 90 s. The slack follows the day's pace: calm
 90 s, normal 30 s, full energy 15 s (`CoachIntensity.paceSlack`,
 `LiveWorkoutController.lateness(waiting:)`). The coach bar never turns red for a set that's just
 a little late.
@@ -328,19 +328,26 @@ mode first and works out the best weights at the first weighted tick. A tick sen
 Screen one update and writes where the workout stands once (`syncLive` runs once per main-actor turn).
 Then **full screen** (v4, `FinishCelebrationView`) – on the iPhone it crossfades in the same cover
 as live mode (v9, `LiveCoverRoot`), so Today never flashes in between; the Lock Screen card turns
-into “Workout saved · 52 min · 18 sets · 2 records”. A moving George-blue mesh (in dark mode a warm
-dusk – espresso, copper, amber – with an amber ring, 1.4),
-the ring fills up, check (or trophy) springs in with confetti, the numbers count up, records light up
-in gold, the muscles worked in a warm heat ramp on a solid body (never an X-ray look), and a line that fits the workout (`FinishQuote` – written for
-George: records, low-energy days, streaks, stopping early, long sessions). Then View Workout,
-"update the template?", and at the bottom **Done** (the accent) beside a clear-glass **Share**. Celebrations *Subtle* drops the confetti, *None* shows it all at once
-without animation.
+into “Workout saved · 52 min · 18 sets · 2 records”. Since 1.6 the finish is calm, by the Unison
+Buddy handbook: it follows the app's light or dark appearance on plain cards, and everything shows at
+once. George (88 pt in Compact, 108 pt in Full, none in Quiet) stands on a soft orange glow, and once
+the save is confirmed he lifts once (under a second; not with Reduce Motion or Celebrations *None*),
+with “Your workout is saved.” If the save didn't go through, the screen says so instead, without
+George's line or records. Sets still missing a
+value show as “N sets are missing a value”, with *Add Values*, which opens the workout in Edit; you can
+also leave them open. Then the numbers, how they compare with last time, records in gold (only those
+the saved workout set, `StatsEngine.newRecords`), the muscles worked in a warm heat ramp on a solid
+body (never an X-ray look), and a line that fits the workout (`FinishQuote` – written for George:
+records, low-energy days, streaks, stopping early, long sessions; never "push through"). Then View
+Workout, "update the template?", and at the bottom **Done** (the accent) beside a clear-glass
+**Share**.
 
-**Share** (v4): a picture – *Ember* (warm espresso to copper with amber light, the default since
-1.4), *Midnight* (George's dark blue) or *Clean* (white), as a post (4:5,
-1080 × 1350) or story (9:16, 1080 × 1920): the George mark, date, title, time / sets / lifted, the
-body map (a warm heat ramp on the dark styles, blue on Clean), top lifts, a record in gold, the streak. Only the picture is shared.
-The routine PDF uses the same palette (`BrandPalette`). Finished workouts show an overview at the top
+**Share** (v4): a picture – *Orange* (George's deep orange, the default), *Navy* (the handbook's navy)
+or *Light* (white paper), as a post (4:5,
+1080 × 1350) or story (9:16, 1080 × 1920): George's tile, date, title, time / sets / lifted, the
+body map (a warm heat ramp on Orange and Navy, peach to deep orange on Light), top lifts, a record in
+gold, the streak. Only the picture is shared.
+The routine PDF uses the same palette (`BrandPalette`), with a deep orange band and George's tile. Finished workouts show an overview at the top
 of their page (`RecapOverviewSection`); Share is in that page's toolbar.
 
 ## Energy over the weeks

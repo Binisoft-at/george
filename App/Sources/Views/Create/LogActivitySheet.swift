@@ -93,7 +93,7 @@ struct LogActivitySheet: View {
                             .padding(.vertical, 10)
                             .frame(minHeight: 52)
                             // Selected: the inverted selection fill, so the accent stays the action.
-                            .foregroundStyle(preset == option ? Tone.selectedLabel : Color.primary)
+                            .foregroundStyle(preset == option ? Tone.selectedLabel : Ink.primary)
                             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(preset == option ? Tone.selected : Color.secondary.opacity(0.12)))
                         }
                         .buttonStyle(.plain)
@@ -115,7 +115,7 @@ struct LogActivitySheet: View {
                         Text("Effort")
                         Spacer()
                         Text("\(effort) · \(effortLabel)")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .monospacedDigit()
                     }
                     Slider(value: Binding(get: { Double(effort) }, set: { effort = Int($0.rounded()); effortTouched = true }), in: 1...10, step: 1)
@@ -212,12 +212,14 @@ struct LogActivitySheet: View {
         }
     }
 
+    /// The effort's words in the contrast-safe status text colours (amber, never orange: that's the
+    /// action's); the middle of the scale stays the ink.
     private var effortColor: Color {
         switch effort {
-        case 1...3: return .green
-        case 4...6: return .yellow
-        case 7...8: return .orange
-        default: return .red
+        case 1...3: return Tone.goodText
+        case 4...6: return Ink.primary
+        case 7...8: return Tone.cautionText
+        default: return Tone.badText
         }
     }
 }

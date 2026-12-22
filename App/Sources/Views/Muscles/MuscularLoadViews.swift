@@ -30,7 +30,7 @@ struct LoadGauge: View {
                         .frame(width: max(height, high - low))
                         .offset(x: low)
                 }
-                // The card's own ground: a hole in pure black would look cold on the warm dark card.
+                // The card's own ground: a hole in pure black would look out of place on the navy card.
                 Circle()
                     .fill(Ground.card)
                     .overlay(Circle().stroke(point.status.color, lineWidth: 3))
@@ -74,12 +74,12 @@ struct MuscularLoadCard: View {
                 if point.showsRatio {
                     Text(point.detailLine)
                         .font(.caption.weight(.medium))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .monospacedDigit()
                 }
                 Text(point.explanation)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .multilineTextAlignment(.leading)
                 // Mac: other sports from Apple Health aren't here (load and freshness can be lower).
@@ -112,14 +112,14 @@ struct LoadHeadline: View {
                 }
                 Text(point.headlineCaption)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             Spacer(minLength: 4)
             if point.status != .calibrating {
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("Optimal")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                     Text(point.bandText)
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
@@ -162,18 +162,18 @@ struct MuscularLoadDetailView: View {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     Text(shown.day.formatted(.dateTime.weekday(.wide).day().month(.wide)))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                     LoadHeadline(point: shown)
                     LoadGauge(point: shown, maxValue: max(summary.gaugeMax, shown.acute * 1.15))
                     if shown.showsRatio {
                         Text(shown.detailLine)
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .monospacedDigit()
                     }
                     Text(shown.explanation)
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 .padding(.vertical, Space.xxs)
             }
@@ -213,7 +213,7 @@ struct MuscularLoadDetailView: View {
                         .frame(width: 90, height: 8)
                         Text("\(count) \(count == 1 ? "day" : "days")")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .monospacedDigit()
                             .frame(minWidth: 60, alignment: .trailing)
                     }
@@ -226,7 +226,7 @@ struct MuscularLoadDetailView: View {
                         Circle().fill(status.color).frame(width: 10, height: 10).padding(.top, 5)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(status.displayName).font(.subheadline.weight(.semibold))
-                            Text(status.explanation).font(.caption).foregroundStyle(.secondary)
+                            Text(status.explanation).font(.caption).foregroundStyle(Ink.secondary)
                         }
                     }
                 }
@@ -281,7 +281,7 @@ struct LoadHistoryChart: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(point.day.formatted(.dateTime.day().month(.abbreviated)))
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                             Text(point.showsRatio ? "\(point.percentOfUsual) % · \(point.status.displayName)" : "\(Int(point.acuteSets.rounded())) sets · \(point.status.displayName)")
                                 .font(.caption.weight(.semibold))
                         }

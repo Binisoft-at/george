@@ -32,7 +32,7 @@ struct TodayGlanceRow: View {
         } else {
             Label("Energy and recovery show up here after your first workout.", systemImage: "sparkles")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .padding(.horizontal, Space.xxs)
         }
     }

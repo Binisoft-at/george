@@ -1,0 +1,86 @@
+# George 1.6 – plan: George becomes "Your Gym Buddy"
+
+A short plan, as the Binisoft handbook asks for. Source: the Unison Buddy Design System v1.0 (22.12.2026), and
+George's handoff package in particular. 1.6 applies it to the existing app. The navigation, data model, flows and
+the 1.5 "glance first" layout all stay; only the look, the buddy and the voice change.
+
+## 1. What is fixed by the handbook
+
+- George is the orange capsule buddy: a cream headband, dark capsule eyes, a small closed smile, and a dark
+  violet dumbbell on the picture's right. He is never mirrored, and his body never changes with performance.
+- **Calm clarity, personal company.** Data and direct input come first. The buddy adds at most a short line and a
+  small figure, at about 5–12 % of a data page.
+- Character colour and action colour are separate. The orange body is never text or a button fill.
+- George praises clean logging and sensible decisions, rests and adjustments included. He never pushes through
+  pain, illness or clear exhaustion, never calls a rest day weak, never celebrates an unconfirmed record, and never
+  raises load just because of a chat answer.
+
+## 2. Tokens (all platforms)
+
+| Role | Light | Dark |
+|---|---|---|
+| Page ground | #F8F7F4 | #111727 |
+| Card | #FFFFFF | #1B2438 |
+| Raised | #EFEEE9 | #25314A |
+| Ink (primary text) | #17213B | #F5F7FC |
+| Secondary text | #526078 | #B8C2D6 |
+| Action (accent fill and accent text) | #AE4018 | #FFB38C |
+| Label on an action fill | #FFFFFF | #17213B |
+| Brand (decoration only) | #D85D30 | #D85D30 |
+| Success text | #17653F | #8DDAB0 |
+| Attention text (late, caution) | #825500 | #F1CD79 |
+| Error text | #AD2636 | #FFABB4 |
+| Info text | #2459AE | #A8C8FF |
+
+- Rest stays teal and the running work clock stays green. The flame stays the streak's and gold stays records'.
+- The orange action replaces the 1.5 blue. Late is amber, never orange, so it can't be mistaken for an action.
+- The dark mode is the handbook's navy. It replaces the 1.4 warm brown.
+- Radii stay at 24 (card) and 16 (small surfaces, buttons). Page margin is 20, card padding 16–20.
+- System text styles and Dynamic Type stay. Numbers use tabular figures.
+- The watch keeps its black ground and uses the dark tokens.
+
+## 3. The buddy in the app
+
+- **Asset:** `GeorgeBuddy` is the approved family reference's George tile (row 2, column 3 of
+  `APPROVED_BUDDY_FAMILY.png`), cut out with transparent rounded corners: `george-buddy.png` 99 × 88 px, @2x
+  198 × 176, @3x 297 × 264, sRGB with alpha, identical in the app, watch and widget catalogs. It is sharp up to
+  about 88 pt and is never drawn above 120 pt. It is an interim asset: the handbook's front master and turnaround
+  are still to be produced, and then only these files change.
+- **App icon:** the owner's "George AppIcon Original v1.0" (an opaque, square 1024 px PNG from the approved family
+  art) is used unchanged for iOS and the watch; the system applies its own mask. The Mac icon is the same file in
+  the usual 824 px rounded square with a soft shadow, in the Mac sizes. The old blue butler is gone.
+- **Presence** (Settings → Appearance → George): *Full*, *Compact* (the default) or *Quiet*. Quiet removes the
+  figure and George's lines, and leaves the plain facts.
+- **Components** (`Buddy.swift`):
+  - `BuddyAvatar` (24–120 pt): decorative, hidden from VoiceOver;
+  - `BuddyCard`: an invitation, reflection, celebration or needs-information card. It has one or two sentences
+    and at most one primary and one secondary action, and its text grows;
+  - `BuddyEmptyState`;
+  - `CompletionFeedback`: one short gesture of at most 0.9 s, after a confirmed save only, and static with
+    Reduce Motion.
+- **Where George appears:**
+  - Today's hero: a small avatar and one invitation line, with a running workout always first;
+  - the welcome and onboarding pages (full);
+  - the empty lists;
+  - the finish screen ("Your workout is saved.", plus "N sets are missing a value", which you can add or leave
+    open);
+  - Settings → About;
+  - the watch Home card and finish summary;
+  - the Up Next widget's done and rest states.
+- **Where George never appears:** the live set entry, the rest timer, the keyboard, the watch live pages, the Live
+  Activity, and the complications.
+- **Voice** (`BuddyCopy` in GeorgeCore, with tests): English, direct, short and supportive. The finish quotes are
+  rewritten: no "low battery, full effort", no "the weights don't care how you felt".
+
+## 4. Not in this step
+
+- A high-resolution icon master and dark, tinted or watch-specific icon variants: the delivered file is an upscale
+  of the ≈300 px original, and on the watch's round mask the second spark at the top right is cut slightly.
+- No AI buddy, chat or BuddySheet. The handbook's stages 3–4 need an owner decision and a provider.
+- Motion beyond the single finish gesture.
+
+## 5. Check and release
+
+1. Run the core tests (Linux), including new `BuddyCopy` tests.
+2. Push to main. CI builds macOS and iOS (watch and widgets included) and takes the screenshots.
+3. Visual check of light, dark, large text and Quiet. Then version 1.6.0, and TestFlight once CI is green.

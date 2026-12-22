@@ -50,7 +50,7 @@ struct ReorderBlocksSheet: View {
             if showsSection, let section = block.section {
                 Text(section)
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             HStack(spacing: 8) {
                 if block.items.count > 1 {
@@ -65,12 +65,12 @@ struct ReorderBlocksSheet: View {
             if block.items.count == 1, let item = block.items.first {
                 Text(item.prescription(unit: store.unit))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(1)
             } else {
                 Text(block.style.displayName)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
         .padding(.vertical, 2)

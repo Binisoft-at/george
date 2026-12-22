@@ -1766,11 +1766,18 @@ final class LiveWorkoutController {
     }
 
     /// A done set heavier than any before for its exercise. Cardio phases are no exercises (no "New
-    /// best"), and a calm flow has no records.
+    /// best"), and a calm flow has no records. Only a set logged in full counts: one still missing its
+    /// reps (or time, or distance) is never celebrated as a record.
     private func isRecord(_ set: WorkoutSet, in item: WorkoutItem) -> Bool {
         guard !isFlow, item.isExerciseItem, let weight = set.effectiveWeight, weight > 0, set.kind != .warmup,
               let best = currentBestWeights()[item.exerciseKey] else { return false }
-        return weight > best
+        let isLogged: Bool
+        switch item.mode {
+        case .reps: isLogged = (set.effectiveReps ?? 0) > 0
+        case .time: isLogged = (set.effectiveSeconds ?? 0) > 0
+        case .distance: isLogged = (set.effectiveMeters ?? 0) > 0
+        }
+        return isLogged && weight > best
     }
 
     private func celebrate(afterSetAt ref: WorkoutContent.SetRef) {
@@ -1817,7 +1824,7 @@ final class LiveWorkoutController {
             VoiceCoach.shared.say(CoachScript.exerciseDone(item), cue: .exerciseDone)
         } else if !halfwayAnnounced, content.completedSets * 2 >= max(1, content.totalSets), content.totalSets >= 6 {
             halfwayAnnounced = true
-            moment = Celebration(kind: .halfway, title: "Halfway there", subtitle: "\(content.completedSets) of \(content.totalSets) sets", symbol: "flame.fill")
+            moment = Celebration(kind: .halfway, title: "Halfway there", subtitle: "\(content.completedSets) of \(content.totalSets) sets", symbol: "circle.lefthalf.filled")
             VoiceCoach.shared.say("Halfway there.", cue: .progress)
         } else if let cheer = CoachScript.cheer(streak: pace.onTimeStreak, seed: completionPulse) {
             VoiceCoach.shared.say(cheer, cue: .motivation, priority: .low)
@@ -2067,7 +2074,8 @@ final class LiveWorkoutController {
         clearOffPlan()
         Haptics.heavy()
         VoiceCoach.shared.moveOn(to: dropID)
-        VoiceCoach.shared.say("Down to \(Format.number(unit.fromKilograms(newWeightKg))) \(unit == .kg ? "kilos" : "pounds"). Keep going.",
+        // The weight only: the drop set is the lifter's call, George doesn't push it.
+        VoiceCoach.shared.say("Down to \(Format.number(unit.fromKilograms(newWeightKg))) \(unit == .kg ? "kilos" : "pounds") for the drop set.",
                               cue: .setUp, context: dropID, priority: .high)
         AppLog.info("Dropped weight mid-set (\(repsDone) reps done)", category: "workout")
         persist()
@@ -2692,10 +2700,15 @@ final class LiveWorkoutController {
         #else
         detach(activitySummary: saved)
         #endif
-        Haptics.success()
+        // No success gesture before the save is confirmed (the store's last save went through).
+        let saveConfirmed = store.lastSaveError == nil
+        if saveConfirmed { Haptics.success() } else { Haptics.warning() }
         VoiceCoach.shared.stop()
         if showSummary {
-            VoiceCoach.shared.say("Workout complete! \(Int((finished.duration / 60).rounded())) minutes, \(finished.completedSets) sets. Well done.", cue: .summary, priority: .high)
+            // Said only once the save went through, in George's words ("Your workout is saved.").
+            if saveConfirmed {
+                VoiceCoach.shared.say("\(BuddyCopy.workoutSaved) \(Int((finished.duration / 60).rounded())) minutes, \(finished.completedSets) sets. Well done.", cue: .summary, priority: .high)
+            }
             #if os(macOS)
             // The Mac shows it as a sheet once the live window has closed.
             try? await Task.sleep(nanoseconds: 650_000_000)
@@ -2998,7 +3011,17 @@ final class LiveWorkoutController {
         return WatchSnapshot(templates: watchTemplates, upcoming: upcoming, streak: watchStreak, live: liveState(), unit: unit,
                              discardedSessionID: lastDiscardedSessionID, lastFinished: lastFinished,
                              handedOver: watchOnlyLink?.handOver,
-                             trainingMinutes: ReminderScheduler.isEnabled ? ReminderScheduler.minutesAfterMidnight : nil)
+                             trainingMinutes: ReminderScheduler.isEnabled ? ReminderScheduler.minutesAfterMidnight : nil,
+                             // Quiet reaches the watch and the widgets: no George there either.
+                             buddyQuiet: BuddyPresence.current == .quiet ? true : nil,
+                             restDay: glanceRestDay())
+    }
+
+    /// Today's rest day for the watch and the widgets – none while a workout runs here or elsewhere.
+    private func glanceRestDay() -> WatchRestDay? {
+        guard session == nil, workoutOnOtherDevice == nil,
+              let reason = store.glanceRestReason(healthEntries: health.externalWorkouts) else { return nil }
+        return WatchRestDay(day: store.calendar.startOfDay(for: Date()), reason: reason)
     }
 
     func syncWatch() {

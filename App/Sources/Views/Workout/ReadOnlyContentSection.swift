@@ -35,7 +35,7 @@ struct ReadOnlyContentSection: View {
                         .font(.headline)
                     Text(state.message)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             } icon: {
                 Image(systemName: state == .unreadable ? "exclamationmark.triangle.fill" : "lock.fill")
@@ -78,7 +78,7 @@ struct ReadOnlyContentSection: View {
                 .font(.body.weight(.semibold))
             Text(item.prescription(unit: store.unit))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
         }
     }
 }

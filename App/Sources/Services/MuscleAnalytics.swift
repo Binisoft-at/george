@@ -576,9 +576,9 @@ enum MusclePalette {
     /// Words in a load colour, readable on the card background.
     static func loadText(_ status: LoadStatus) -> Color {
         switch status {
-        case .calibrating: return .secondary
+        case .calibrating: return Ink.secondary
         case .detraining: return Tone.cautionText
-        case .peaking: return .primary
+        case .peaking: return Ink.primary
         case .maintaining: return Tone.calmText
         case .productive: return Tone.goodText
         case .fatigued: return Tone.cautionText

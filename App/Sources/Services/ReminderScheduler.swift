@@ -7,7 +7,8 @@ import UserNotifications
 
 /// Settings → Streak → Reminders (iPhone/iPad, off by default): a reminder on training days – days
 /// with a planned workout or a template scheduled on that weekday – at the chosen time, and one
-/// "streak at risk" reminder on the last day the weekly goal can still be reached.
+/// "Your week" reminder on the last day the weekly goal can still be reached (GeorgeCore
+/// `ReminderPlanner`: the fact and an easy way to it, no pressure).
 /// Rescheduled whenever the data changes and when the app goes to the background.
 @MainActor
 enum ReminderScheduler {

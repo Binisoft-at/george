@@ -34,7 +34,8 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
 - **Smart Trainer** — switch it on and every exercise starts with a recommendation: weight, reps, sets
   and set type for today, from rules the AI that wrote your program sends back, your history, your
   energy and the load your muscles carry. One tap applies it ([docs/SMART_TRAINER.md](docs/SMART_TRAINER.md)).
-- **Finish & share** — confetti, counting stats, records, muscles worked and a share picture.
+- **Finish & share** — "Your workout is saved." once it is, the numbers, records (only once saved),
+  muscles worked, sets still missing a value (add them or leave them open) and a share picture.
 - **Energy** — a one-tap check-in, weekly patterns, a rhythm if you have one, links with workouts,
   sleep and HRV (Apple Health).
 - **Exercise library** — 1,172 exercises: the public-domain [free-exercise-db](https://github.com/yuhonas/free-exercise-db)
@@ -64,10 +65,26 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   with targets for your age, experience and goal ("Optimal for You", with sources).
 - **Sync** — SwiftData + iCloud (CloudKit private database). Free, no account, works like Notes. Settings
   shows the sync status and explains where the data lives.
-- **Design** — native SwiftUI on iOS/macOS 26 with Liquid Glass controls, light/dark/system themes. One
-  design language across every screen: hero cards in the workout's own colour that carries into live
-  mode, big rounded numbers, calm cards that lift off the page, springy motion that respects Reduce
-  Motion, and Dynamic Type all the way up (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#design-language)).
+- **Design** — native SwiftUI on iOS/macOS 26 with Liquid Glass controls, light/dark/system themes, on
+  the Unison Buddy design system: one action orange, warm paper in light mode and navy in dark mode.
+  One design language across every screen: hero cards in the workout's own colour that carries into
+  live mode, big rounded numbers, calm cards that lift off the page, springy motion that respects
+  Reduce Motion, and Dynamic Type all the way up (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#design-language)).
+
+### New in 1.6
+
+- **George, your gym buddy**: George is the orange buddy with the cream headband and the dumbbell.
+  He stays small and still and keeps to a short line: on Today's hero, the welcome pages, the empty
+  lists, the finish ("Your workout is saved."), Settings → About, the watch's Home and finish, and
+  the Up Next widget's done and rest days. Never during your sets or rests.
+- **Presence** (Settings → Appearance → George): Full, Compact (the default) or Quiet. Quiet takes
+  the figure and George's lines away everywhere, the watch and widgets included, and keeps the facts.
+- **New look**: the action orange replaces the blue, dark mode is navy, late is amber, and the app
+  icon is George.
+- **Watch live pages**: full height, as in the Workout app: no back button or title over your set,
+  only the clock; a done set reads navy on orange, late reads amber.
+- **Calmer words**: no pressure, no guilt. Rest days are part of training, nothing pushes through
+  pain or exhaustion, and a record is celebrated only once it's saved.
 
 ### New in 1.4
 
@@ -80,8 +97,8 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   recover from; one tap applies it ([docs/SMART_TRAINER.md](docs/SMART_TRAINER.md)).
 - **Last time's weights**: the next workout starts at the weights you lifted last time (deload and
   test weeks keep the plan's), and every working set still to do shows your best weight for its reps.
-- **Warm dark mode**: espresso grounds instead of black, amber and ember light, a dusk finish
-  screen, an Ember share picture and solid body figures.
+- **Warm dark mode**: espresso grounds instead of black and solid body figures (the grounds became
+  the handbook's navy in 1.6).
 - **Thalia 1.12**: training and cardio minutes per day, and free workouts by kind
   ([docs/THALIA.md](docs/THALIA.md)).
 - **Heart rate on the watch** (1.4.1): clock, heart rate and kcal on every live page; rest, hold and

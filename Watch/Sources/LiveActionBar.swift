@@ -2,8 +2,8 @@ import SwiftUI
 import GeorgeCore
 
 /// The live pages' floating bottom bar (Liquid Glass, as floating controls are): Edit leading, the
-/// page's one primary action in the brand colour in the centre, and +15 while resting or Skip while
-/// a cardio phase runs trailing.
+/// page's one primary action in the action colour in the centre, and +15 while resting or Skip while
+/// a cardio phase runs trailing. George never appears on the live pages.
 struct LiveActionBar: ToolbarContent {
     let live: WatchLiveState
     /// The moment the page shows (its timeline's date): whether a rest or a phase runs.
@@ -65,10 +65,12 @@ private struct LivePrimaryButton: View {
         Button {
             perform(next)
         } label: {
+            // Navy on the peach tint: the system's white wouldn't read on it.
             Label(Self.title(next), systemImage: Self.symbol(next))
                 .labelStyle(.titleAndIcon)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                .foregroundStyle(Color.onBrand)
         }
         .buttonStyle(.glassProminent)
         .tint(Color.brand)

@@ -34,7 +34,7 @@ struct SmartTrainerView: View {
                 Toggle(isOn: Binding(get: { extras.smartTrainerEnabled },
                                      set: { value in store.updateSettings { $0.extras.smartTrainerEnabled = value } })) {
                     // One short word beside the switch: "where" is the footer's first words.
-                    Label { Text("Recommendations") } icon: { Image(systemName: "sparkles").foregroundStyle(Color.secondary) }
+                    Label { Text("Recommendations") } icon: { Image(systemName: "sparkles").foregroundStyle(Ink.secondary) }
                 }
             } footer: {
                 Text("In a live workout, each exercise starts with a suggested weight, reps and sets for today – from your history, energy and muscular load. Apply it with one tap or keep the plan.")
@@ -71,7 +71,7 @@ struct SmartTrainerView: View {
                         ForEach(outcome.warnings, id: \.self) { warning in
                             Text(warning)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         }
                     }
                 }
@@ -187,18 +187,18 @@ private struct CoachRuleRow: View {
                         .font(.caption2.weight(.semibold))
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(Color.secondary.opacity(0.15), in: Capsule())
+                        .background(Ground.raised, in: Capsule())
                         .accessibilityLabel("Only in workout \(key)")
                 }
             }
             Text(summary)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             if let note = rule.note, !note.isEmpty {
                 Text(note)
                     .font(.caption)
                     .italic()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
         .accessibilityElement(children: .combine)

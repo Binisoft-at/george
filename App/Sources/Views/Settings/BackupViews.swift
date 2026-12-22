@@ -148,7 +148,7 @@ struct AutomaticBackupsView: View {
             Section {
                 if entries.isEmpty {
                     Text("No automatic backups yet.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 ForEach(entries) { entry in
                     Button {
@@ -156,10 +156,10 @@ struct AutomaticBackupsView: View {
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(entry.date.formatted(date: .abbreviated, time: .shortened))
-                                .foregroundStyle(Color.primary)
+                                .foregroundStyle(Ink.primary)
                             Text("\(entry.reason.capitalized) · \(ByteCountFormatter.string(fromByteCount: Int64(entry.size), countStyle: .file))")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         }
                     }
                 }
@@ -292,8 +292,9 @@ struct RestorePreviewView: View {
 
             if let note = currentCaution()?.note {
                 Section {
+                    // Attention is amber text, never orange (the action colour).
                     Label(note, systemImage: "exclamationmark.icloud")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Tone.cautionText)
                 }
             }
 
@@ -306,11 +307,13 @@ struct RestorePreviewView: View {
                         restore()
                     }
                 } label: {
+                    // The page's one primary, its label in the colour for the accent fill.
                     Label("Restore", systemImage: "clock.arrow.circlepath")
                         .frame(maxWidth: .infinity)
                         .font(.headline)
+                        .onAccentLabel()
                 }
-                .buttonStyle(.glassProminent)
+                .primaryActionStyle()
                 .disabled(!plan.changesSomething(includingChanged: includeChanged))
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())

@@ -225,7 +225,7 @@ struct StatsView: View {
             if model.lifts.isEmpty {
                 Text("Do an exercise at least twice in this range to see whether it's going up.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             ForEach(model.lifts) { trend in
                 Button {
@@ -259,16 +259,16 @@ struct StatsView: View {
                                 .foregroundStyle(Tone.record)
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading) {
-                                Text(record.exerciseName).foregroundStyle(.primary)
+                                Text(record.exerciseName).foregroundStyle(Ink.primary)
                                 Text(record.date.formatted(date: .abbreviated, time: .omitted))
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Ink.secondary)
                             }
                             Spacer()
                             Text(record.detail(unit: unit))
                                 .font(.headline)
                                 .monospacedDigit()
-                                .foregroundStyle(.primary)
+                                .foregroundStyle(Ink.primary)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -370,7 +370,7 @@ extension GlanceTile {
         var change: GlanceDelta?
         if let delta {
             let arrow = delta.sign > 0 ? "arrow.up.right" : (delta.sign < 0 ? "arrow.down.right" : "equal")
-            let tone: Color = delta.sign > 0 && !delta.isPartial ? Tone.goodText : .secondary
+            let tone: Color = delta.sign > 0 && !delta.isPartial ? Tone.goodText : Ink.secondary
             change = (text: delta.text, symbol: arrow, tone: tone)
         }
         self.init(title: title, value: value, symbol: symbol, meta: detail, delta: change)
@@ -390,12 +390,12 @@ struct LiftTrendRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(trend.exerciseName)
                     .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Ink.primary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("\(measureTitle) \(format(trend.last)) · \(trend.sessions)×")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
             }
@@ -415,7 +415,7 @@ struct LiftTrendRow: View {
             }
             .font(.subheadline.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(change.sign > 0 ? Tone.goodText : Color.secondary)
+            .foregroundStyle(change.sign > 0 ? Tone.goodText : Ink.secondary)
             .lineLimit(1)
             .frame(minWidth: 56, alignment: .trailing)
             .layoutPriority(1)
@@ -477,13 +477,13 @@ struct Sparkline: View {
         Chart {
             ForEach(points) { point in
                 LineMark(x: .value("Date", point.date), y: .value("Value", point.value))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.monotone)
             }
             if let last = points.last {
                 PointMark(x: .value("Date", last.date), y: .value("Value", last.value))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .symbolSize(24)
             }
         }
@@ -517,8 +517,9 @@ struct WorkoutDaysChart: View {
     private func fill(_ state: WeekGoalState) -> Color {
         switch state {
         case .reached: return Tone.accent
-        // Light below the goal, but still 3:1 on the warm dark card.
-        case .below: return Color.dynamic(light: "#ABCBFF", dark: "#2F64B5")
+        // A lighter step of the action orange below the goal: 3 : 1 on the white card and on the navy
+        // card in dark mode. The dashed goal rule, not the colour alone, says whether a week reached it.
+        case .below: return Color.dynamic(light: "#DC7A4A", dark: "#A8653F")
         case .onBreak: return Color.gray.opacity(0.5)
         }
     }
@@ -557,12 +558,12 @@ struct WorkoutDaysChart: View {
                     )
                     .interpolationMethod(.stepCenter)
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(Ink.secondary)
                 }
             } else if let goal = distinctGoals.first {
                 RuleMark(y: .value("Goal", goal))
                     .lineStyle(StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             if let selection, let week = weeks.first(where: { Calendar.current.isDate($0.weekStart, equalTo: selection, toGranularity: .weekOfYear) }) {
                 RuleMark(x: .value("Selected", week.weekStart, unit: .weekOfYear))
@@ -591,13 +592,13 @@ struct WorkoutDaysChart: View {
         return VStack(alignment: .leading, spacing: 2) {
             Text(onBreak ? date + " · Break week" : date)
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             Text("\(week.effectiveDays) days\(week.effectiveDays > week.workoutDays ? " (rescue counts double)" : "") · \(week.sessions) workouts")
                 .font(.caption.weight(.semibold))
             if showsUnits {
                 Text(week.units.breakdownText)
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
         .padding(Space.xs)
@@ -688,7 +689,7 @@ struct KindChart: View {
                     Text(Format.minutes(row.minutes * 60))
                 }
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             }
         }
         .chartXAxis(.hidden)

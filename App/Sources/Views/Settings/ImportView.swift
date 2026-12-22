@@ -94,11 +94,13 @@ struct ImportView: View {
                     Button {
                         startImport()
                     } label: {
+                        // The page's one primary, its label in the colour for the accent fill.
                         Label(importTitle(plan), systemImage: "square.and.arrow.down.fill")
                             .frame(maxWidth: .infinity)
                             .font(.headline)
+                            .onAccentLabel()
                     }
-                    .buttonStyle(.glassProminent)
+                    .primaryActionStyle()
                     .disabled(!plan.canApply)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
@@ -152,12 +154,12 @@ struct ImportView: View {
             if let line = notesLine(action.notes) {
                 Label(line, systemImage: "note.text")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             if action.staysArchived {
                 Label("The program stays archived", systemImage: "archivebox")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             ForEach(action.templates, id: \.importedIndex) { template in
                 workoutRow(template, workout: imported.workouts[template.importedIndex], weekCount: imported.plan?.weekCount)
@@ -165,14 +167,14 @@ struct ImportView: View {
             if !action.kept.isEmpty {
                 Label("Kept (not in the file): " + action.kept.joined(separator: ", "), systemImage: "checkmark.circle")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             if !action.refreshSessions.isEmpty {
                 let count = action.refreshSessions.count
                 Label(count == 1 ? "1 planned workout gets the new plan" : "\(count) planned workouts get the new plan",
                       systemImage: "calendar.badge.clock")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         } header: {
             Label(imported.name, systemImage: "folder.fill")
@@ -190,11 +192,11 @@ struct ImportView: View {
                     .foregroundStyle(what.isNew ? Tone.goodText : Tone.cautionText)
                 Text(contentLine(workout, weekCount: weekCount))
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 if action.keptLoads > 0 {
                     Text(action.keptLoads == 1 ? "Kept 1 load you set" : "Kept \(action.keptLoads) loads you set")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
         }
@@ -219,9 +221,10 @@ struct ImportView: View {
         if !plan.warnings.isEmpty {
             Section("Warnings") {
                 ForEach(Array(plan.warnings.enumerated()), id: \.offset) { _, warning in
+                    // Attention is amber text, never orange (the action colour).
                     Label(warning.text, systemImage: "exclamationmark.triangle")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Tone.cautionText)
                 }
             }
         }
@@ -229,7 +232,7 @@ struct ImportView: View {
             Section {
                 Label("Ignored columns: " + result.ignoredColumns.joined(separator: ", "), systemImage: "info.circle")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             } footer: {
                 if let note = result.ignoredColumnsNote { Text(note) }
             }

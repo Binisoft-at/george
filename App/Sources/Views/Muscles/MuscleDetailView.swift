@@ -33,17 +33,17 @@ struct MuscleDetailView: View {
                         Label(freshness.isCalibrating ? "\(freshness.status.displayName) · calibrating" : freshness.status.displayName,
                               systemImage: freshness.status.symbol)
                             .font(.headline)
-                            .foregroundStyle(freshness.isCalibrating ? Color.secondary : freshness.status.textColor)
+                            .foregroundStyle(freshness.isCalibrating ? Ink.secondary : freshness.status.textColor)
                         Text(freshness.readyText)
                             .font(.subheadline)
                         if let last = freshness.lastTrained {
                             Text("Last trained \(last.formatted(.relative(presentation: .named)))")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         } else {
                             Text("Not trained yet")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         }
                     }
                     Spacer(minLength: 0)
@@ -68,7 +68,7 @@ struct MuscleDetailView: View {
                 let status = TargetStatus(thisWeek, target: profile.weeklySets)
                 Label(weeklyVerdict(thisWeek, target: profile.weeklySets), systemImage: status == .below ? "arrow.up.circle" : (status == .within ? "checkmark.circle.fill" : "exclamationmark.circle"))
                     .font(.subheadline)
-                    .foregroundStyle(status == .below ? Color.primary : status.textColor)
+                    .foregroundStyle(status == .below ? Ink.primary : status.textColor)
             } header: {
                 Text("Sets per week")
             } footer: {
@@ -93,7 +93,7 @@ struct MuscleDetailView: View {
                         if load.current.showsRatio {
                             Text("\(Int(load.current.acuteSets.rounded())) sets · last 7 days · usual ≈ \(Int(load.current.usualSets.rounded())) a week")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                                 .monospacedDigit()
                         }
                     }
@@ -106,7 +106,7 @@ struct MuscleDetailView: View {
             Section("Exercises · last 90 days") {
                 if exercises.isEmpty {
                     Text("No logged sets yet.")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 ForEach(exercises) { share in
                     if let exercise = library.exercise(id: share.exerciseKey) {
@@ -159,10 +159,10 @@ struct MuscleDetailView: View {
             if share.exerciseKey.hasPrefix("sport:") {
                 Label("Apple Health", systemImage: "heart.fill")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             } else {
                 Text("\(Format.number((share.sets * 10).rounded() / 10)) sets")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .monospacedDigit()
             }
         }
@@ -209,7 +209,7 @@ struct RecoveryChart: View {
             RuleMark(x: .value("Now", now))
                 .foregroundStyle(Color.secondary.opacity(0.5))
                 .annotation(position: .top, alignment: .center) {
-                    Text("Now").font(.caption2).foregroundStyle(.secondary)
+                    Text("Now").font(.caption2).foregroundStyle(Ink.secondary)
                 }
         }
         .chartYScale(domain: 0...100)

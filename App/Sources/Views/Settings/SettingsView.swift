@@ -28,6 +28,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.voiceCoach) private var voiceCoach = true
     @AppStorage(Prefs.trainingReminders) private var reminders = false
     @AppStorage(Appearance.storageKey) private var appearanceRaw = Appearance.system.rawValue
+    @AppStorage(Prefs.buddyPresence) private var presence: BuddyPresence = .standard
+    @Environment(LiveWorkoutController.self) private var live
     @State private var exportPayload: ExportPayload?
     @State private var hintsReset = false
 
@@ -39,13 +41,13 @@ struct SettingsView: View {
                     yourTrainingPage
                 } label: {
                     HStack(spacing: Space.s) {
-                        IconTile(symbol: "figure.strengthtraining.traditional", tint: .secondary, size: 44)
+                        IconTile(symbol: "figure.strengthtraining.traditional", tint: Ink.secondary, size: 44)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Your Training")
                                 .font(.headline)
                             Text(trainingSummary(settings))
                                 .font(.subheadline)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                                 .lineLimit(2)
                         }
                     }
@@ -131,7 +133,7 @@ struct SettingsView: View {
                     in: 1...7
                 )
             } footer: {
-                Text("The weekly goal is the number of workout days that keep your streak going. Streak has the rest of its rules.")
+                Text("The weekly goal is the number of workout days that keep your streak going – the days between are for recovery, which is part of training. Streak has the rest of its rules.")
             }
 
             ProfileSettingsSection()
@@ -149,10 +151,10 @@ struct SettingsView: View {
                         .font(.system(.body, design: .monospaced))
                     Text("Preview: \(SessionNamer(pattern: settings.namingPattern, calendar: store.calendar).title(templateName: "UPPER", date: Date(), indexInWeek: 2))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                     Text("Tokens: {W} week · {N} # in week · {T} template · {D} day.month · {DATE} · {WD} weekday")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 Picker("Barbell", selection: $barKg) {
                     ForEach(barChoices(for: settings.unit), id: \.self) { kg in
@@ -190,7 +192,7 @@ struct SettingsView: View {
                 if health.isAvailable {
                     LabeledContent {
                         Text(healthStatus)
-                            .foregroundStyle(health.isAuthorizedToShare ? Tone.goodText : Color.secondary)
+                            .foregroundStyle(health.isAuthorizedToShare ? Tone.goodText : Ink.secondary)
                     } label: {
                         Label("Apple Health", systemImage: "heart.text.square.fill")
                     }
@@ -207,11 +209,11 @@ struct SettingsView: View {
                 } else {
                     Text("Apple Health isn't available on this device. Your George workouts sync to your iPhone, which saves them to Health. Workouts from Apple Health (tennis, runs, other apps) stay on iPhone and Watch, so the streak, load and freshness here leave them out and can be lower.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 bodyWeightRow(settings: settings)
                 if let error = health.lastError {
-                    Text(error).font(.caption).foregroundStyle(.red)
+                    Text(error).font(.caption).foregroundStyle(Tone.badText)
                 }
             } footer: {
                 Text("George writes the workout type, duration, calories and your effort rating. Apps like Fitness and Bevel read these; heart rate comes from the Apple Watch app. Calories are estimated with your body weight – Apple Health's latest value when there is one.")
@@ -300,11 +302,31 @@ struct SettingsView: View {
         }
     }
 
+    /// Light or dark, the exercise images, and how present George is (Full, Compact, Quiet).
     private var appearancePage: some View {
         page("Appearance") {
             Section {
                 AppearancePicker()
                 Toggle("Show exercise images", isOn: $showImages)
+            }
+
+            Section {
+                Picker("Presence", selection: $presence) {
+                    ForEach(BuddyPresence.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                // The watch and the widgets follow at once (Quiet hides George there too).
+                .onChange(of: presence) { live.syncWatch() }
+                Text(presence.detail)
+                    .font(.subheadline)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } header: {
+                Text("George")
+            } footer: {
+                Text("Quiet hides George's figure and his lines and keeps the facts, like “\(BuddyCopy.workoutSaved)” \(BuddyCopy.presenceFooter)")
             }
         }
     }
@@ -334,6 +356,11 @@ struct SettingsView: View {
 
     private var aboutPage: some View {
         page("About & Diagnostics") {
+            Section {
+                AboutHeader()
+                    .listRowBackground(Color.clear)
+            }
+
             Section("About") {
                 LabeledContent("Version", value: AppVersion.main.display)
                 LabeledContent("Storage", value: sync.state.mode.title)
@@ -342,7 +369,7 @@ struct SettingsView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(source.name).font(.subheadline)
                         if let license = source.license {
-                            Text(license).font(.caption).foregroundStyle(.secondary)
+                            Text(license).font(.caption).foregroundStyle(Ink.secondary)
                         }
                     }
                 }
@@ -439,7 +466,7 @@ struct SettingsView: View {
                     )
                     .multilineTextAlignment(.trailing)
                     Text(settings.unit.rawValue)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
         }
@@ -496,7 +523,7 @@ struct SettingsView: View {
 private struct SettingsIndexRow: View {
     let title: String
     let symbol: String
-    var tint: Color = .secondary
+    var tint: Color = Ink.secondary
     var value: String? = nil
 
     var body: some View {
@@ -507,10 +534,44 @@ private struct SettingsIndexRow: View {
             Spacer(minLength: Space.xs)
             if let value, !value.isEmpty {
                 Text(value)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(1)
             }
         }
+    }
+}
+
+/// The head of Settings → About: George, his role and the family he belongs to. Decorative figure
+/// (hidden from VoiceOver); in Quiet it goes and the words stay. At accessibility text sizes the
+/// figure shrinks first (48 pt), so the words get the room.
+private struct AboutHeader: View {
+    @AppStorage(Prefs.buddyPresence) private var presence: BuddyPresence = .standard
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        VStack(spacing: Space.xs) {
+            if presence.showsFigure {
+                BuddyAvatar(height: typeSize.isAccessibilitySize ? 48 : 64)
+            }
+            VStack(spacing: 2) {
+                Text(AppInfo.name)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(Ink.primary)
+                Text(BuddyCopy.role)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Ink.secondary)
+                Text("Part of Unison by Binisoft.")
+                    .font(.footnote)
+                    .foregroundStyle(Ink.secondary)
+                    .padding(.top, Space.xxs)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, Space.xs)
     }
 }
 
@@ -604,8 +665,8 @@ struct ProgramEditorSheet: View {
                         Image(systemName: name)
                             .font(.title3)
                             .frame(width: 44, height: 44)
-                            .foregroundStyle(name == symbol ? Color.white : Color.primary)
-                            .background(Circle().fill(name == symbol ? Color(hex: colorHex) : Color.secondary.opacity(0.12)))
+                            .foregroundStyle(name == symbol ? Color.white : Ink.primary)
+                            .background(Circle().fill(name == symbol ? Color(hex: colorHex) : Ground.raised))
                             .onTapGesture { symbol = name }
                             .accessibilityAddTraits(name == symbol ? [.isButton, .isSelected] : .isButton)
                     }

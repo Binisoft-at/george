@@ -37,7 +37,7 @@ struct StreakView: View {
                         // A break week: calm, nothing to chase.
                         Label(summary.headline, systemImage: "bed.double.fill")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .multilineTextAlignment(.center)
                     } else {
                         Text(MacHealth.headline(summary, store: store))
@@ -67,13 +67,14 @@ struct StreakView: View {
                         showRescue = true
                     } label: {
                         Label("Start a \(settings.rescueMinutes)-min rescue workout", systemImage: "lifepreserver")
+                            .onAccentLabel()
                             .frame(maxWidth: .infinity)
                     }
-                    // The screen's one primary action: the brand accent, like every other start.
+                    // The screen's one primary action: the action orange, like every other start.
                     .primaryActionStyle()
                     .disabled(live.isActive)
                 } footer: {
-                    Text("A rescue workout counts double (once per week). Pick a ready-made mobility or stretch routine – or a short band circuit.")
+                    Text("A rescue workout counts double (once per week): a ready-made mobility or stretch routine, or a short band circuit. Not feeling well? Take a break week instead – it doesn't count as missed.")
                 }
             }
 
@@ -87,30 +88,30 @@ struct StreakView: View {
                         if let next = summary.weeksUntilNextCredit {
                             Text(next == 0 ? "Next save when this week ends" : "Next save in \(next) successful week\(next == 1 ? "" : "s")")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         } else {
-                            Text("Fully stocked").font(.caption).foregroundStyle(.secondary)
+                            Text("Fully stocked").font(.caption).foregroundStyle(Ink.secondary)
                         }
                     }
                 }
                 // The separator runs from the row's edge (with the shields), not from the text.
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                Text("Every 2 weeks in a row that hit your goal earn a save. A missed week \(settings.autoUseSaves ? "uses one automatically" : "can be covered by a save") so your streak survives.")
+                Text("Every 2 weeks in a row that hit your goal earn a save. A missed week \(settings.autoUseSaves ? "uses one automatically" : "can be covered by a save") so your streak keeps going.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
 
             Section {
                 StreakHeatmap(history: summary.history, current: summary.thisWeek)
                     .padding(.vertical, Space.xs)
                 HStack(spacing: Space.s) {
-                    legend(.orange, "Goal met")
+                    legend(Tone.flame, "Goal met")
                     legend(.cyan, "Saved")
                     legend(.gray, "Break")
                     legend(.red.opacity(0.6), "Missed")
                 }
                 .font(.caption2)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             } header: {
                 Text("History")
             } footer: {
@@ -177,8 +178,8 @@ struct StreakHeatmap: View {
                     .accessibilityLabel("\(week.weekStart.formatted(date: .abbreviated, time: .omitted)): \(week.workoutDays) of \(week.goal) days, \(week.outcome.rawValue)")
             }
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(Color.orange, lineWidth: 2)
-                .background(RoundedRectangle(cornerRadius: 4).fill(Color.orange.opacity(current.progress * 0.8)))
+                .strokeBorder(Tone.flame, lineWidth: 2)
+                .background(RoundedRectangle(cornerRadius: 4).fill(Tone.flame.opacity(current.progress * 0.8)))
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
                     Text("\(current.workoutDays)")
@@ -192,7 +193,8 @@ struct StreakHeatmap: View {
 
     private func color(for week: WeekRecord) -> Color {
         switch week.outcome {
-        case .met: return .orange
+        // The streak's flame, like every streak mark.
+        case .met: return Tone.flame
         case .saved: return .cyan
         case .excused: return .gray.opacity(0.5)
         case .missed: return week.workoutDays > 0 ? .red.opacity(0.45) : .red.opacity(0.25)
@@ -266,7 +268,7 @@ struct StreakSettingsSection: View {
         } header: {
             Text("Reminders")
         } footer: {
-            Text("On days with a planned workout (or a template scheduled for that weekday), and once late in the week when your streak needs a workout day.")
+            Text("On days with a planned workout (or a template scheduled for that weekday), and once late in the week while your weekly goal is still open.")
         }
         #endif
     }

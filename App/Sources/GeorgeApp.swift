@@ -31,6 +31,10 @@ struct GeorgeApp: App {
     init() {
         AppLog.bootstrap(appName: AppInfo.name)
         BinisoftTips.configure()
+        #if os(iOS)
+        // Navigation titles in George's ink (navy, near-white in dark mode) – before the first window.
+        Ink.applyToNavigationBars()
+        #endif
         UNUserNotificationCenter.current().delegate = NotificationDelegate.shared
         let opened = Persistence.open()
         container = opened.container

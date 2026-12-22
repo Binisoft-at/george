@@ -21,6 +21,31 @@ struct SessionDetailView: View {
     }
 }
 
+/// "Add Values" on the finish screen: the workout's page opens in Edit once, so the missing values
+/// can be typed straight in. Asked for just before the page opens; a request the page doesn't take
+/// within a few seconds (it was on screen already and didn't appear again) is dropped – the page's
+/// own "Add Values" line is there then.
+@MainActor
+enum SessionEditRequest {
+    private static var pending: (id: UUID, at: Date)?
+
+    static func request(_ id: UUID) {
+        pending = (id, Date())
+    }
+
+    /// Whether the page of `id` opens in Edit (true once per request).
+    static func take(_ id: UUID) -> Bool {
+        guard let request = pending else { return false }
+        if Date().timeIntervalSince(request.at) > 5 {
+            pending = nil
+            return false
+        }
+        guard request.id == id else { return false }
+        pending = nil
+        return true
+    }
+}
+
 private struct SessionDocument: View {
     @Bindable var session: WorkoutSession
     @Environment(GeorgeStore.self) private var store
@@ -131,6 +156,7 @@ private struct SessionDocument: View {
             if !headerIsLocked {
                 headerSection
             }
+            missingValuesSection
             if contentBinding.wrappedValue.origin != nil {
                 SessionPlanSection(session: session, content: contentBinding.wrappedValue,
                                    onChangeWeek: canChangeWeek ? { changeWeek() } : nil)
@@ -187,6 +213,10 @@ private struct SessionDocument: View {
         .onAppear { isShown = true }
         .onDisappear { isShown = false }
         .onAppear(perform: load)
+        // "Add Values" on the finish screen: straight into Edit.
+        .onAppear {
+            if SessionEditRequest.take(session.id) && isPastWorkout && canEditContent { isEditingPast = true }
+        }
     }
 
     /// Edits are written once typing pauses (not on every keystroke) and saved without a revision
@@ -432,6 +462,50 @@ private struct SessionDocument: View {
         if store.discardIfEmptyDraft(sessionID: id) { router.close(.session(id)) }
     }
 
+    // MARK: Missing values
+
+    /// "2 sets are missing a value. You can add them or leave them open." – a finished workout's
+    /// done sets without their main value (reps, a time or a distance; a weight is never missing).
+    private var missingValuesLine: String? {
+        guard isPastWorkout, canEditContent, !runsElsewhere else { return nil }
+        return BuddyCopy.missingValues(count: BuddyCopy.setsMissingAValue(in: content))
+    }
+
+    /// One calm line, no figure: the values can be added (Add Values unlocks Edit) or left open,
+    /// which needs nothing. It goes once the last value is in.
+    @ViewBuilder
+    private var missingValuesSection: some View {
+        if let line = missingValuesLine {
+            missingValuesRow(line)
+        }
+    }
+
+    private func missingValuesRow(_ line: String) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: Space.s) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "exclamationmark.circle.fill")
+                        .foregroundStyle(Tone.cautionText)
+                        .accessibilityHidden(true)
+                    Text(line)
+                        .foregroundStyle(Ink.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.subheadline)
+                .accessibilityElement(children: .combine)
+                if !isEditingPast {
+                    Button {
+                        withAnimation(.snappy) { isEditingPast = true }
+                    } label: {
+                        Label(BuddyCopy.addMissingValues, systemImage: "square.and.pencil")
+                    }
+                    .buttonStyle(.georgeSecondary(prominent: true))
+                }
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
     // MARK: Header
 
     /// The read-only header: what was done, when and how hard, at a glance.
@@ -489,7 +563,7 @@ private struct SessionDocument: View {
                     .onSubmit { store.save() }
                 TextField("Subtitle (e.g. UPPER BODY + SHOULDER/WRIST HEALTH)", text: $session.subtitle, axis: .vertical)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 DatePicker(
                     session.status == .planned ? "Planned for" : "Date",
                     selection: Binding<Date>(
@@ -533,7 +607,7 @@ private struct SessionDocument: View {
                                     session.isFavorite.toggle()
                                     store.save()
                                 } label: {
-                                    Chip(text: "Favorite", systemImage: session.isFavorite ? "star.fill" : "star", tint: session.isFavorite ? .yellow : .secondary)
+                                    Chip(text: "Favorite", systemImage: session.isFavorite ? "star.fill" : "star", tint: session.isFavorite ? .yellow : Ink.secondary)
                                 }
                                 .buttonStyle(.plain)
                             }
@@ -544,7 +618,7 @@ private struct SessionDocument: View {
                 } label: {
                     Text(detailsSummary)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                 }
             }
@@ -622,7 +696,7 @@ private struct SessionDocument: View {
                         .font(.subheadline.weight(.semibold))
                     Text("Read-only here – changes would be overwritten. Continue Here to take it over.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             } icon: {
                 Image(systemName: "iphone.and.arrow.forward")
@@ -642,6 +716,7 @@ private struct SessionDocument: View {
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
+                    .onAccentLabel()
             }
             .buttonStyle(.glassProminent)
             .tint(.accentColor)
@@ -671,7 +746,7 @@ private struct SessionDocument: View {
         } label: {
             // Done is the accent; the other statuses stay neutral (green means a running clock).
             Chip(text: session.status.displayName, systemImage: session.status.symbol,
-                 tint: session.status == .completed ? Color.accentColor : Color.secondary)
+                 tint: session.status == .completed ? Tone.accent : Ink.secondary)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -705,7 +780,7 @@ private struct SessionDocument: View {
                 }
             }
         } label: {
-            Chip(text: session.program?.name ?? "No Program", systemImage: "folder", tint: session.program.map { Color(hex: $0.colorHex) } ?? .secondary)
+            Chip(text: session.program?.name ?? "No Program", systemImage: "folder", tint: session.program.map { Color(hex: $0.colorHex) } ?? Ink.secondary)
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -864,7 +939,7 @@ private struct SessionPlanSection: View {
         VStack(alignment: .leading, spacing: 3) {
             Text(title)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             ForEach(lines, id: \.self) { line in
                 Text(line)
                     .font(.subheadline)
@@ -873,7 +948,7 @@ private struct SessionPlanSection: View {
                 Text(note)
                     .font(.caption)
                     .italic()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
     }
@@ -916,22 +991,27 @@ private struct StatsTilesSection: View {
                         LabeledContent {
                             Text(energy.text).monospacedDigit()
                         } label: {
-                            Label { Text("Calories") } icon: { Image(systemName: "bolt.heart").foregroundStyle(Color.secondary) }
+                            Label { Text("Calories") } icon: { Image(systemName: "bolt.heart").foregroundStyle(Ink.secondary) }
                         }
                     }
                     if heartRate > 0 {
                         LabeledContent {
                             Text("\(Int(heartRate)) bpm").monospacedDigit()
                         } label: {
-                            Label { Text("Avg heart rate") } icon: { Image(systemName: "heart").foregroundStyle(Color.secondary) }
+                            Label { Text("Avg heart rate") } icon: { Image(systemName: "heart").foregroundStyle(Ink.secondary) }
                         }
                     }
                 }
             }
             if session.healthWorkoutID != nil {
-                Label(session.recordedOnWatch ? "Recorded on Apple Watch · in Apple Health" : "Saved to Apple Health", systemImage: "heart.text.square.fill")
-                    .font(.caption)
-                    .foregroundStyle(.pink)
+                // The words in the ink (pink text would fall under 4.5 : 1), the symbol pink.
+                Label {
+                    Text(session.recordedOnWatch ? "Recorded on Apple Watch · in Apple Health" : "Saved to Apple Health")
+                        .foregroundStyle(Ink.secondary)
+                } icon: {
+                    Image(systemName: "heart.text.square.fill").foregroundStyle(.pink)
+                }
+                .font(.caption)
             }
         }
         .task(id: session.id) { await loadMetrics() }
@@ -984,7 +1064,7 @@ private struct StatsTilesSection: View {
         VStack(alignment: .leading, spacing: 4) {
             Label(title, systemImage: symbol)
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
             Text(value)
@@ -995,12 +1075,12 @@ private struct StatsTilesSection: View {
             if let note {
                 Text(note)
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(10)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+        .background(Ground.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -1024,7 +1104,7 @@ struct TagEditor: View {
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     // A tag, not an action: neutral, so the accent stays the action.
-                    .background(Color.primary.opacity(0.08), in: Capsule())
+                    .background(Ink.primary.opacity(0.08), in: Capsule())
                     // The capsule stays small; the tap that removes it gets a 44-pt-high target.
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())

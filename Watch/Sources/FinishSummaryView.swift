@@ -3,7 +3,8 @@ import GeorgeCore
 
 /// Shown after a workout ended: the time as the hero, kcal and heart rate, sets, records and the
 /// streak, and whether Apple Health has it yet. Right after a Finish on the watch it is the watch's
-/// own summary (`WatchConnector.localFinish`); the phone's replaces it once it comes.
+/// own summary (`WatchConnector.localFinish`); the phone's replaces it once it comes – and with it,
+/// the save confirmed, George and "Your workout is saved." join the DONE eyebrow.
 struct FinishSummaryView: View {
     let summary: WatchFinishSummary
     let onDone: () -> Void
@@ -18,12 +19,27 @@ struct FinishSummaryView: View {
 
     var body: some View {
         let summary = shown
+        // The phone has saved it: its summary is here (the watch's own only says the workout ended).
+        let isSaved = connector.hasPhoneSummary(for: summary.sessionID)
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("DONE")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(Color.brand)
+                    HStack(spacing: 6) {
+                        if isSaved {
+                            WatchBuddy(height: 28)
+                        }
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text("DONE")
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(Color.brand)
+                            if isSaved {
+                                Text("Your workout is saved.")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                    }
                     Text(summary.title)
                         .font(.headline)
                         .lineLimit(2)
@@ -45,17 +61,18 @@ struct FinishSummaryView: View {
                     Label("\(summary.completedSets)/\(summary.totalSets) sets", systemImage: "checkmark.circle")
                         .font(.footnote)
                         .monospacedDigit()
+                    // Only the phone's summary counts records: never one it hasn't confirmed.
                     if summary.records > 0 {
                         Label(summary.records == 1 ? "1 new record" : "\(summary.records) new records", systemImage: "trophy.fill")
                             .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.yellow)
+                            .foregroundStyle(Color.record)
                     }
                     if let headline = summary.streakHeadline, !headline.isEmpty {
                         Label {
                             Text(headline)
                                 .fixedSize(horizontal: false, vertical: true)
                         } icon: {
-                            Image(systemName: "flame.fill").foregroundStyle(.orange)
+                            Image(systemName: "flame.fill").foregroundStyle(Color.flame)
                         }
                         .font(.caption2)
                         .foregroundStyle(.secondary)
@@ -73,7 +90,7 @@ struct FinishSummaryView: View {
                     Button(action: onDone) {
                         Text("Done")
                     }
-                    .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .white))
+                    .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .onBrand))
                     .handGestureShortcut(.primaryAction)
                     .padding(.top, 4)
                 }

@@ -172,9 +172,10 @@ public enum ReminderPlanner {
             if day < today { day = today }
             if day <= last { riskDay = day }
         }
+        // The fact and an easy way to it – no pressure, no "at risk" (the handbook's voice).
         let streakLine = neededThisWeek == 1
-            ? "One more workout day keeps your streak – even a \(rescueMinutes)-minute routine counts."
-            : "\(neededThisWeek) more workout days keep your streak this week."
+            ? "One more workout day reaches your weekly goal – a \(rescueMinutes)-minute routine counts too."
+            : "\(neededThisWeek) more workout days reach your weekly goal."
 
         var result: [PlannedReminder] = []
         var foldedStreak = false
@@ -193,7 +194,7 @@ public enum ReminderPlanner {
         if let riskDay, !foldedStreak {
             let date = fire(on: riskDay)
             if date > now {
-                result.append(PlannedReminder(id: "streak-\(key(riskDay))", kind: .streak, fireDate: date, title: "Streak at risk", body: streakLine))
+                result.append(PlannedReminder(id: "streak-\(key(riskDay))", kind: .streak, fireDate: date, title: "Your week", body: streakLine))
             }
         }
         return result.sorted { $0.fireDate < $1.fireDate }

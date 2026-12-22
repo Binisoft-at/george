@@ -18,13 +18,13 @@ struct GeorgeWatchWidgetBundle: WidgetBundle {
 }
 
 /// The complications' colours. WidgetPalette is iOS-only; these are its dark values (the watch is
-/// always dark), the same as the watch app's `Color.rest` / `.work`. One meaning each: teal is a
-/// rest, green a running hold or phase, yellow paused, orange the streak; the workout's own colour
-/// is its identity.
+/// always dark), the same as the watch app's `Color.rest` / `.work` / `.attention`. One meaning each:
+/// teal is a rest, green a running hold or phase, amber paused (the attention token), the flame the
+/// streak; the workout's own colour is its identity. George himself never appears here.
 enum ComplicationPalette {
     static let rest = rgb(0x4FD1C5)
     static let work = rgb(0x4CD964)
-    static let paused = Color.yellow
+    static let paused = rgb(0xF1CD79)
     static let flame = rgb(0xFF6A1A)
     /// George's grey when there's no workout colour.
     static let neutral = rgb(0x8E8E93)
@@ -180,7 +180,7 @@ struct ComplicationView: View {
         return live.eyebrow ?? (live.exercise.isEmpty ? GlanceCopy.allSetsDone : GlanceCopy.inProgress)
     }
 
-    /// Teal for a rest, green for a hold or phase, yellow paused, else the workout's colour.
+    /// Teal for a rest, green for a hold or phase, amber paused, else the workout's colour.
     private var liveColor: Color {
         if live?.isPaused == true { return ComplicationPalette.paused }
         if let countdown { return ComplicationPalette.countdown(countdown.kind) }

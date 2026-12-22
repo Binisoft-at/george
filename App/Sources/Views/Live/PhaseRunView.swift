@@ -85,14 +85,14 @@ struct PhaseRunView: View {
             // Quiet: the accent is the coach bar's Start/Done.
             Text((CoachScript.roundText(step.round, of: step.roundCount) ?? "Cardio").uppercased())
                 .font(.caption.weight(.heavy))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             Text(step.title)
                 .font(.title.weight(.bold))
                 .multilineTextAlignment(.center)
             if let line = detailLine(item: item, set: set, isHere: isHere) {
                 Text(line)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -161,7 +161,7 @@ struct PhaseRunView: View {
         return Text(parts.joined(separator: " · "))
             .font(.subheadline.weight(.semibold))
             .monospacedDigit()
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Ink.secondary)
             .multilineTextAlignment(.center)
     }
 
@@ -181,13 +181,13 @@ struct PhaseRunView: View {
                             .font(isNow ? .headline : .subheadline.weight(.semibold))
                         Text(state(step, set: set, isNow: isNow))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                     Spacer(minLength: 8)
                     Text("\(Format.clock(step.offset))–\(Format.clock(step.offset + step.seconds))")
                         .font(.caption)
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -226,7 +226,8 @@ struct PhaseRunView: View {
 
     private func tint(set: WorkoutSet?, isNow: Bool) -> Color {
         if set?.isDone == true || isNow { return .accentColor }
-        return set?.outcome == .stopped ? .orange : .secondary
+        // Stopped early: amber like every "attention", never orange (the action's).
+        return set?.outcome == .stopped ? Tone.warning : Ink.secondary
     }
 
     /// The segment's time so far: phases done (their seconds), stopped (the time they ran) and the

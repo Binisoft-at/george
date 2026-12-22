@@ -12,13 +12,25 @@ extension Color {
     }
 }
 
+// The watch is always dark: every colour is the dark value of the iPhone's token (docs/PLAN-1.6.md §2).
 extension Color {
-    /// The brand accent: the one primary action of a page and "done" – never decoration.
+    /// The action colour (the AccentColor asset, the dark mode's peach #FFB38C): the one primary
+    /// action of a page and "done" – never decoration, never a warning. George's body orange is not
+    /// this colour.
     static let brand = Color.accentColor
+    /// The label on a `brand` fill: navy, as white wouldn't read on the peach.
+    static let onBrand = Color(georgeHex: "#17213B")
     /// Rest, as on the iPhone (`Tone.rest`): the watch is always dark, so its dark value.
     static let rest = Color(georgeHex: "#4FD1C5")
     /// A running work clock, as on the iPhone (`Tone.work`): rings and clocks only, never buttons.
     static let work = Color(georgeHex: "#4CD964")
+    /// Attention in words – a start that didn't happen, late (the attention token): amber, never
+    /// orange, so it can't pass for an action.
+    static let attention = Color(georgeHex: "#F1CD79")
+    /// Records, as on the iPhone (`Tone.record`): gold.
+    static let record = Color(georgeHex: "#FFD15C")
+    /// The streak's flame, as on the iPhone (`Tone.flame`).
+    static let flame = Color(georgeHex: "#FF6A1A")
 }
 
 enum GeorgeHex {
@@ -74,6 +86,28 @@ struct KindIcon: View {
             .frame(width: size, height: size)
             .background(Circle().fill(kind.tint))
             .accessibilityHidden(true)
+    }
+}
+
+/// George: the approved buddy tile ("GeorgeBuddy", 297 × 264), small and still. Decorative, so
+/// hidden from VoiceOver; never mirrored, recoloured or animated. Home's next-workout card, Home's
+/// empty state and a confirmed finish only – never on the live pages or in the complications.
+/// Nothing when the owner chose Quiet on the iPhone (`WatchSnapshot.buddyQuiet`); a third smaller at
+/// accessibility text sizes, so the words keep the room.
+struct WatchBuddy: View {
+    var height: CGFloat = 28
+
+    @Environment(WatchConnector.self) private var connector
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        if connector.snapshot?.buddyQuiet != true {
+            Image("GeorgeBuddy")
+                .resizable()
+                .scaledToFit()
+                .frame(height: typeSize.isAccessibilitySize ? (height * 0.66).rounded() : height)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -140,7 +174,8 @@ struct ChipButtonStyle: ButtonStyle {
     }
 }
 
-/// Compact, full-width capsule button used on the workout pages.
+/// Compact, full-width capsule button used on the workout pages. On the `brand` fill the label is
+/// always `onBrand` (navy), whatever `foreground` says: white on the peach wouldn't read.
 struct CapsuleButtonStyle: ButtonStyle {
     var fill: Color
     var foreground: Color
@@ -153,7 +188,7 @@ struct CapsuleButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .padding(.horizontal, 6)
-            .foregroundStyle(foreground)
+            .foregroundStyle(fill == .brand ? Color.onBrand : foreground)
             .background(Capsule().fill(fill.opacity(configuration.isPressed ? 0.7 : 1)))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .contentShape(Capsule())

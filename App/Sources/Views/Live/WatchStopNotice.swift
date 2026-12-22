@@ -13,7 +13,7 @@ struct WatchStopNotice: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
                     Image(systemName: "applewatch.slash")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Tone.warning)
                     Text(text)
                         .font(.subheadline.weight(.medium))
                         .fixedSize(horizontal: false, vertical: true)
@@ -46,7 +46,7 @@ struct WatchStopNotice: View {
         } label: {
             Image(systemName: "xmark")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 // A small mark, a full 44-pt target.
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

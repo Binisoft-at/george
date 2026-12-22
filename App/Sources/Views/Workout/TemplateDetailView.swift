@@ -372,6 +372,7 @@ private struct TemplateDocument: View {
                     if let practice { practice.startTapped = true } else { store.requestStart(template, live: live, toasts: toasts) }
                 } label: {
                     StartWeekLabel(template: template, showsWeek: practice == nil && stageChoice != nil)
+                        .onAccentLabel()
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
@@ -626,7 +627,7 @@ private struct TemplateWeekSection: View {
             if let ref = versions.first(where: { $0.key == version }) {
                 Label(ref.scope, systemImage: "square.and.pencil")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             Button(action: onOptions) {
                 Label("Start Options…", systemImage: "slider.horizontal.3")
@@ -654,7 +655,7 @@ private struct TemplateWeekSection: View {
             if let choice, let hint = PlanText.startHint(choice, plannedLabel: plannedLabel) {
                 Text(hint)
                     .font(.caption)
-                    .foregroundStyle(choice.isBehind ? Tone.cautionText : .secondary)
+                    .foregroundStyle(choice.isBehind ? Tone.cautionText : Ink.secondary)
             }
         }
     }
@@ -692,6 +693,6 @@ private struct TemplateWeekSection: View {
             }
         }
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Ink.secondary)
     }
 }

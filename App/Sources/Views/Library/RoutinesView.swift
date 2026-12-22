@@ -46,11 +46,11 @@ struct RoutineRow: View {
                 // What it is, then its size: every row keeps the same three-line rhythm.
                 Text(routine.subtitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .rowSecondaryStyle()
                     .lineLimit(1)
                 Text("\(content.allItems.count) moves · \(Format.minutes(Double(content.estimatedSeconds())))")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .rowSecondaryStyle()
                     .lineLimit(1)
             }
         }
@@ -76,7 +76,7 @@ struct RoutineDetailView: View {
                         .foregroundStyle(routine.kind.color)
                     Text("\(content.allItems.count) moves · about \(Format.minutes(Double(content.estimatedSeconds())))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 .padding(.vertical, Space.xxs)
             }
@@ -105,7 +105,7 @@ struct RoutineDetailView: View {
                             ExerciseThumb(urls: library.imageURLs(for: item), symbol: (item.kind ?? routine.kind).symbol, tint: routine.kind.color, size: 40)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.name).font(.subheadline.weight(.semibold))
-                                Text(item.prescription(unit: store.unit)).font(.caption).foregroundStyle(.secondary)
+                                Text(item.prescription(unit: store.unit)).font(.caption).foregroundStyle(Ink.secondary)
                             }
                         }
                     }

@@ -1665,6 +1665,7 @@ struct MiniPlayerBar: View {
                 } label: {
                     Image(systemName: live.isPaused || live.primaryIsStart ? "play.fill" : "checkmark")
                         .font(.body.weight(.bold))
+                        .onAccentLabel()
                         .frame(width: 36, height: 36)
                 }
                 .buttonStyle(.glassProminent)

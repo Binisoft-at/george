@@ -204,7 +204,7 @@ public enum WorkoutPace {
             return tips
         }
         if average > 30 {
-            tips.append("Your breaks run about \(Format.shortDuration(Int(average.rounded()))) over the plan. Start when the ring hits zero: set up the weight and get in position during the last 15 seconds.")
+            tips.append("Your breaks run about \(Format.shortDuration(Int(average.rounded()))) over the plan. When you feel ready, set up the weight in the last 15 seconds and start when the ring hits zero.")
             tips.append("Phone and chats between sets add up – leave them for after the workout.")
         } else if average < -20 {
             tips.append("You rest less than planned (\(Format.shortDuration(Int((-average).rounded()))) shorter). Fine for light work; on heavy sets take the full rest – strength drops when rests get too short.")

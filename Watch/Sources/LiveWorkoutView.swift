@@ -31,39 +31,33 @@ struct LiveWorkoutView: View {
     /// The end sheet (effort, Save) – opened by Finish after the last set and by End on the controls page.
     @State private var showingEnd = false
     @State private var pendingFinish: PendingFinish?
-    /// Where content starts below the navigation bar (back button, title), on screen.
-    @State private var contentTop: CGFloat = 0
 
     var body: some View {
         if let live = connector.live {
             let unit = connector.snapshot?.unit ?? .kg
-            ZStack {
-                // Fills the area below the navigation bar: its top is where the pages' content belongs.
-                Color.clear
-                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { contentTop = $0 }
-                TabView(selection: $pane) {
-                    ControlsPage(live: live, onEnd: { showingEnd = true }, onDone: showWorkout)
-                        .belowNavigationBar(contentTop)
-                        .tag(LivePane.controls)
-                    TabView(selection: $page) {
-                        MetricsPage(live: live, unit: unit) {
-                            showingEnd = true
-                        }
-                        .tag(Page.metrics)
-                        ExercisesPage(live: live, unit: unit) {
-                            showingEnd = true
-                        }
-                        .tag(Page.exercises)
+            TabView(selection: $pane) {
+                ControlsPage(live: live, onEnd: { showingEnd = true }, onDone: showWorkout)
+                    .tag(LivePane.controls)
+                TabView(selection: $page) {
+                    MetricsPage(live: live, unit: unit) {
+                        showingEnd = true
                     }
-                    .tabViewStyle(.verticalPage)
-                    .belowNavigationBar(contentTop)
-                    .tag(LivePane.workout)
-                    NowPlayingView()
-                        .tag(LivePane.nowPlaying)
+                    .tag(Page.metrics)
+                    ExercisesPage(live: live, unit: unit) {
+                        showingEnd = true
+                    }
+                    .tag(Page.exercises)
                 }
-                .tabViewStyle(.page(indexDisplayMode: .automatic))
+                .tabViewStyle(.verticalPage)
+                .tag(LivePane.workout)
+                NowPlayingView()
+                    .tag(LivePane.nowPlaying)
             }
+            .tabViewStyle(.page(indexDisplayMode: .automatic))
             .navigationTitle(live.title)
+            // As in the Workout app: no back button or title over the pages, only the clock. End and
+            // Finish close them; Home has the Resume row while the workout runs.
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingEnd, onDismiss: commitFinish) {
                 EndWorkoutSheet(live: live) { effort in
                     pendingFinish = PendingFinish(effort: effort)
@@ -101,26 +95,13 @@ struct LiveWorkoutView: View {
     }
 }
 
-// MARK: - Below the navigation bar
+// MARK: - Below the clock
 
-/// The horizontal pager lays its pages out full-screen, so their top rows would sit under the back
-/// button and the title. A page adds the top inset it lacks: the gap between where content belongs
-/// (`top`, measured outside the pager) and where the page starts – none where it already starts there.
-private struct BelowNavigationBar: ViewModifier {
-    let top: CGFloat
-    @State private var pageTop: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .safeAreaPadding(.top, max(0, top - pageTop))
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY.rounded() } action: { pageTop = $0 }
-    }
-}
-
-private extension View {
-    func belowNavigationBar(_ top: CGFloat) -> some View {
-        modifier(BelowNavigationBar(top: top))
-    }
+/// The pages run full height with the navigation bar hidden; the system clock stays top right. The
+/// workout pages start their content just below it (the vertical pager ignores insets set outside
+/// it, so each scroll view adds its own); scrolled content passes under the clock as in the system.
+private enum LiveClock {
+    static let clearance: CGFloat = 26
 }
 
 // MARK: - Timeline
@@ -272,6 +253,7 @@ private struct MetricsPage: View {
                     .padding(.bottom, LiveActionBar.clearance)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .safeAreaPadding(.top, LiveClock.clearance)
             .toolbar {
                 LiveActionBar(live: live, date: date, usesDoubleTap: true, onEdit: editDue, onFinish: onFinish)
             }
@@ -418,7 +400,7 @@ private struct RestOverEyebrow: View {
             // Ticks on the moment the rest ran over: a fixed anchor, never "now".
             TimelineView(.periodic(from: overAt, by: 1)) { context in
                 let over = max(0, context.date.timeIntervalSince(overAt))
-                Eyebrow(text: GlanceCopy.restOver(seconds: Int(over)), tint: (over > 60 ? Color.red : Color.orange).alwaysOn(isLuminanceReduced))
+                Eyebrow(text: GlanceCopy.restOver(seconds: Int(over)), tint: (over > 60 ? Color.red : Color.attention).alwaysOn(isLuminanceReduced))
             }
             .accessibilityAddTraits(.updatesFrequently)
         }
@@ -849,7 +831,7 @@ private struct PaceLine: View {
                 }
             } else if let date, let waiting = live.waitingDelta(at: date), let planned = live.plannedRestSeconds {
                 Text("Rest \(Format.clock(planned)) · \(WorkoutPace.signed(waiting))")
-                    .foregroundStyle(tone(waiting > 60 ? .red : (waiting > 0 ? .orange : .green)))
+                    .foregroundStyle(tone(waiting > 60 ? .red : (waiting > 0 ? Color.attention : .green)))
             }
             if let behind = live.behindSeconds, abs(behind) >= 10 {
                 Text("· \(WorkoutPace.deltaText(behind))")
@@ -916,7 +898,7 @@ private struct LinkStatusChip: View {
         if connector.isActivated, !connector.isReachable {
             Label("iPhone away · syncs later", systemImage: "iphone.slash")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.orange)
+                .foregroundStyle(Color.attention)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .accessibilityElement(children: .ignore)
@@ -980,6 +962,7 @@ private struct ExercisesPage: View {
                     }
                     .padding(.bottom, LiveActionBar.clearance)
                 }
+                .safeAreaPadding(.top, LiveClock.clearance)
                 .onAppear { scrollToCurrentSet(proxy, animated: false) }
                 .onChange(of: live.currentSetID) { _, _ in
                     scrollToCurrentSet(proxy, animated: true)
@@ -1244,7 +1227,8 @@ private struct SetPill: View {
                         .minimumScaleFactor(0.7)
                     Spacer(minLength: 0)
                 }
-                .foregroundStyle(Color.white)
+                // Navy on the peach of a done set (white would be about 1.7:1), white on the glass.
+                .foregroundStyle(workoutSet.isDone ? Color.onBrand : Color.white)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
                 .background(Capsule().fill(fill))
@@ -1365,7 +1349,7 @@ private struct ControlsPage: View {
                     ControlButton(
                         title: isMuted ? "Unmute voice" : "Mute voice",
                         systemImage: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                        tint: isMuted ? .orange : .mint
+                        tint: isMuted ? Color.attention : .mint
                     ) {
                         connector.perform(.toggleVoiceMute)
                     }
@@ -1495,7 +1479,7 @@ private struct EndWorkoutSheet: View {
                     if open > 0 {
                         Text(open == 1 ? "1 set still open" : "\(open) sets still open")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.attention)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }
@@ -1516,7 +1500,7 @@ private struct EndWorkoutSheet: View {
                     .foregroundStyle(.secondary)
 
                 Button("Save") { end(with: effort) }
-                    .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .white))
+                    .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .onBrand))
                     .handGestureShortcut(.primaryAction)
                 Button("Save without rating") { end(with: nil) }
                     .buttonStyle(CapsuleButtonStyle(fill: Color.white.opacity(0.18), foreground: .white))

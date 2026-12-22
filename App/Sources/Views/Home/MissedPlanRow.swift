@@ -53,12 +53,12 @@ struct MissedPlanRow: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(store.displayName(of: session))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Ink.primary)
                         .lineLimit(2)
                         .minimumScaleFactor(0.8)
                     Text(line)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -86,7 +86,7 @@ struct MissedPlanRow: View {
             // The 44-pt target inside the label: a frame around the button doesn't widen its hit area.
             Text("Skip")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }

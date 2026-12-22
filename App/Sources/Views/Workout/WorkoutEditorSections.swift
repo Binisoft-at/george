@@ -83,13 +83,13 @@ struct WorkoutEditorSections: View {
                 VStack(spacing: 12) {
                     Image(systemName: "list.bullet.rectangle.portrait")
                         .font(.system(size: 36))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .accessibilityHidden(true)
                     Text("No exercises yet")
                         .font(.headline)
                     Text("Pick from 1,000+ gym, band, stretching and yoga exercises — or type your own.")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .multilineTextAlignment(.center)
                     Button {
                         state.insertAfterItemID = nil
@@ -203,7 +203,7 @@ struct WorkoutEditorSections: View {
         if let section = current, !section.isEmpty, section != previous {
             Text(section)
                 .font(.subheadline.weight(.bold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Ink.primary)
                 .contextMenu { sectionMenu(section) }
         }
     }
@@ -305,7 +305,9 @@ struct WorkoutEditorSections: View {
                     } label: {
                         Label(item.isComplete ? "Undo" : "All Done", systemImage: "checkmark.circle")
                     }
-                    .tint(.accentColor)
+                    // The system draws a swipe action's label white: the light mode's action orange in
+                    // both modes keeps it readable (white on the dark mode's peach would not be).
+                    .tint(Tone.swipeAction)
                 }
             }
         }
@@ -494,7 +496,7 @@ struct BlockHeaderRow: View {
                     .font(.subheadline.weight(.semibold))
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 Spacer()
                 if let byRound {
                     Picker("Show", selection: byRound) {
@@ -556,7 +558,7 @@ struct BlockHeaderRow: View {
             Button("Ungroup", systemImage: "link.badge.plus", action: onUngroup)
         } label: {
             Image(systemName: "ellipsis.circle")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 // A small symbol, a full 44-pt target.
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())

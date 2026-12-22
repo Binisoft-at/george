@@ -149,8 +149,8 @@ public struct StreakSummary: Sendable {
         switch thisWeek.status {
         case .goalMet: return "Week done — streak is safe"
         case .onTrack: return "\(thisWeek.neededDays) more day\(thisWeek.neededDays == 1 ? "" : "s") this week"
-        case .tight: return "Every day counts now — \(thisWeek.neededDays) to go"
-        case .rescueAvailable: return "Save your streak with a quick workout today"
+        case .tight: return "\(thisWeek.neededDays) more day\(thisWeek.neededDays == 1 ? "" : "s") this week — no day to spare"
+        case .rescueAvailable: return "A quick workout today keeps your streak"
         case .creditWillCover: return "A save will protect your streak this week"
         case .atRisk: return "Streak at risk this week"
         case .fresh: return thisWeek.neededDays == 0 ? "Goal reached" : "\(thisWeek.neededDays) workout\(thisWeek.neededDays == 1 ? "" : "s") to start a streak"

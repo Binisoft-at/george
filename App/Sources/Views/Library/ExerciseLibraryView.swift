@@ -49,7 +49,7 @@ struct ExerciseLibraryView: View {
                                 }
                                 Text([exercise.kind.shortName, exercise.primary.first?.capitalized, exercise.equipment?.capitalized].compactMap { $0 }.joined(separator: " · "))
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .rowSecondaryStyle()
                                     .lineLimit(1)
                             }
                         }
@@ -83,13 +83,29 @@ struct ExerciseLibraryView: View {
             if !library.isLoaded {
                 ProgressView("Loading library…")
             } else if results.isEmpty {
-                ContentUnavailableView.search(text: query)
+                emptyResults
             }
         }
     }
 
     private var favoriteKeys: Set<String> {
         Set(userExercises.filter(\.isFavorite).map(\.key))
+    }
+
+    /// Nothing matches: the system's search state for words alone, otherwise what to change (a
+    /// filter, or a word and a filter). No George here – it's a search, not an empty start.
+    @ViewBuilder
+    private var emptyResults: some View {
+        let filtered = kind != nil || muscle != nil || favoritesOnly
+        if !filtered {
+            ContentUnavailableView.search(text: query)
+        } else if favoritesOnly && kind == nil && muscle == nil && query.isEmpty {
+            MessageView(title: "No Favorites Yet", systemImage: "star",
+                        message: "Star an exercise to find it here.")
+        } else {
+            let copy = BuddyCopy.emptyState(.noExercisesFound)
+            MessageView(title: copy.title, systemImage: "line.3.horizontal.decrease.circle", message: copy.message)
+        }
     }
 
     private func results(favorites: Set<String>) -> [LibraryExercise] {
@@ -154,7 +170,7 @@ struct ExerciseDetailView: View {
             if isLoadingHistory {
                 Section {
                     Label {
-                        Text("Loading history…").foregroundStyle(.secondary)
+                        Text("Loading history…").foregroundStyle(Ink.secondary)
                     } icon: {
                         ProgressView()
                     }
@@ -194,15 +210,15 @@ struct ExerciseDetailView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("How-to with photos · \(reference.site)")
                                     .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.primary)
+                                    .foregroundStyle(Ink.primary)
                                 Text(reference.title)
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Ink.secondary)
                                     .lineLimit(2)
                             }
                             Spacer(minLength: 0)
                             Image(systemName: "arrow.up.right.square")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         }
                     }
                     .buttonStyle(.plain)
@@ -218,11 +234,11 @@ struct ExerciseDetailView: View {
                     } label: {
                         HStack {
                             if let url = URL(string: link), let thumb = TutorialLinks.youtubeThumbnail(for: url) {
-                                AsyncImage(url: thumb) { $0.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.1) }
+                                AsyncImage(url: thumb) { $0.resizable().scaledToFill() } placeholder: { Ground.raised }
                                     .frame(width: 80, height: 45)
                                     .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             }
-                            Text(link).font(.caption).lineLimit(2).foregroundStyle(.primary)
+                            Text(link).font(.caption).lineLimit(2).foregroundStyle(Ink.primary)
                             Spacer()
                             Image(systemName: "play.circle.fill").font(.title2)
                         }
@@ -317,11 +333,11 @@ struct ExerciseDetailView: View {
                         Spacer(minLength: 12)
                         Text("done \(Format.clock(point.doneSeconds))")
                             .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                     Text(point.summary)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(2)
                 }
                 .accessibilityElement(children: .combine)
@@ -349,16 +365,16 @@ struct ExerciseDetailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(exercise.name).font(.title2.weight(.bold))
                 if !exercise.aliases.isEmpty {
-                    Text(exercise.aliases.joined(separator: " · ")).font(.subheadline).foregroundStyle(.secondary)
+                    Text(exercise.aliases.joined(separator: " · ")).font(.subheadline).foregroundStyle(Ink.secondary)
                 }
                 FlowLayout(spacing: 6) {
                     KindBadge(kind: exercise.kind, compact: true)
                     // Primary muscles stand out in the primary colour: the accent stays for actions.
                     ForEach(exercise.primary, id: \.self) { Chip(text: $0.capitalized, systemImage: "target", tint: Tone.selected) }
-                    ForEach(exercise.secondary, id: \.self) { Chip(text: $0.capitalized, tint: .secondary) }
-                    if let equipment = exercise.equipment { Chip(text: equipment.capitalized, systemImage: "wrench.and.screwdriver", tint: .secondary) }
-                    if let level = exercise.level { Chip(text: level.capitalized, systemImage: "chart.bar", tint: .secondary) }
-                    ForEach(exercise.tags, id: \.self) { Chip(text: "#" + $0, tint: .secondary) }
+                    ForEach(exercise.secondary, id: \.self) { Chip(text: $0.capitalized, tint: Ink.secondary) }
+                    if let equipment = exercise.equipment { Chip(text: equipment.capitalized, systemImage: "wrench.and.screwdriver", tint: Ink.secondary) }
+                    if let level = exercise.level { Chip(text: level.capitalized, systemImage: "chart.bar", tint: Ink.secondary) }
+                    ForEach(exercise.tags, id: \.self) { Chip(text: "#" + $0, tint: Ink.secondary) }
                 }
             }
             .padding(.vertical, Space.xxs)
@@ -407,11 +423,11 @@ struct ExerciseProgressChart: View {
                     .frame(height: chartHeight)
                 Text(current.explanation)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             } else {
                 Text("Nothing to chart yet – log reps, weight or time.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
     }
@@ -423,20 +439,20 @@ struct ExerciseProgressChart: View {
         return HStack(alignment: .firstTextBaseline, spacing: 16) {
             if let last = samples.last {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Latest").font(.caption).foregroundStyle(.secondary)
+                    Text("Latest").font(.caption).foregroundStyle(Ink.secondary)
                     Text(text(last, metric: metric)).font(.headline).monospacedDigit()
                 }
             }
             if let best, samples.count > 1 {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("Best").font(.caption).foregroundStyle(.secondary)
+                    Text("Best").font(.caption).foregroundStyle(Ink.secondary)
                     Text(text(best, metric: metric)).font(.headline).monospacedDigit()
                 }
             }
             Spacer(minLength: 0)
             if records > 0 {
                 Label {
-                    Text("\(records) \(records == 1 ? "record" : "records")").foregroundStyle(.secondary)
+                    Text("\(records) \(records == 1 ? "record" : "records")").foregroundStyle(Ink.secondary)
                 } icon: {
                     Image(systemName: "trophy.fill").foregroundStyle(Tone.record)
                 }
@@ -483,7 +499,7 @@ struct ExerciseProgressChart: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(selected.date.formatted(.dateTime.day().month(.abbreviated).year(.twoDigits)))
                                 .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                             Text(text(selected, metric: metric) + (selected.isRecord ? " · record" : ""))
                                 .font(.caption.weight(.semibold))
                         }
@@ -537,7 +553,7 @@ struct ExerciseSessionRow: View {
             Spacer(minLength: 12)
             Text(point.sets.map { $0.label(mode: mode, unit: unit) }.joined(separator: ", "))
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .multilineTextAlignment(.trailing)
                 .lineLimit(2)
         }
@@ -561,7 +577,7 @@ struct ExerciseHistorySheet: View {
                 if let history {
                     if history.isEmpty {
                         Text("No earlier sessions of this exercise yet.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     } else {
                         let exerciseMode = mode(of: history)
                         Section {

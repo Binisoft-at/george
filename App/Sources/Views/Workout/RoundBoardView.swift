@@ -34,7 +34,7 @@ struct RoundBoardView<ItemMenu: View>: View {
                 GridRow {
                     Text(row.round < 0 ? "W" : "\(row.round + 1)")
                         .font(.caption.weight(.bold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .frame(minWidth: 18, minHeight: 44)
                         .accessibilityLabel(row.title)
                     ForEach(Array(block.items.enumerated()), id: \.element.id) { index, item in
@@ -56,11 +56,11 @@ struct RoundBoardView<ItemMenu: View>: View {
                     .font(.caption2.weight(.heavy))
                     .padding(.horizontal, 5)
                     .padding(.vertical, 1)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Ink.primary)
                     .background(tint.opacity(0.22), in: Capsule())
                 Text(item.name)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(item.isComplete && mode.isSession ? Color.secondary : Color.primary)
+                    .foregroundStyle(item.isComplete && mode.isSession ? Ink.secondary : Ink.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
             }
@@ -79,7 +79,7 @@ struct RoundBoardView<ItemMenu: View>: View {
         if setIndices.isEmpty {
             Text("—")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Ink.tertiary)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .accessibilityLabel("\(item.name), nothing in \(round.title.lowercased())")
         } else {
@@ -104,7 +104,7 @@ struct RoundBoardView<ItemMenu: View>: View {
             } else if set.kind.badge != nil {
                 Text(item.displayIndex(of: set))
                     .font(.caption2.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             Text(text)
                 .font(.caption.weight(.medium))

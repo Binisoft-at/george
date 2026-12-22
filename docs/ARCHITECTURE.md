@@ -255,8 +255,10 @@ Diagnostics – each row with its state at a glance and a page of the existing s
 
 One system for every screen, in `App/Sources/Views/Components/DesignSystem.swift` and
 `Components.swift` (colours with a meaning in `Tone.swift`; the watch's in
-`Watch/Sources/Components.swift`). It follows the handbook's theme rules: one brand accent for actions,
-Liquid Glass only for floating controls and navigation, content on plain cards.
+`Watch/Sources/Components.swift`). Since 1.6 it follows the Unison Buddy design system
+(docs/PLAN-1.6.md): one action orange for actions, the handbook's navy for dark mode, Liquid Glass only
+for floating controls and navigation, content on plain cards, and George the buddy as a small,
+decorative companion.
 
 **Glance rules** – every screen answers one question in about a second and offers one obvious next step:
 
@@ -267,22 +269,28 @@ Liquid Glass only for floating controls and navigation, content on plain cards.
 3. **Title, meta, one line**: a card shows a title, one meta line and one optional line. "Why" is a
    single coach sentence (`Font.coach`), never a card of its own.
 4. **Progressive disclosure**: everything else is at most two taps away (a sheet, a pushed screen, ⋯).
-5. **One meaning per colour** (`Tone`): accent = action and done; the workout's colour = identity;
-   teal `rest` = rest on every device; green `work` = a running set clock (rings and clocks only);
-   orange, then red = late; flame = streak; red = destructive. Never colour alone – a symbol or a word
-   says the same.
+5. **One meaning per colour** (`Tone`): accent (the action orange, #AE4018 light / #FFB38C dark) =
+   action and done, its label `Tone.onAccent` (white light, navy dark – `onAccentLabel()`); the
+   workout's colour = identity; teal `rest` = rest on every device; green `work` = a running set clock
+   (rings and clocks only); amber (`Tone.warning`, words `Tone.cautionText`), then red = late – never
+   orange, which is the action; flame = streak; gold = records; red = destructive. George's body orange
+   (#D85D30) is character only, never text or a button. Never colour alone – a symbol or a word says
+   the same.
 6. **One continuous object**: Today's hero zooms into live mode, live mode crossfades into the
    celebration in the same cover, one haptic per event.
 
 - **Tokens**: `Space` (4-point grid) and `Radius` (small 14, tile 20, card 24, hero 30 – always
   continuous corners). Card padding `Space.l`, compact cards `Space.m`, rows `Space.s`; Today's blocks
   `Space.l` apart, `Space.section` between the groups of other screens.
-- **Grounds** (1.4): light mode stands on the system's greys; dark mode on George's own warm
-  neutrals (`Ground.page` #12100E, `Ground.card` #1F1B18, `Ground.raised` #2A2521) with amber and
-  ember light instead of cold violet (`BrandBackdrop`, `LiveBackdrop`). Lists and forms get them
-  through `GroundedList` / `GroundedForm` (selection lists: `GroundedRows` + `.groundedListBackground()`);
-  a row's own `.listRowBackground` still wins. The Mac keeps the system look.
-- **Surfaces**: `.surface(radius)` is the content card – the warm card ground plus a soft
+- **Grounds** (1.6, the handbook's tokens): light mode on warm paper (`Ground.page` #F8F7F4,
+  `Ground.card` #FFFFFF, `Ground.raised` #EFEEE9), dark mode on navy (`Ground.page` #111727,
+  `Ground.card` #1B2438, `Ground.raised` #25314A); text in `Ink` (#17213B / #F5F7FC, secondary
+  #526078 / #B8C2D6). The 1.4 warm-brown dark mode is gone. Backdrops are plain grounds
+  (`BrandBackdrop`, `LiveBackdrop`): gradients belong to George's illustrations only. Lists and forms
+  get them through `GroundedList` / `GroundedForm` (selection lists: `GroundedRows` +
+  `.groundedListBackground()`); a row's own `.listRowBackground` still wins. The Mac keeps the system
+  look.
+- **Surfaces**: `.surface(radius)` is the content card – the card ground plus a soft
   lift in light mode and a hairline in dark mode. `.heroSurface(tint:symbol:)` is the one hero of a
   screen: the workout's (or program's) colour washed in from the top and its symbol as a quiet
   watermark (Today's hero, the active program, the streak).
@@ -322,7 +330,18 @@ Liquid Glass only for floating controls and navigation, content on plain cards.
     selection capsule slides from day to day with one selection haptic.
   - `IconTile` / `KindIcon` – a symbol on a soft squircle in its tint (filled for the leading
     action); `KindIcon` in the kind's colour.
-  - Watch: `Color.brand` (the one primary), `Color.rest` (teal), `Color.work` (green), and
+  - George, your gym buddy (`Buddy.swift`, docs/PLAN-1.6.md §3): `BuddyAvatar` (the `GeorgeBuddy`
+    tile, 24–120 pt, decorative and hidden from VoiceOver, never mirrored, recoloured or looped; it
+    shrinks at accessibility text sizes), `BuddyCard` (one or two sentences, at most one primary and
+    one secondary action), `BuddyEmptyState` (wrapped by `ListEmptyState` for the empty lists) and
+    `completionFeedback(trigger:)` (one lift of at most 0.9 s after a confirmed save; none with Reduce
+    Motion). His words are GeorgeCore's `BuddyCopy`. **Presence** (Settings → Appearance → George,
+    `BuddyPresence`): Full, Compact (the default) or Quiet – Quiet removes the figure and George's
+    lines everywhere (the watch and the widgets too, through `WatchSnapshot.buddyQuiet`) and keeps
+    the plain facts. Never on the live set entry, the rest timer, the keyboard, the watch live pages,
+    the Live Activity or the complications.
+  - Watch: `Color.brand` (the one primary, the dark action peach with a navy `Color.onBrand` label),
+    `Color.rest` (teal), `Color.work` (green), `Color.attention` (amber, late), `WatchBuddy`, and
     `WatchType` through `.watchFont(.hero / .metric / .heartHero / .rest)` – 28 / 20 / 44 / 40 pt,
     following Dynamic Type and the screen (0.92× on the smallest watches, 1.12× on the largest),
     rounded with tabular digits.
@@ -379,7 +398,11 @@ Screens for `[screenshots]` runs are listed in [`Config/ci.env`](../Config/ci.en
   (`Streak`: small, medium, large, Lock Screen circular, rectangular and inline) and Workout
   (`Workout`: small with Start, Lock Screen circular and rectangular opening the template; configured
   with `SelectWorkoutIntent` over the snapshot's templates; a deleted template asks to choose another).
-  Timelines add entries where the Smart Stack rank changes and at midnight. Start buttons run
+  Up Next shows the running workout, today's done one (George's tile, the check where he'd be
+  recoloured), a rest day (`WidgetSnapshot.restDay` from `WatchSnapshot.restDay`: the reason and
+  what's next, George or the moon, no Start – the goal is met, a break week or nothing scheduled
+  today, as Today's hero says it) or the next workout with Start. Quiet (`buddyQuiet`) leaves George
+  out. Timelines add entries where the Smart Stack rank changes and at midnight. Start buttons run
   `StartNextWorkoutIntent` or the hidden `StartTemplateByIDIntent`, which bring George forward.
 - **Gallery**: `WidgetGalleryView`, opened only by the demo screen `widgets`, draws every widget size
   and Live Activity state from the shared views with sample data

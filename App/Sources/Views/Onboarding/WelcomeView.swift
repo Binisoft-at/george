@@ -3,9 +3,10 @@ import SwiftData
 import BinisoftKit
 import GeorgeCore
 
-/// Welcome & setup in five pages: what George does and how — each page has a small demo to try —
-/// then the weekly goal, units, Apple Health and how to start. Shown on first launch and from
-/// Settings → Help & Tour. It ends by offering the hands-on tour (BinisoftKit tour engine, `TourView`).
+/// Welcome & setup in five pages: George himself (your gym buddy), what he does and how — each page
+/// has a small demo to try — then the weekly goal, units, Apple Health and how to start. Shown on
+/// first launch and from Settings → Help & Tour. It ends by offering the hands-on tour (BinisoftKit
+/// tour engine, `TourView`).
 struct WelcomeView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(HealthKitManager.self) private var health
@@ -144,10 +145,12 @@ struct WelcomeView: View {
                 } label: {
                     Text(page == .welcome ? "Show me around" : "Continue")
                         .font(.headline)
+                        .onAccentLabel()
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
-                .buttonStyle(.glassProminent)
+                // A floating control: glass, in the action colour (`primaryActionStyle`).
+                .primaryActionStyle()
                 .keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 22)
@@ -168,13 +171,7 @@ struct WelcomeView: View {
     private func pageView(_ item: TutorialPage) -> some View {
         switch item {
         case .welcome:
-            TutorialPageLayout(
-                title: "Meet George",
-                message: "Your gym buddy. Plans like Notes, trains like a coach – on iPhone, Apple Watch and Mac.",
-                hint: nil
-            ) {
-                WelcomeDemo()
-            }
+            WelcomeIntro()
         case .planTrain:
             TutorialPageLayout(
                 title: "Plan it, then train it",
@@ -212,8 +209,9 @@ struct WelcomeView: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Let's set you up")
                     .font(.display)
+                    .foregroundStyle(Ink.primary)
                 Text("You can change all of this later in Settings.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
 
             VStack(alignment: .leading, spacing: 10) {
@@ -231,8 +229,8 @@ struct WelcomeView: View {
                                 .font(.headline)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 44)
-                                .foregroundStyle(goal == day ? Tone.selectedLabel : Color.primary)
-                                .background(Circle().fill(goal == day ? Tone.selected : Color.secondary.opacity(0.12)))
+                                .foregroundStyle(goal == day ? Tone.selectedLabel : Ink.primary)
+                                .background(Circle().fill(goal == day ? Tone.selected : Ground.raised))
                         }
                         .buttonStyle(.plain)
                         // The chosen goal is shown by colour only: said for VoiceOver.
@@ -242,7 +240,7 @@ struct WelcomeView: View {
                 }
                 Text(goalHint)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             .padding(16)
             .surface(Radius.card)
@@ -273,7 +271,7 @@ struct WelcomeView: View {
                     }
                     Text("If you use George on another device, your programs and settings arrive in a moment.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                     if canStartFresh {
                         Button("Start Fresh Anyway") {
                             withAnimation(.snappy) { startFresh = true }
@@ -313,13 +311,14 @@ struct WelcomeView: View {
                         // A new device: the plans came from iCloud.
                         Label("Welcome back – \(programs.count) program\(programs.count == 1 ? "" : "s") from iCloud", systemImage: "checkmark.icloud")
                             .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                     Button {
                         finish { router.startTour() }
                     } label: {
                         Label("Take the 2-minute tour", systemImage: "graduationcap")
                             .font(.headline)
+                            .onAccentLabel()
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
                     }
@@ -335,7 +334,7 @@ struct WelcomeView: View {
 
             Label("Syncs through your own iCloud – no account, no George servers.", systemImage: "icloud")
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .frame(maxWidth: .infinity)
         }
         .padding(.top, 8)
@@ -350,7 +349,7 @@ struct WelcomeView: View {
                     .font(.headline)
                 Text(healthStatus)
                     .font(.caption)
-                    .foregroundStyle(health.isAuthorizedToShare ? Tone.goodText : Color.secondary)
+                    .foregroundStyle(health.isAuthorizedToShare ? Tone.goodText : Ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -428,6 +427,7 @@ private struct TutorialPageLayout<Demo: View>: View {
     let message: String
     let hint: String?
     @ViewBuilder let demo: () -> Demo
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(spacing: 22) {
@@ -437,21 +437,23 @@ private struct TutorialPageLayout<Demo: View>: View {
             VStack(spacing: Space.s) {
                 Text(title)
                     .font(.display)
+                    .foregroundStyle(Ink.primary)
                     .multilineTextAlignment(.center)
                     .accessibilityAddTraits(.isHeader)
                 Text(message)
                     .font(.body)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                 if let hint {
-                    // "Try it": a pill, so it reads as an invitation, not as more text.
+                    // "Try it": a pill, so it reads as an invitation, not as more text. The tint as light
+                    // as `.georgeSecondary(prominent:)` has it, so the orange words keep 4.5 : 1.
                     Label(hint, systemImage: "hand.tap.fill")
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
                         .padding(.horizontal, Space.s)
                         .padding(.vertical, 7)
-                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                        .background(Color.accentColor.opacity(colorScheme == .dark ? 0.14 : 0.08), in: Capsule())
                         .padding(.top, Space.xxs)
                 }
             }
@@ -472,11 +474,11 @@ private struct StartOption: View {
             HStack(spacing: 12) {
                 IconTile(symbol: symbol, tint: .accentColor, size: 40, filled: isPrimary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.headline).foregroundStyle(.primary)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary)
+                    Text(title).font(.headline).foregroundStyle(Ink.primary)
+                    Text(subtitle).font(.caption).foregroundStyle(Ink.secondary)
                 }
                 Spacer()
-                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Ink.tertiary)
             }
             .padding(12)
             .surface(Radius.tile)
@@ -488,27 +490,54 @@ private struct StartOption: View {
 
 // MARK: - Demos
 
-private struct WelcomeDemo: View {
-    @State private var pulse = false
+/// The first page: George himself, large – his name, his role and what he's for (the handbook's full
+/// presence). Static: no loop, no glow, never mirrored or recoloured; a soft contact shadow only. In
+/// Quiet the words stay and the figure goes.
+private struct WelcomeIntro: View {
+    @AppStorage(Prefs.buddyPresence) private var presence: BuddyPresence = .standard
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        ZStack {
-            ForEach(0..<3, id: \.self) { ring in
-                Circle()
-                    .stroke(Color.accentColor.opacity(0.35 - Double(ring) * 0.1), lineWidth: 2)
-                    .frame(width: 170 + CGFloat(ring) * 44, height: 170 + CGFloat(ring) * 44)
-                    .scaleEffect(pulse ? 1.06 : 0.94)
-                    .animation(.easeInOut(duration: 1.8).repeatForever().delay(Double(ring) * 0.25), value: pulse)
+        VStack(spacing: Space.section) {
+            if presence.showsFigure {
+                // The tile itself, larger than `BuddyAvatar` goes (it stops at 120 pt).
+                Image(decorative: "GeorgeBuddy")
+                    .renderingMode(.original)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: figureHeight * BuddyAvatar.aspectRatio, height: figureHeight)
+                    .flipsForRightToLeftLayoutDirection(false)
+                    .shadow(color: .black.opacity(0.10), radius: 14, x: 0, y: 8)
+                    .accessibilityHidden(true)
             }
-            Image("GeorgeMark")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 140, height: 140)
-                .clipShape(RoundedRectangle(cornerRadius: 32, style: .continuous))
-                .shadow(color: Color.accentColor.opacity(0.45), radius: 24, y: 8)
+            VStack(spacing: Space.xs) {
+                Text("George")
+                    .font(.display)
+                    .foregroundStyle(Ink.primary)
+                    .accessibilityAddTraits(.isHeader)
+                Text(BuddyCopy.role)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Ink.secondary)
+                Text(BuddyCopy.promise)
+                    .font(.body)
+                    .foregroundStyle(Ink.primary)
+                    .padding(.top, Space.xs)
+                Text("Plans like Notes – on iPhone, Apple Watch and Mac.")
+                    .font(.subheadline)
+                    .foregroundStyle(Ink.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
         }
-        .frame(height: 300)
-        .onAppear { pulse = true }
+        .frame(maxWidth: .infinity)
+        .padding(.top, Space.xl)
+    }
+
+    /// 120 pt, the top of the handbook's range and as large as the ≈300 px source stays sharp;
+    /// smaller at the largest text sizes, so the words keep the room.
+    private var figureHeight: CGFloat {
+        typeSize.isAccessibilitySize ? 88 : 120
     }
 }
 
@@ -525,12 +554,10 @@ private struct PlanDemo: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 10) {
-                Image(systemName: "folder.fill")
-                    .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
-                    .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                // The program's own colour, as on the Programs page: the accent stays the ▶︎.
+                IconTile(symbol: "folder.fill", tint: Color(hex: "#5E5CE6"), size: 36, filled: true)
                 VStack(alignment: .leading, spacing: 0) {
-                    Text("PROGRAM").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                    Text("PROGRAM").font(.caption2.weight(.bold)).foregroundStyle(Ink.secondary)
                     Text("Gym – Strength Block").font(.headline)
                 }
                 Spacer()
@@ -544,12 +571,12 @@ private struct PlanDemo: View {
                 } label: {
                     HStack(spacing: 12) {
                         Image(systemName: template.symbol)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(Ink.secondary)
                             .frame(width: 34, height: 34)
-                            .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                            .background(Ground.card, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
                         VStack(alignment: .leading, spacing: 1) {
                             Text(template.name).font(.subheadline.weight(.semibold))
-                            Text(template.focus).font(.caption).foregroundStyle(.secondary)
+                            Text(template.focus).font(.caption).foregroundStyle(Ink.secondary)
                         }
                         Spacer()
                         Image(systemName: "play.circle.fill")
@@ -557,18 +584,18 @@ private struct PlanDemo: View {
                             .foregroundStyle(Color.accentColor)
                     }
                     .padding(10)
-                    .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .background(Ground.raised, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
                 .buttonStyle(.plain)
             }
             if let started {
                 Label {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Started").font(.caption).foregroundStyle(.secondary)
+                        Text("Started").font(.caption).foregroundStyle(Ink.secondary)
                         Text(started).font(.subheadline.weight(.semibold))
                     }
                 } icon: {
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.goodText)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
@@ -614,23 +641,24 @@ private struct AdaptDemo: View {
                     withAnimation(.snappy) { nameIndex = (nameIndex + 1) % names.count }
                     Haptics.tap()
                 } label: {
-                    Label("Swap", systemImage: "arrow.triangle.swap").frame(maxWidth: .infinity)
+                    Text("Swap").frame(maxWidth: .infinity)
                 }
                 Button {
                     withAnimation(.snappy) { sets = sets >= 6 ? 3 : sets + 1 }
                     Haptics.tap()
                 } label: {
-                    Label("Set", systemImage: "plus").frame(maxWidth: .infinity)
+                    Text("+ Set").frame(maxWidth: .infinity)
                 }
                 Button {
                     withAnimation(.snappy) { superset.toggle() }
                     Haptics.tap()
                 } label: {
-                    Label(superset ? "Ungroup" : "Superset", systemImage: "link").frame(maxWidth: .infinity)
+                    Text(superset ? "Ungroup" : "Superset").frame(maxWidth: .infinity)
                 }
             }
-            .buttonStyle(.glass)
-            .font(.subheadline.weight(.semibold))
+            // Content buttons on a card: George's quiet capsules, not glass. Words only, so three fit
+            // side by side.
+            .buttonStyle(.georgeSecondary)
         }
         .padding(16)
         .surface(Radius.hero)
@@ -645,7 +673,7 @@ private struct AdaptDemo: View {
                     .id(name)
                     .transition(.push(from: .trailing))
                 Spacer()
-                Text(detail).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                Text(detail).font(.subheadline).foregroundStyle(Ink.secondary).monospacedDigit()
             }
             HStack(spacing: 6) {
                 ForEach(0..<sets, id: \.self) { index in
@@ -673,7 +701,7 @@ private struct StreakDemo: View {
             HStack {
                 Image(systemName: "flame.fill")
                     .font(.title)
-                    .foregroundStyle(Color.orange.gradient)
+                    .foregroundStyle(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .top, endPoint: .bottom))
                     .symbolEffect(.bounce, value: reached)
                 VStack(alignment: .leading, spacing: 0) {
                     Text("\(reached ? 3 : 2) week streak")
@@ -681,7 +709,7 @@ private struct StreakDemo: View {
                         .contentTransition(.numericText())
                     Text(reached ? "Goal reached – streak extended!" : "\(goal - thisWeek.count) more this week")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 Spacer()
                 HStack(spacing: 2) {
@@ -709,14 +737,14 @@ private struct StreakDemo: View {
 
     private func weekRow(title: String, days: Set<Int>, interactive: Bool) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(title).font(.caption.weight(.semibold)).foregroundStyle(Ink.secondary)
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { day in
                     let isOn = days.contains(day)
                     VStack(spacing: 3) {
-                        Text(letters[day]).font(.caption2).foregroundStyle(.secondary)
+                        Text(letters[day]).font(.caption2).foregroundStyle(Ink.secondary)
                         ZStack {
-                            Circle().fill(isOn ? Color.orange : Color.secondary.opacity(0.15))
+                            Circle().fill(isOn ? Tone.flame : Color.secondary.opacity(0.15))
                             if isOn {
                                 Image(systemName: "checkmark").font(.system(size: 10, weight: .heavy)).foregroundStyle(.white)
                             }
@@ -797,7 +825,7 @@ private struct MusclesDemo: View {
     private func legend(_ status: FreshnessStatus) -> some View {
         HStack(spacing: 4) {
             Circle().fill(status.color).frame(width: 8, height: 8)
-            Text(status.displayName).foregroundStyle(.secondary)
+            Text(status.displayName).foregroundStyle(Ink.secondary)
         }
     }
 }

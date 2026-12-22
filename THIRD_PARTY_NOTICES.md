@@ -6,8 +6,9 @@
 | Exercise pictures | Not bundled – loaded at runtime from the free-exercise-db repository | same | same |
 
 Everything else is original work for George: the curated exercises in `data/curated_exercises.json`
-(elastic band, yoga, mobility, tennis), the body map drawn in `scripts/body_map.py`, the icon in
-`design/`, the code and the docs.
+(elastic band, yoga, mobility, tennis), the body map drawn in `scripts/body_map.py`, George (the
+buddy figure and the app icon in `design/` and the asset catalogs, from the Unison Buddy family), the
+code and the docs.
 
 Apple frameworks and SF Symbols are used under Apple's developer terms; symbols are referenced by
 name, not bundled. Tutorial buttons open YouTube (search or the linked video); nothing from YouTube

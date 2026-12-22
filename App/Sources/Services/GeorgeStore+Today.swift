@@ -4,8 +4,9 @@ import BinisoftKit
 import GeorgeCore
 
 /// What Today shows, worked out from cached reads (GeorgeStore+Caches) and kept until what it is made
-/// of changes – never worked out in a view body: the hero's state, facts and coach line, the week
-/// agenda and its status line, the glance row, the recent workouts and the first-run checklist.
+/// of changes – never worked out in a view body: the hero's state, facts, coach line and George's
+/// line, the week agenda and its status line, the glance row, the recent workouts and the first-run
+/// checklist.
 extension GeorgeStore {
     // MARK: Types
 
@@ -177,6 +178,17 @@ extension GeorgeStore {
         return TodayCoachLine.pick(input)
     }
 
+    /// Today's rest day for the watch and the widgets (`WatchSnapshot.restDay`), as Today's hero has
+    /// it: nothing planned or done today, the program's suggestion waits, and the week says rest –
+    /// the goal is met, a break week or nothing scheduled today. Tired muscles, the hero's fourth
+    /// reason, need the muscle engine, which the snapshot doesn't wait for: there the glances keep
+    /// offering the workout. The caller leaves it out while a workout runs.
+    func glanceRestReason(healthEntries: [ActivityEntry]) -> String? {
+        guard plannedToday().isEmpty, performedToday().isEmpty,
+              suggestedTemplate(in: cachedActiveProgram()) != nil else { return nil }
+        return restReason(readiness: nil, week: streakSummary(healthEntries: healthEntries).thisWeek)
+    }
+
     /// Why today is a rest day (nil: it isn't) – only when the week has room to spare.
     private func restReason(readiness: HeroReadiness?, week: CurrentWeek) -> String? {
         if week.status == .onBreak { return "Break week · rest as long as you need" }
@@ -185,10 +197,56 @@ extension GeorgeStore {
         guard week.neededDays < available else { return nil }
         // The subtitle and This Week already carry the count; the hero says only why.
         if isUnscheduledDay(in: cachedActiveProgram()) { return "Nothing scheduled today" }
+        // The fact only: George's line says that recovery is part of training (`BuddyCopy.restDay`).
         if let readiness, readiness.score < 0.7, !readiness.fatigued.isEmpty, readiness.fresher == nil {
-            return "Muscles \(Int((readiness.score * 100).rounded()))% ready · recovery is training too"
+            return "Muscles \(Int((readiness.score * 100).rounded()))% ready"
         }
         return nil
+    }
+
+    // MARK: George's line
+
+    /// George's line on the hero (`BuddyCopy.today`), from what the hero shows: none while a workout
+    /// runs (its card speaks); done today, a rest day, back after a longer break, ready for the next
+    /// workout, or the way in. The hero keeps one sentence: it shows this only when no data-backed
+    /// coach line applies (a way back in after a long break goes before a plain "everything's
+    /// recovered"), and not in Quiet.
+    ///
+    /// The minutes are left out: the facts line above already says "~55 min".
+    func todayBuddyLine(for hero: TodayHero, healthEntries: [ActivityEntry]) -> BuddyCopy.TodayLine? {
+        var facts = BuddyCopy.TodayFacts()
+        switch hero {
+        case .running, .otherDevice:
+            return nil
+        case .done:
+            facts.trainedToday = true
+        case .rest(_, let suggestion):
+            facts.isRestDay = true
+            facts.nextWorkoutTitle = suggestion.name
+        case .planned(let session):
+            facts.nextWorkoutTitle = displayName(of: session)
+        case .suggestion(let template):
+            facts.nextWorkoutTitle = template.name
+        case .start:
+            // Nothing up next: with nothing at all George shows the way in.
+            let state = gettingStarted()
+            facts.hasAnyWorkout = state.hasPerformed || state.hasProgram
+        }
+        facts.daysSinceLastWorkout = daysSinceLastTraining(healthEntries: healthEntries)
+        guard var line = BuddyCopy.today(facts) else { return nil }
+        // No counted training day yet, but workouts were done (all shorter than the streak's
+        // minimum): not "your first workout".
+        if line.moment == .invitation, facts.daysSinceLastWorkout == nil, gettingStarted().hasPerformed {
+            line.text = BuddyCopy.invitation(minutes: nil, firstWorkout: false)
+        }
+        return line
+    }
+
+    /// Whole days since the last training day – a George workout long enough to count, or an Apple
+    /// Health one when they count (the streak's days, cached per saved change); nil without any.
+    func daysSinceLastTraining(healthEntries: [ActivityEntry]) -> Int? {
+        guard let last = trainingEntries(healthEntries: healthEntries).lazy.map(\.date).max() else { return nil }
+        return max(0, calendar.daysBetween(last, Date()))
     }
 
     /// "W9 · 6 exercises · ~110 min · Last Mon": the week a Start runs (a plan), what's in it and when
@@ -381,7 +439,8 @@ extension GeorgeStore {
         } else {
             let note: String?
             switch week.status {
-            case .tight: note = "every day counts"
+            // The streak's own words (`StreakSummary.headline`): a fact, no pressure.
+            case .tight: note = "no day to spare"
             case .rescueAvailable: note = "a rescue saves it"
             case .creditWillCover: note = "a save covers it"
             case .atRisk: note = "streak at risk"

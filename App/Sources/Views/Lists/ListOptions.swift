@@ -189,3 +189,33 @@ extension SessionSort {
         }
     }
 }
+
+// MARK: - Empty lists and swipe actions
+
+/// A list with nothing in it yet, where George helps you start (`BuddyEmptyState`, in BuddyCopy's
+/// words): his figure, a title, one sentence and the one action. Where the words offer an import
+/// ("… or import your plan"), a quiet second button under it does that. A search or a filter that
+/// finds nothing is not this – it keeps the system's search empty state, without George.
+struct ListEmptyState: View {
+    let kind: BuddyCopy.EmptyKind
+    /// Shown instead of George's figure in Quiet.
+    var systemImage: String? = nil
+    var action: (() -> Void)? = nil
+    var importTitle: String? = nil
+    var onImport: (() -> Void)? = nil
+
+    var body: some View {
+        let copy = BuddyCopy.emptyState(kind)
+        VStack(spacing: 0) {
+            BuddyEmptyState(title: copy.title, message: copy.message, systemImage: systemImage,
+                            actionTitle: action == nil ? nil : copy.actionTitle, action: action)
+            if let importTitle, let onImport {
+                Button(action: onImport) {
+                    Label(importTitle, systemImage: "square.and.arrow.down")
+                }
+                .buttonStyle(.georgeSecondary)
+                .padding(.bottom, Space.section)
+            }
+        }
+    }
+}

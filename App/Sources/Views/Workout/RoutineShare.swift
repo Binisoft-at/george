@@ -140,8 +140,10 @@ struct RoutineSheetData {
     }
 }
 
-/// The printable routine: a George-blue header band, then numbered exercises with how long or how
-/// many, the muscles and the key cues. A4 width, white paper, the same blues as the share picture.
+/// The printable routine: George's deep orange header band, then numbered exercises with how long
+/// or how many, the muscles and the key cues. A4 width, white paper, the share picture's orange
+/// family (`BrandPalette`); every word keeps 4.5 : 1 – white only on the deep orange, never on the
+/// brand or body orange.
 struct RoutineSheetView: View {
     let data: RoutineSheetData
 
@@ -155,11 +157,11 @@ struct RoutineSheetView: View {
                             Text(title)
                                 .font(.system(size: 13, weight: .heavy))
                                 .tracking(1.5)
-                                .foregroundStyle(BrandPalette.navy)
+                                .foregroundStyle(BrandPalette.ink)
                             if let detail = section.detail {
                                 Text(detail)
                                     .font(.system(size: 12, weight: .medium))
-                                    .foregroundStyle(BrandPalette.ink.opacity(0.55))
+                                    .foregroundStyle(BrandPalette.slate)
                             }
                         }
                         .padding(.top, 6)
@@ -168,7 +170,7 @@ struct RoutineSheetView: View {
                         if let header = group.header {
                             Label(header, systemImage: "arrow.triangle.2.circlepath")
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(BrandPalette.blue)
+                                .foregroundStyle(BrandPalette.deep)
                         }
                         VStack(alignment: .leading, spacing: 18) {
                             ForEach(group.rows) { row in
@@ -178,21 +180,17 @@ struct RoutineSheetView: View {
                         .padding(.leading, group.header == nil ? 0 : 10)
                         .overlay(alignment: .leading) {
                             if group.header != nil {
-                                Rectangle().fill(BrandPalette.sky).frame(width: 3)
+                                Rectangle().fill(BrandPalette.brand).frame(width: 3)
                             }
                         }
                     }
                 }
                 HStack(spacing: 6) {
-                    Image("GeorgeMark")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 18, height: 18)
-                        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    buddy(height: 20)
                     Text("Made with George – your gym buddy")
                 }
                 .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(BrandPalette.ink.opacity(0.45))
+                .foregroundStyle(BrandPalette.slate)
                 .padding(.top, 8)
             }
             .padding(36)
@@ -208,7 +206,7 @@ struct RoutineSheetView: View {
                 .font(.system(size: row.badge.count > 2 ? 12 : 15, weight: .heavy, design: .rounded))
                 .foregroundStyle(.white)
                 .frame(width: 30, height: 30)
-                .background(Circle().fill(BrandPalette.blue))
+                .background(Circle().fill(BrandPalette.deep))
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(row.name)
@@ -217,20 +215,20 @@ struct RoutineSheetView: View {
                     Spacer(minLength: 8)
                     Text(row.prescription)
                         .font(.system(size: 13, weight: .semibold, design: .rounded))
-                        .foregroundStyle(BrandPalette.blue)
+                        .foregroundStyle(BrandPalette.deep)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
-                        .background(BrandPalette.ice, in: Capsule())
+                        .background(BrandPalette.cream, in: Capsule())
                 }
                 if !row.muscles.isEmpty {
                     Text(row.muscles.uppercased())
                         .font(.system(size: 10, weight: .heavy))
                         .tracking(1)
-                        .foregroundStyle(BrandPalette.ink.opacity(0.45))
+                        .foregroundStyle(BrandPalette.slate)
                 }
                 ForEach(row.steps, id: \.self) { step in
                     HStack(alignment: .top, spacing: 6) {
-                        Circle().fill(BrandPalette.sky).frame(width: 5, height: 5).padding(.top, 6)
+                        Circle().fill(BrandPalette.brand).frame(width: 5, height: 5).padding(.top, 6)
                         Text(step)
                             .font(.system(size: 13))
                             .foregroundStyle(BrandPalette.ink.opacity(0.85))
@@ -244,15 +242,11 @@ struct RoutineSheetView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Image("GeorgeMark")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 24, height: 24)
-                    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                buddy(height: 28)
                 Text("GEORGE · ROUTINE")
                     .font(.system(size: 11, weight: .heavy))
                     .tracking(2)
-                    .foregroundStyle(.white.opacity(0.8))
+                    .foregroundStyle(.white.opacity(0.9))
             }
             Text(data.title)
                 .font(.system(size: 32, weight: .heavy, design: .rounded))
@@ -260,17 +254,31 @@ struct RoutineSheetView: View {
             if !data.subtitle.isEmpty {
                 Text(data.subtitle)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(BrandPalette.ice)
+                    .foregroundStyle(BrandPalette.blush)
             }
             Text(([data.weekLabel].compactMap { $0 } + ["\(data.rows.count) exercises", "about \(data.minutes) min"]).joined(separator: " · "))
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(0.75))
+                .foregroundStyle(.white.opacity(0.9))
         }
         .padding(36)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            LinearGradient(colors: [BrandPalette.navy, BrandPalette.royal, BrandPalette.blue], startPoint: .topLeading, endPoint: .bottomTrailing)
+            // Deep orange to burnt: white keeps 5.9 : 1 and more across the band.
+            LinearGradient(colors: [BrandPalette.deep, BrandPalette.burnt], startPoint: .topLeading, endPoint: .bottomTrailing)
         )
+    }
+
+    /// George's tile as the mark (the same in every presence, like the app icon): never mirrored,
+    /// never recoloured, decorative.
+    private func buddy(height: CGFloat) -> some View {
+        Image("GeorgeBuddy")
+            .renderingMode(.original)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: height * BuddyAvatar.aspectRatio, height: height)
+            .flipsForRightToLeftLayoutDirection(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -327,8 +335,9 @@ struct RoutineShareSheet: View {
                                 Label("Share as PDF", systemImage: "doc.richtext")
                                     .font(.headline)
                                     .frame(maxWidth: .infinity, minHeight: 48)
+                                    .onAccentLabel()
                             }
-                            .buttonStyle(.glassProminent)
+                            .primaryActionStyle()
                         }
                         // Plain bars on the content, not glass: the PDF stays the one primary.
                         ShareLink(item: CSVDocument(text: store.exportCSV(for: template), name: template.name),
@@ -346,7 +355,7 @@ struct RoutineShareSheet: View {
                     }
                     Text("The PDF works for anyone. The George file opens straight in George (iPhone, iPad, Mac) as a template.")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .multilineTextAlignment(.center)
                     if let preview {
                         // The top of the page as a preview, fading out where the cap cuts it – not the
@@ -357,7 +366,7 @@ struct RoutineShareSheet: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxHeight: 420, alignment: .top)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Ink.primary.opacity(0.12)))
                             .mask {
                                 GeometryReader { geo in
                                     LinearGradient(stops: [.init(color: .black, location: 0.7),

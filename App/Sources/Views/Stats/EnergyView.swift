@@ -137,7 +137,7 @@ struct EnergyView: View {
                             .font(.headline)
                         Text("A \(cycle.strengthText) rhythm in your energy.")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                         if let low = cycle.nextLow, low > Date() {
                             Text("Next low expected around \(low.formatted(.dateTime.weekday(.wide).day().month(.abbreviated))) – a good time for a lighter week.")
                                 .font(.subheadline)
@@ -156,7 +156,7 @@ struct EnergyView: View {
                 Label {
                     Text("No repeating rhythm so far – your energy doesn't follow a fixed cycle.")
                 } icon: {
-                    Image(systemName: "waveform.path").foregroundStyle(Color.secondary)
+                    Image(systemName: "waveform.path").foregroundStyle(Ink.secondary)
                 }
                 .font(.subheadline)
             }
@@ -178,19 +178,19 @@ struct EnergyView: View {
                 LabeledContent {
                     Text(symbols[best - 1])
                 } label: {
-                    Label { Text("Best day") } icon: { Image(systemName: "sun.max.fill").foregroundStyle(Color.secondary) }
+                    Label { Text("Best day") } icon: { Image(systemName: "sun.max.fill").foregroundStyle(Ink.secondary) }
                 }
                 LabeledContent {
                     Text(symbols[lowest - 1])
                 } label: {
-                    Label { Text("Lowest day") } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(Color.secondary) }
+                    Label { Text("Lowest day") } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(Ink.secondary) }
                 }
                 WeekdayEnergyChart(averages: insights.weekdayAverages, firstWeekday: store.calendar.firstWeekday)
                     .frame(height: 110)
             } else {
                 Text("No clear weekday pattern yet.")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             if let r = insights.performanceCorrelation {
                 correlationRow(r, symbol: "dumbbell.fill",
@@ -200,7 +200,7 @@ struct EnergyView: View {
             } else {
                 Text("After 8 workouts with a check-in George shows how energy and performance go together.")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
     }
@@ -209,7 +209,7 @@ struct EnergyView: View {
     private func healthSection(entries: [EnergyEntry]) -> some View {
         Section {
             Toggle(isOn: $healthSignals) {
-                Label { Text("Use Health signals") } icon: { Image(systemName: "heart.text.square.fill").foregroundStyle(Color.secondary) }
+                Label { Text("Use Health signals") } icon: { Image(systemName: "heart.text.square.fill").foregroundStyle(Ink.secondary) }
             }
             .onChange(of: healthSignals) { _, on in
                 Task { await health.loadSignals() }
@@ -219,7 +219,7 @@ struct EnergyView: View {
                 if let readiness = health.readiness {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(readiness.headline).font(.subheadline.weight(.semibold))
-                        Text(readiness.summary).font(.caption).foregroundStyle(.secondary)
+                        Text(readiness.summary).font(.caption).foregroundStyle(Ink.secondary)
                     }
                 }
                 let calendar = store.calendar
@@ -242,7 +242,7 @@ struct EnergyView: View {
                         Label {
                             Text(isLoadingMoods ? "Reading moods…" : "Include moods from Health (State of Mind)")
                         } icon: {
-                            Image(systemName: "face.smiling").foregroundStyle(Color.secondary)
+                            Image(systemName: "face.smiling").foregroundStyle(Ink.secondary)
                         }
                     }
                     .onChange(of: useStateOfMind) { _, on in
@@ -258,7 +258,7 @@ struct EnergyView: View {
                     }
                 }
                 if let moodMessage {
-                    Text(moodMessage).font(.caption).foregroundStyle(.secondary)
+                    Text(moodMessage).font(.caption).foregroundStyle(Ink.secondary)
                 }
             }
         } header: {
@@ -279,11 +279,11 @@ struct EnergyView: View {
                 if let word {
                     Text("\(word.capitalized) link (r = \(Format.number((r * 100).rounded() / 100)))")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
         } icon: {
-            Image(systemName: symbol).foregroundStyle(Color.secondary)
+            Image(systemName: symbol).foregroundStyle(Ink.secondary)
         }
     }
 
@@ -322,10 +322,10 @@ struct EnergyTodayCard: View {
                 // The words in the primary colour (readable), the battery in the level's colour.
                 Label {
                     Text(today.map { "Energy today: \(EnergyEntry.label(for: $0.level))" } ?? "How's your energy today?")
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Ink.primary)
                 } icon: {
                     Image(systemName: EnergyEntry.symbol(for: today?.level ?? 3))
-                        .foregroundStyle(today.map { EnergyPicker.color(for: $0.level) } ?? Color.secondary)
+                        .foregroundStyle(today.map { EnergyPicker.color(for: $0.level) } ?? Ink.secondary)
                 }
                 .font(.headline)
                 Spacer()
@@ -343,7 +343,7 @@ struct EnergyTodayCard: View {
             if let readiness = health.readiness, CoachPrefs.healthSignals {
                 Label("\(readiness.headline) – \(readiness.summary)", systemImage: "heart.text.square")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             EnergyPicker(selected: today?.level) { level in
                 if reduceMotion {

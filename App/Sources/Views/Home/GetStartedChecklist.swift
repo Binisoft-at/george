@@ -3,8 +3,9 @@ import BinisoftKit
 import GeorgeCore
 
 /// The first-run checklist: a program, a weekly goal, Apple Health and the first workout. It takes
-/// the hero's place while there is nothing to start; once a program is there the hero returns and
-/// the checklist follows it until the first workout is done – or it is dismissed.
+/// the hero's place while there is nothing to start (with George next to its title, as on the hero);
+/// once a program is there the hero returns and the checklist follows it until the first workout is
+/// done – or it is dismissed.
 struct GetStartedChecklist: View {
     /// In place of the hero: no dismiss (it's how to begin).
     var isHero = false
@@ -16,6 +17,9 @@ struct GetStartedChecklist: View {
     @Environment(ToastCenter.self) private var toasts
     @AppStorage(Prefs.healthAsked) private var healthAsked = false
     @AppStorage(ChecklistPrefs.dismissed) private var dismissed = false
+    @AppStorage(Prefs.buddyPresence) private var presence: BuddyPresence = .standard
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showGoal = false
 
     var body: some View {
@@ -40,9 +44,18 @@ struct GetStartedChecklist: View {
                 }
             }
             if isHero {
-                Text("Set up George")
-                    .font(.heroTitle)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(alignment: .center, spacing: Space.s) {
+                    Text("Set up George")
+                        .font(.heroTitle)
+                        .foregroundStyle(Ink.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityAddTraits(.isHeader)
+                    Spacer(minLength: 0)
+                    // George himself, decorative – he shrinks first as the text grows; none in Quiet.
+                    if presence.showsFigure {
+                        BuddyAvatar(height: figureHeight)
+                    }
+                }
             }
             VStack(alignment: .leading, spacing: Space.s) {
                 ForEach(list) { step in
@@ -52,10 +65,18 @@ struct GetStartedChecklist: View {
         }
         .padding(Space.l)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .heroSurface(tint: .secondary, symbol: "sparkles")
+        .heroSurface(tint: Ink.secondary, symbol: "sparkles")
         .sheet(isPresented: $showGoal) {
             WeeklyGoalSheet()
         }
+    }
+
+    /// 52 pt (72 in Full), as on the hero.
+    private var figureHeight: CGFloat {
+        let full = presence == .full
+        if typeSize.isAccessibilitySize { return full ? 44 : 36 }
+        if typeSize >= .xLarge { return full ? 60 : 44 }
+        return full ? 72 : 52
     }
 
     // MARK: Steps
@@ -95,11 +116,11 @@ struct GetStartedChecklist: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(step.title)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(step.done ? Color.secondary : Color.primary)
-                        .strikethrough(step.done, color: .secondary)
+                        .foregroundStyle(step.done ? Ink.secondary : Ink.primary)
+                        .strikethrough(step.done, color: Ink.secondary)
                     Text(step.detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(2)
                 }
                 Spacer(minLength: Space.xs)
@@ -113,16 +134,17 @@ struct GetStartedChecklist: View {
         .frame(minHeight: 44)
     }
 
-    /// Done: an accent check (the accent marks "done"); to do: an empty ring.
+    /// Done: an accent check (the accent marks "done"), its tick in the on-accent colour; to do: an
+    /// empty ring.
     private func checkCircle(_ done: Bool) -> some View {
         ZStack {
             if done {
                 Circle().fill(Color.accentColor)
                 Image(systemName: "checkmark")
                     .font(.system(size: 11, weight: .bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(Tone.onAccent)
             } else {
-                Circle().strokeBorder(Color.secondary.opacity(0.45), lineWidth: 1.5)
+                Circle().strokeBorder(Ink.tertiary, lineWidth: 1.5)
             }
         }
         .frame(width: 24, height: 24)
@@ -163,15 +185,17 @@ struct GetStartedChecklist: View {
             } label: {
                 // `.georgeSecondary`'s capsule drawn here: a menu's label doesn't take a custom button
                 // style on every platform (the Mac draws a pop-up button), a plain one it does.
+                // The prominent tint as `.georgeSecondary(prominent:)` has it: light enough in light
+                // mode that the orange label keeps 4.5 : 1.
                 Text("Choose")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(isNext ? Color.accentColor : Color.primary)
+                    .foregroundStyle(isNext ? Color.accentColor : Ink.primary)
                     .lineLimit(1)
                     .padding(.horizontal, Space.m)
                     .padding(.vertical, Space.xs)
                     .frame(minHeight: 44)
-                    .background(Capsule().fill(isNext ? Color.accentColor.opacity(0.14) : Ground.raised))
-                    .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+                    .background(Capsule().fill(isNext ? Color.accentColor.opacity(colorScheme == .dark ? 0.14 : 0.08) : Ground.raised))
+                    .overlay(Capsule().strokeBorder(Ink.primary.opacity(0.07), lineWidth: 1))
                     .contentShape(Capsule())
             }
             .menuStyle(.button)

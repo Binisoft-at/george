@@ -1,6 +1,9 @@
 import SwiftUI
 import BinisoftKit
 import GeorgeCore
+#if os(iOS)
+import UIKit
+#endif
 
 // MARK: - George's design language
 //
@@ -18,11 +21,17 @@ import GeorgeCore
 // * **Motion** – springs, never linear; cards rise in once (`reveal`), buttons give way under the
 //   finger (`.pressable`), counts roll (`.rolls`), a ticked set draws its check (`CheckGlyph`).
 //   Reduce Motion turns movement into a plain fade or nothing.
-// * **Colour** – the brand accent is the action and "done"; a workout's own colour is its identity
-//   (hero wash, icon); status colours keep their meaning (see `Tone`).
-// * **Grounds** – light mode stands on the system's greys; dark mode on George's own warm
-//   "espresso" neutrals (`Ground`) with ember light instead of cold violet – like a room lit by a
-//   lamp, never a photo negative. Lists and forms take them through `GroundedList`/`GroundedForm`.
+// * **Colour** – the action orange (the accent) is the action and "done", with `Tone.onAccent` on
+//   its fills; a workout's own colour is its identity (hero wash, icon); status colours keep their
+//   meaning (see `Tone`). George's body orange is character only – never a button or text.
+// * **Ink** – text in navy on light grounds and near-white on dark ones (`Ink`), the navigation
+//   titles too. Secondary text is `Ink.secondary` (4.5 : 1 and up on every ground).
+// * **Grounds** – the Unison Buddy grounds (docs/PLAN-1.6.md §2): a warm off-white page with white
+//   cards in light mode, George's navy in dark mode (`Ground`). Calm, large surfaces; gradients stay
+//   with a workout's identity and the buddy. Lists and forms take them through
+//   `GroundedList`/`GroundedForm`.
+// * **Buddy** – George himself (`Buddy.swift`): a small figure and at most a short line, at about
+//   5–12 % of a data page, never on live set entry, the rest timer or the keyboard. Quiet removes him.
 
 enum Space {
     static let xxs: CGFloat = 4
@@ -36,8 +45,8 @@ enum Space {
 }
 
 enum Radius {
-    /// Small controls, chips with corners, inner tiles.
-    static let small: CGFloat = 14
+    /// Small controls, buttons, chips with corners, inner tiles (the handbook's small surface: 16).
+    static let small: CGFloat = 16
     /// Tiles in a grid (stats, quick actions).
     static let tile: CGFloat = 20
     /// Content cards.
@@ -46,21 +55,55 @@ enum Radius {
     static let hero: CGFloat = 30
 }
 
-// MARK: - Grounds
+// MARK: - Ink
 
-/// The backgrounds George stands on. Light mode: the system's grouped greys. Dark mode: warm
-/// near-blacks with a hint of umber instead of the system's cool blue-black.
-enum Ground {
-    /// The page behind everything (grouped background).
-    static let page = Color.dynamic(light: "#F2F2F7", dark: "#12100E")
-    /// A content card or list row.
-    static let card = Color.dynamic(light: "#FFFFFF", dark: "#1F1B18")
-    /// A tile or control inside a card.
-    static let raised = Color.dynamic(light: "#F2F2F7", dark: "#2A2521")
+/// George's text colours (the handbook's ink): navy on the light grounds, near-white on the navy
+/// ones. Use them for text and symbols that would otherwise be `Color.primary`/`.secondary`.
+///
+/// Not set as the app's root foreground style on purpose: an explicit foreground style in the
+/// environment also overrides the tint of every default and borderless button below it (they
+/// would lose the action colour) and the white label of the prominent ones. Shared components use
+/// `Ink` directly; navigation titles take it through `Ink.applyToNavigationBars()`.
+enum Ink {
+    /// Titles, values, body text: #17213B on light, #F5F7FC on dark.
+    static let primary = Color.dynamic(light: "#17213B", dark: "#F5F7FC")
+    /// Secondary text (meta lines, units, captions): #526078 on light, #B8C2D6 on dark – at least
+    /// 5.9 : 1 on every ground, unlike the system's secondary grey.
+    static let secondary = Color.dynamic(light: "#526078", dark: "#B8C2D6")
+    /// Quiet marks that aren't text (chevrons, placeholders): 3 : 1 and up on cards.
+    static let tertiary = Color.dynamic(light: "#8A93A6", dark: "#7D88A0")
+
+    #if os(iOS)
+    /// Navigation bar titles (inline and large) in the ink. Only the legacy title attributes of the
+    /// appearance proxy: a `UINavigationBarAppearance` would replace the system's glass bars.
+    /// Call once at launch, before the first window (`GeorgeApp.init`).
+    @MainActor
+    static func applyToNavigationBars() {
+        let ink = UIColor.dynamic(light: "#17213B", dark: "#F5F7FC")
+        let bar = UINavigationBar.appearance()
+        bar.titleTextAttributes = [.foregroundColor: ink]
+        bar.largeTitleTextAttributes = [.foregroundColor: ink]
+    }
+    #endif
 }
 
-/// A list on George's grounds: in dark mode on iPhone and iPad its page and rows take the warm
-/// grounds (light mode and the Mac keep the system look). A row's own `.listRowBackground` still wins.
+// MARK: - Grounds
+
+/// The backgrounds George stands on (the Unison Buddy grounds): a warm off-white page with white
+/// cards in light mode, George's navy in dark mode.
+enum Ground {
+    /// The page behind everything (grouped background).
+    static let page = Color.dynamic(light: "#F8F7F4", dark: "#111727")
+    /// A content card or list row.
+    static let card = Color.dynamic(light: "#FFFFFF", dark: "#1B2438")
+    /// A tile or control inside a card.
+    static let raised = Color.dynamic(light: "#EFEEE9", dark: "#25314A")
+}
+
+/// A list on George's grounds: on iPhone and iPad its page takes `Ground.page` (both modes) and, in
+/// dark mode, its rows the navy card (light rows stay the system's white, which is `Ground.card`, so
+/// selection highlights keep working). The Mac keeps the system look. A row's own
+/// `.listRowBackground` still wins.
 struct GroundedList<Content: View>: View {
     @ViewBuilder var content: Content
 
@@ -80,7 +123,7 @@ struct GroundedForm<Content: View>: View {
     }
 }
 
-/// The rows of a list or form on the warm card colour in dark mode – inside `GroundedList`, or
+/// The rows of a list or form on the navy card colour in dark mode – inside `GroundedList`, or
 /// around the content of a list built without it (a selection list).
 struct GroundedRows<Content: View>: View {
     @ViewBuilder var content: Content
@@ -97,21 +140,18 @@ struct GroundedRows<Content: View>: View {
 }
 
 extension View {
-    /// A list's or form's page on the warm ground in dark mode. Apply to the list itself.
+    /// A list's or form's page on George's page ground (iPhone, iPad). Apply to the list itself.
     func groundedListBackground() -> some View {
         modifier(GroundedListBackgroundModifier())
     }
 }
 
 private struct GroundedListBackgroundModifier: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-
     func body(content: Content) -> some View {
         #if os(iOS)
-        let dark = colorScheme == .dark
         content
-            .scrollContentBackground(dark ? .hidden : .automatic)
-            .background { if dark { Ground.page.ignoresSafeArea() } }
+            .scrollContentBackground(.hidden)
+            .background { Ground.page.ignoresSafeArea() }
         #else
         content
         #endif
@@ -122,8 +162,8 @@ private struct GroundedListBackgroundModifier: ViewModifier {
 
 extension View {
     /// A content card: the card background with continuous corners, a contact shadow in light mode
-    /// and a hairline, so cards stay distinct on the grouped background and the brand glow. No wide
-    /// soft shadow: a List row clips it into a grey box around tile grids.
+    /// and a hairline, so white cards stay distinct on the warm page (they are close in tone). No
+    /// wide soft shadow: a List row clips it into a grey box around tile grids.
     func surface(_ cornerRadius: CGFloat = Radius.card, padding: CGFloat = 0) -> some View {
         modifier(SurfaceModifier(cornerRadius: cornerRadius, padding: padding))
     }
@@ -147,10 +187,10 @@ private struct SurfaceModifier: ViewModifier {
             .background {
                 shape
                     .fill(Ground.card)
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.03), radius: 2, x: 0, y: 1)
+                    .shadow(color: Ink.primary.opacity(colorScheme == .dark ? 0 : 0.05), radius: 2, x: 0, y: 1)
             }
             .overlay {
-                shape.strokeBorder(Color.primary.opacity(colorScheme == .dark ? 0.09 : 0.04), lineWidth: 0.75)
+                shape.strokeBorder(Ink.primary.opacity(colorScheme == .dark ? 0.10 : 0.07), lineWidth: 0.75)
             }
     }
 }
@@ -188,7 +228,7 @@ private struct HeroSurfaceModifier: ViewModifier {
             }
             .overlay {
                 shape.strokeBorder(
-                    LinearGradient(colors: [tint.opacity(dark ? 0.32 : 0.25), Color.primary.opacity(dark ? 0.08 : 0.03)],
+                    LinearGradient(colors: [tint.opacity(dark ? 0.32 : 0.25), Ink.primary.opacity(dark ? 0.10 : 0.05)],
                                    startPoint: .topLeading, endPoint: .bottomTrailing),
                     lineWidth: 1
                 )
@@ -231,7 +271,7 @@ extension Font {
 struct Eyebrow: View {
     let text: String
     var symbol: String? = nil
-    var tint: Color = .secondary
+    var tint: Color = Ink.secondary
 
     var body: some View {
         HStack(spacing: 5) {
@@ -263,11 +303,12 @@ struct SectionHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(.title3.weight(.bold))
+                    .foregroundStyle(Ink.primary)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle {
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
             Spacer(minLength: Space.xs)
@@ -297,7 +338,7 @@ struct Metric: View {
     var unit: String? = nil
     var label: String? = nil
     var style: Font.TextStyle = .title2
-    var tint: Color = .primary
+    var tint: Color = Ink.primary
     var alignment: HorizontalAlignment = .leading
 
     var body: some View {
@@ -311,7 +352,7 @@ struct Metric: View {
                 if let unit {
                     Text(unit)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
             .lineLimit(1)
@@ -319,7 +360,7 @@ struct Metric: View {
             if let label {
                 Text(label)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
@@ -335,14 +376,16 @@ struct IconTile: View {
     let symbol: String
     var tint: Color = .accentColor
     var size: CGFloat = 36
-    /// Filled: the tint as a gradient with a white symbol – for the one action that leads.
+    /// Filled: the tint as a gradient with a white symbol – for the one action that leads. On the
+    /// accent the symbol takes `Tone.onAccent` (navy on the dark mode's peach).
     var filled = false
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        let onFill = tint == Color.accentColor ? Tone.onAccent : Color.white
         Image(systemName: symbol)
             .font(.system(size: size * 0.46, weight: .semibold))
-            .foregroundStyle(filled ? AnyShapeStyle(Color.white) : AnyShapeStyle(tint))
+            .foregroundStyle(filled ? AnyShapeStyle(onFill) : AnyShapeStyle(tint))
             .frame(width: size, height: size)
             .background {
                 if filled {
@@ -352,7 +395,7 @@ struct IconTile: View {
                 }
             }
             .overlay {
-                shape.strokeBorder(filled ? Color.white.opacity(0.18) : tint.opacity(0.16), lineWidth: 0.75)
+                shape.strokeBorder(filled ? onFill.opacity(0.18) : tint.opacity(0.16), lineWidth: 0.75)
             }
             .accessibilityHidden(true)
     }
@@ -389,9 +432,9 @@ extension ButtonStyle where Self == PressableButtonStyle {
 // MARK: - Buttons
 
 /// Every button that isn't the one primary of a state (that one stays BinisoftKit's
-/// `primaryActionStyle()`): the label in the primary colour on the raised ground. `prominent` tints
-/// it with the accent for a second action that still matters ("Plan Week" on a rest day) – never a
-/// second accent fill.
+/// `primaryActionStyle()`, its label in `Tone.onAccent`): the label in the ink on the raised ground.
+/// `prominent` tints it with the accent for a second action that still matters ("Plan Week" on a
+/// rest day) – never a second accent fill.
 struct SecondaryButtonStyle: ButtonStyle {
     enum Shape { case capsule, rounded }
 
@@ -409,13 +452,16 @@ struct SecondaryButtonStyle: ButtonStyle {
         let prominent: Bool
         @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.colorScheme) private var colorScheme
 
         var body: some View {
-            let fill = prominent ? Color.accentColor.opacity(0.14) : Ground.raised
-            let hairline = Color.primary.opacity(0.06)
+            // The prominent tint stays light in light mode, so the orange label keeps 4.5 : 1 on the
+            // card, the page and the raised ground alike (0.14 would drop it under 4.5 off the card).
+            let fill = prominent ? Color.accentColor.opacity(colorScheme == .dark ? 0.14 : 0.08) : Ground.raised
+            let hairline = Ink.primary.opacity(0.07)
             let label = configuration.label
                 .font(shape == .capsule ? Font.subheadline.weight(.semibold) : Font.headline)
-                .foregroundStyle(prominent ? Color.accentColor : Color.primary)
+                .foregroundStyle(prominent ? Color.accentColor : Ink.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
             Group {
@@ -447,7 +493,7 @@ struct SecondaryButtonStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == SecondaryButtonStyle {
-    /// A capsule in the primary colour on the raised ground.
+    /// A capsule in the ink on the raised ground.
     static var georgeSecondary: SecondaryButtonStyle { SecondaryButtonStyle() }
 
     /// `.georgeSecondary(.rounded)` for a full-width bar, `prominent: true` for an accent label.
@@ -476,10 +522,10 @@ struct IconButtonStyle: ButtonStyle {
             configuration.label
                 .labelStyle(.iconOnly)
                 .font(.system(size: size * 0.4, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .frame(width: size, height: size)
                 .background(Circle().fill(Ground.raised))
-                .overlay(Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+                .overlay(Circle().strokeBorder(Ink.primary.opacity(0.07), lineWidth: 1))
                 .contentShape(Circle())
                 .opacity(isEnabled ? (configuration.isPressed ? 0.88 : 1) : 0.45)
                 .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
@@ -580,32 +626,21 @@ struct CheckGlyph: View {
 
 // MARK: - Backdrops
 
-/// Live mode's background: the workout's colour from the top, the brand accent low on the page and
-/// a breath of light at the trailing edge – violet on the light page, ember on the warm dark one.
+/// Live mode's background: the page ground with the workout's colour washed in from the top (its
+/// identity) – calm, so the set, the numbers and the rest timer stay what stands out. No brand glow:
+/// the handbook keeps gradients to identity and the buddy, and the accent to actions.
 struct LiveBackdrop: View {
     let tint: Color
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         let dark = colorScheme == .dark
-        let glow = dark ? BrandPalette.ember : BrandPalette.violet
         ZStack {
-            if dark { Ground.page } else { Rectangle().fill(.background) }
+            Ground.page
             LinearGradient(
-                colors: [tint.opacity(dark ? 0.20 : 0.22), tint.opacity(dark ? 0.05 : 0.06), .clear],
+                colors: [tint.opacity(dark ? 0.18 : 0.16), tint.opacity(dark ? 0.05 : 0.04), .clear],
                 startPoint: .top,
                 endPoint: UnitPoint(x: 0.5, y: 0.55)
-            )
-            RadialGradient(
-                colors: [glow.opacity(dark ? 0.16 : 0.09), glow.opacity(0)],
-                center: UnitPoint(x: 1, y: 0.18),
-                startRadius: 10,
-                endRadius: 340
-            )
-            LinearGradient(
-                colors: [.clear, Color.accentColor.opacity(dark ? 0.07 : 0.06)],
-                startPoint: UnitPoint(x: 0.5, y: 0.6),
-                endPoint: .bottom
             )
         }
         .ignoresSafeArea()

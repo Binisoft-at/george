@@ -16,7 +16,7 @@ struct WorkoutOutlineView: View {
         VStack(alignment: .leading, spacing: 2) {
             Label("Outline", systemImage: "list.bullet.indent")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .padding(.bottom, 4)
             ForEach(rows) { row in
                 Button {
@@ -26,7 +26,7 @@ struct WorkoutOutlineView: View {
                         // Decoration, not an action: no accent.
                         Image(systemName: OutlineSymbol.symbol(for: row, in: content))
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.title)
@@ -34,7 +34,7 @@ struct WorkoutOutlineView: View {
                                 .lineLimit(1)
                             Text(row.detail)
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
@@ -42,12 +42,12 @@ struct WorkoutOutlineView: View {
                         if collapsed.contains(row.id) {
                             Image(systemName: "eye.slash")
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(Ink.tertiary)
                                 .accessibilityLabel("Folded")
                         }
                         Image(systemName: "chevron.right")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(Ink.tertiary)
                     }
                     .padding(.vertical, 6)
                     .contentShape(Rectangle())
@@ -73,19 +73,19 @@ struct OutlineSectionRow: View {
         Button(action: onToggle) {
             HStack(spacing: 10) {
                 Image(systemName: OutlineSymbol.symbol(for: row, in: content))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.title)
                         .font(.subheadline.weight(.heavy))
                         .tracking(0.5)
                     Text(row.detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 Spacer(minLength: 4)
                 Image(systemName: "chevron.down")
                     .font(.caption.weight(.bold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .rotationEffect(.degrees(isCollapsed ? -90 : 0))
             }
             .contentShape(Rectangle())

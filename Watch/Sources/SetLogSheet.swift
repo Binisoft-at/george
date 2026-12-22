@@ -164,15 +164,16 @@ struct SetLogSheet: View {
                 Button(action: log) {
                     Label("Done", systemImage: "checkmark")
                 }
-                .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .white))
+                .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .onBrand))
                 .handGestureShortcut(.primaryAction)
                 if canLowerWeight {
                     NavigationLink {
                         LowerWeightView(reps: reps, weights: lighterWeights, unit: unit, kind: kind, onLower: lower)
                     } label: {
+                        // An option in the action colour's words (no fill: Done is the one primary).
                         Text("Can't finish? Lower the weight")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(Color.brand)
                             .lineLimit(2)
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity)
@@ -304,13 +305,15 @@ private struct LowerWeightView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                ForEach(weights, id: \.self) { weight in
+                // One step lighter is the one filled choice; two steps is there, quieter.
+                ForEach(Array(weights.enumerated()), id: \.offset) { index, weight in
                     Button {
                         onLower(weight)
                     } label: {
                         Text("\(Format.number(weight)) \(unit.rawValue)")
                     }
-                    .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .white))
+                    .buttonStyle(index == 0 ? CapsuleButtonStyle(fill: .brand, foreground: .onBrand)
+                                            : CapsuleButtonStyle(fill: Color.white.opacity(0.18), foreground: .white))
                 }
                 Text("Change the reps on the previous screen.")
                     .font(.caption2)

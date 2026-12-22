@@ -90,6 +90,7 @@ struct ExercisePickerSheet: View {
                         finish()
                     } label: {
                         Label(addTitle, systemImage: asGroup && selected.count > 1 ? "link" : "plus")
+                            .onAccentLabel()
                             .font(.headline)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 6)
@@ -147,33 +148,33 @@ struct ExercisePickerSheet: View {
                         Button(muscle.capitalized) { muscleFilter = muscle }
                     }
                 } label: {
+                    // Drawn like the filter chips: a chosen muscle is the inverted ink.
                     Label(muscleFilter?.capitalized ?? "Muscle", systemImage: "figure.arms.open")
                         .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Capsule().fill(muscleFilter == nil ? Color.secondary.opacity(0.12) : Color.accentColor.opacity(0.2)))
+                        .foregroundStyle(muscleFilter == nil ? Ink.primary : Tone.selectedLabel)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Capsule().fill(muscleFilter == nil ? Ground.raised : Tone.selected))
+                        .overlay(Capsule().strokeBorder(Ink.primary.opacity(muscleFilter == nil ? 0.08 : 0), lineWidth: 1))
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
+                // A chosen muscle is shown by the inverted fill: said for VoiceOver, like the chips.
+                .accessibilityAddTraits(muscleFilter != nil ? .isSelected : [])
             }
             .padding(.horizontal)
-            .padding(.vertical, 6)
+            // The chips carry their own 44-pt height.
+            .padding(.vertical, 2)
         }
         .background(.bar)
     }
 
-    private func filterChip(title: String, symbol: String, isOn: Bool, tint: Color = .accentColor, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .foregroundStyle(isOn ? Color.white : Color.primary)
-                .background(Capsule().fill(isOn ? tint : Color.secondary.opacity(0.12)))
-        }
-        .buttonStyle(.plain)
-        // On or off is shown by colour only: said for VoiceOver.
-        .accessibilityAddTraits(isOn ? .isSelected : [])
+    /// The shared filter chip: on is the inverted ink (`Tone.selected`), so neither a kind's colour
+    /// nor the action orange sits behind the title; a kind keeps its colour on its symbol.
+    private func filterChip(title: String, symbol: String, isOn: Bool, tint: Color? = nil, action: @escaping () -> Void) -> some View {
+        FilterChip(title: title, isSelected: isOn, symbol: symbol, tint: tint, action: action)
     }
 
     private func row(_ exercise: LibraryExercise) -> some View {
@@ -186,10 +187,10 @@ struct ExercisePickerSheet: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(exercise.name)
                         .font(.body.weight(.medium))
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(Ink.primary)
                     Text(subtitle(for: exercise))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                 }
                 Spacer()

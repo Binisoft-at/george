@@ -48,20 +48,20 @@ enum LiveSeconds {
 }
 
 extension LiveWorkoutController.Lateness {
-    /// The words' colour: primary on time, orange late, red very late (the accent stays the action's).
+    /// The words' colour: the ink on time, amber late, red very late (orange stays the action's).
     var textTint: Color {
         switch self {
-        case .onTime: return .primary
+        case .onTime: return Ink.primary
         case .late: return Tone.cautionText
         case .veryLate: return Tone.badText
         }
     }
 
-    /// The ring's colour (a stroke, so the plain status colours): neutral on time, never a blue ring
-    /// around the blue Start.
+    /// The ring's colour (a stroke, so the plain status colours): neutral on time, never an orange
+    /// ring around the orange Start.
     var ringTint: Color {
         switch self {
-        case .onTime: return Color.secondary
+        case .onTime: return Ink.secondary
         case .late: return Tone.warning
         case .veryLate: return .red
         }
@@ -131,6 +131,7 @@ struct CoachBar: View {
                     live.requestAddExercise = true
                 } label: {
                     Label("Add Exercise", systemImage: "plus")
+                        .onAccentLabel()
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
@@ -140,6 +141,7 @@ struct CoachBar: View {
             // Every set is done: the one thing left, in the accent like every primary.
             Button(action: onFinish) {
                 Label("Finish Workout", systemImage: "flag.checkered")
+                    .onAccentLabel()
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 52)
             }
@@ -153,13 +155,13 @@ struct CoachBar: View {
     private struct Readout {
         var eyebrow: String
         /// Quiet by default: the bar's one accent is its primary.
-        var eyebrowTint: Color = .secondary
+        var eyebrowTint: Color = Ink.secondary
         /// "A2" before the name when a superset hands over to its next exercise.
         var letter: String? = nil
         var name: String
         /// The one big number and its colour; nil shows none.
         var number: String? = nil
-        var numberTint: Color = .primary
+        var numberTint: Color = Ink.primary
         var countsDown = false
         /// The long form when it fits, otherwise the short one – never "…".
         var line: (long: String, short: String)? = nil
@@ -248,7 +250,7 @@ struct CoachBar: View {
                     Text(line.short)
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .lineLimit(1)
             }
         }
@@ -272,7 +274,7 @@ struct CoachBar: View {
     private func name(_ readout: Readout) -> some View {
         Text(readout.name)
             .font(.headline)
-            .foregroundStyle(.primary)
+            .foregroundStyle(Ink.primary)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
     }
@@ -349,7 +351,7 @@ struct CoachBar: View {
         let name = live.currentItem?.displayName ?? ""
         if live.isPaused {
             // No number: the top bar holds the frozen clock.
-            return Readout(eyebrow: GlanceCopy.paused, eyebrowTint: .secondary, name: name,
+            return Readout(eyebrow: GlanceCopy.paused, eyebrowTint: Ink.secondary, name: name,
                            line: (long: "Clock and rest stopped", short: "Stopped"))
         }
         if let transition = live.partTransition {
@@ -359,7 +361,7 @@ struct CoachBar: View {
         }
         // The page shows the countdown: the bar says what follows it (a rest stays here, with ±15 s).
         if !showsClock, live.phase != .resting {
-            return Readout(eyebrow: GlanceCopy.next, eyebrowTint: .secondary, name: nextLine)
+            return Readout(eyebrow: GlanceCopy.next, eyebrowTint: Ink.secondary, name: nextLine)
         }
         switch live.phase {
         case .resting:
@@ -434,7 +436,7 @@ struct CoachBar: View {
     }
 
     /// The wait against the planned rest: what's left of it (teal, like every rest), then how far
-    /// over – neutral within today's slack, orange past it, red 90 s on (the spoken nudges' steps).
+    /// over – neutral within today's slack, amber past it, red 90 s on (the spoken nudges' steps).
     private func lateness(_ waiting: Double, into readout: inout Readout) {
         let planned = live.plannedRestBeforeCurrent
         if waiting < 0 {
@@ -545,7 +547,8 @@ private struct CoachPrimaryStyle: ButtonStyle {
                         .contentShape(Circle())
                 }
             }
-            .foregroundStyle(.white)
+            // The label on the accent: white in light mode, navy on the dark mode's peach.
+            .foregroundStyle(Tone.onAccent)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
             .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
@@ -582,7 +585,7 @@ struct PhaseRing: View {
                 if large {
                     Text(state.caption)
                         .font(.headline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
             .padding(lineWidth + 4)
@@ -668,13 +671,13 @@ struct TimedSetDial: View {
                                 .font(.title3.weight(.bold))
                             Text("George says when to switch")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         } else {
                             Text("Hold")
                                 .font(.title3.weight(.bold))
                             Text("Ticks itself off at zero")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         }
                     } else {
                         Text("\(Format.clock(set.targetSeconds ?? set.seconds ?? 0))\(item.perSide ? " each side" : "")")
@@ -682,7 +685,7 @@ struct TimedSetDial: View {
                             .monospacedDigit()
                         Text(caption)
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
                 Spacer(minLength: 0)
@@ -733,7 +736,7 @@ struct FeedbackCard: View {
                         .font(.subheadline.weight(.bold))
                     Text(question)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if let onUndo {
@@ -746,7 +749,7 @@ struct FeedbackCard: View {
                     // Drawn like `.georgeIcon` (a menu's label doesn't take every button style).
                     Image(systemName: "ellipsis")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(Ground.raised))
                         .contentShape(Circle())
@@ -790,7 +793,7 @@ struct FeedbackCard: View {
             VStack(spacing: 0) {
                 Text(title).font(.subheadline.weight(.bold)).monospacedDigit()
                 if let caption {
-                    Text(caption).font(.caption2).foregroundStyle(.secondary)
+                    Text(caption).font(.caption2).foregroundStyle(Ink.secondary)
                 }
             }
         }
@@ -908,7 +911,7 @@ struct LivePanelSheet: View {
                 Text("Workout \(workoutClock)")
                     .font(.subheadline)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
@@ -1004,6 +1007,7 @@ struct LivePanelSheet: View {
                     live.resume()
                 } label: {
                     Label("Resume", systemImage: "play.fill")
+                        .onAccentLabel()
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
@@ -1013,6 +1017,7 @@ struct LivePanelSheet: View {
                     live.primaryAction()
                 } label: {
                     Label(live.primaryIsStart ? "Start Set" : "Set Done", systemImage: live.primaryIsStart ? "play.fill" : "checkmark")
+                        .onAccentLabel()
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
@@ -1020,6 +1025,7 @@ struct LivePanelSheet: View {
             } else {
                 Button(action: onFinish) {
                     Label("Finish Workout", systemImage: "flag.checkered")
+                        .onAccentLabel()
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 52)
                 }
@@ -1109,7 +1115,7 @@ struct LivePanelSheet: View {
             VStack(alignment: .leading, spacing: 8) {
                 Label("Muscles so far", systemImage: "figure.strengthtraining.traditional")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 MiniBodyFill(pulse: live.completionPulse)
                     .frame(height: 120)
                     .frame(maxWidth: .infinity)
@@ -1139,7 +1145,7 @@ struct LivePanelSheet: View {
 
     private func statTile<Value: View>(_ title: String, _ symbol: String, @ViewBuilder value: () -> Value) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Label(title, systemImage: symbol).font(.caption).foregroundStyle(.secondary)
+            Label(title, systemImage: symbol).font(.caption).foregroundStyle(Ink.secondary)
             value().font(.headline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1190,7 +1196,7 @@ struct UpcomingList: View {
                 HStack(spacing: 12) {
                     Text(index == 0 ? "NOW" : (index == 1 ? "NEXT" : "THEN"))
                         .font(.caption2.weight(.heavy))
-                        .foregroundStyle(index == 0 ? Color.primary : Color.secondary)
+                        .foregroundStyle(index == 0 ? Ink.primary : Ink.secondary)
                         .frame(width: 40, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.item.displayName)
@@ -1198,7 +1204,7 @@ struct UpcomingList: View {
                             .lineLimit(2)
                         Text(LiveLines.setLine(item: row.item, set: row.set, ref: live.content.locate(setID: row.set.id), live: live))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -1274,17 +1280,18 @@ struct PaceSection: View {
 
     private func row(_ title: String, _ value: String) -> some View {
         HStack(alignment: .top) {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(Ink.secondary)
             Spacer(minLength: 8)
             Text(value).multilineTextAlignment(.trailing).monospacedDigit()
         }
         .font(.subheadline)
     }
 
+    /// The ink on time, amber a little behind, red well behind – never the accent: that's the action's.
     private func color(_ delta: Double) -> Color {
-        if delta > 60 { return .red }
-        if delta > 10 { return .orange }
-        return .accentColor
+        if delta > 60 { return Tone.badText }
+        if delta > 10 { return Tone.cautionText }
+        return Ink.primary
     }
 }
 
@@ -1302,7 +1309,7 @@ struct GapChart: View {
         let rows = gaps.enumerated().map { Row(id: $0.offset + 1, planned: $0.element.planned, actual: $0.element.actual) }
         Chart(rows) { row in
             BarMark(x: .value("Break", "\(row.id)"), y: .value("Seconds", row.actual))
-                .foregroundStyle(row.actual - row.planned > 60 ? Color.red : (row.actual - row.planned > 10 ? Color.orange : Color.green))
+                .foregroundStyle(row.actual - row.planned > 60 ? Color.red : (row.actual - row.planned > 10 ? Tone.warning : Color.green))
                 .cornerRadius(3)
             RectangleMark(x: .value("Break", "\(row.id)"), y: .value("Planned", row.planned), width: .ratio(0.9), height: 3)
                 .foregroundStyle(Color.primary.opacity(0.7))
@@ -1335,7 +1342,7 @@ struct ViewingPill: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: "eye")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 // One line: the coach bar right below names what's due.
                 Text("Just looking")
                     .font(.caption.weight(.bold))
@@ -1370,13 +1377,13 @@ struct OffPlanCard: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "arrow.triangle.branch")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Off plan: \(notice.itemName)")
                         .font(.subheadline.weight(.bold))
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1458,9 +1465,10 @@ struct PlanPositionChip: View {
         switch position {
         // "Done" is the accent, like a done set – no green of its own.
         case .done: return .accentColor
-        case .now: return .primary
-        case .skipped: return .orange
-        case .later: return .secondary
+        case .now: return Ink.primary
+        // Still open: amber like every "attention", never orange (the action's).
+        case .skipped: return Tone.cautionText
+        case .later: return Ink.secondary
         }
     }
 }

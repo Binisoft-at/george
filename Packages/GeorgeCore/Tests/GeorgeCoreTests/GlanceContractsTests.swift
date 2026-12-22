@@ -602,8 +602,8 @@ final class TodayCoachLineTests: XCTestCase {
 
     func testNoDayToSpare() {
         let line = TodayCoachLine.pick(.init(readinessScore: 1, daysLeftForGoal: 2, slackDays: 0, lastDoneText: "Mon"))
-        XCTAssertEqual(line?.text, "2 days left for your goal – today keeps the streak.")
-        XCTAssertEqual(TodayCoachLine.pick(.init(daysLeftForGoal: 1, slackDays: 0))?.text, "1 day left for your goal – today keeps the streak.")
+        XCTAssertEqual(line?.text, "2 days left for your goal this week.")
+        XCTAssertEqual(TodayCoachLine.pick(.init(daysLeftForGoal: 1, slackDays: 0))?.text, "1 day left for your goal this week.")
         XCTAssertNil(TodayCoachLine.pick(.init(daysLeftForGoal: 2, slackDays: 1)), "a day to spare")
         XCTAssertNil(TodayCoachLine.pick(.init(daysLeftForGoal: 0, slackDays: 0)), "goal met")
     }

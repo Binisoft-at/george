@@ -34,9 +34,10 @@ struct TodayHeroBlock: View {
     }
 }
 
-/// The hero: what the day is about (eyebrow), the workout large, its facts, one coach line and one
-/// Start – with every other way to train behind ⋯. Running, on another device, planned today, done
-/// today, a rest day or the program's suggestion (`GeorgeStore.TodayHero`).
+/// The hero: what the day is about (eyebrow), the workout large, its facts, one line with George
+/// beside it and one Start – with every other way to train behind ⋯. Running, on another device,
+/// planned today, done today, a rest day or the program's suggestion (`GeorgeStore.TodayHero`).
+/// A running workout comes first and has no line: its Continue is all there is to say.
 struct UpNextCard: View {
     let state: GeorgeStore.TodayHero
 
@@ -47,6 +48,8 @@ struct UpNextCard: View {
     @Environment(HealthKitManager.self) private var health
     @Environment(ExerciseLibrary.self) private var library
     @Environment(ToastCenter.self) private var toasts
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage(Prefs.buddyPresence) private var presence: BuddyPresence = .standard
     @State private var showPlanWeek = false
 
     var body: some View {
@@ -99,7 +102,7 @@ struct UpNextCard: View {
         case .suggestion(let template):
             return (Color(hex: template.displayColorHex), template.kind.symbol)
         case .start:
-            return (.secondary, "sparkles")
+            return (Ink.secondary, "sparkles")
         }
     }
 
@@ -139,7 +142,7 @@ struct UpNextCard: View {
         titleBlock(name, facts: store.heroFacts(for: planned), preview: Self.previewText(planned.previewNames(limit: 3))) {
             router.open(.session(planned.id))
         }
-        coach(notes.coach, fresher: notes.readiness?.fresher?.template)
+        heroLine(coach: notes.coach, fresher: notes.readiness?.fresher?.template, settled: notes.readiness != nil)
         HStack(spacing: Space.s) {
             primaryButton("Start \(name)") { live.requestStart(.session(planned)) }
             otherWorkoutMenu(template: planned.templateID, session: planned.id, fresher: notes.readiness?.fresher)
@@ -153,14 +156,15 @@ struct UpNextCard: View {
         titleBlock(suggestion.name, facts: store.heroFacts(for: suggestion), preview: Self.previewText(suggestion.previewNames(limit: 3))) {
             router.open(.template(suggestion.id))
         }
-        coach(notes.coach, fresher: notes.readiness?.fresher?.template)
+        heroLine(coach: notes.coach, fresher: notes.readiness?.fresher?.template, settled: notes.readiness != nil)
         HStack(spacing: Space.s) {
             primaryButton("Start \(suggestion.name)") { store.requestStart(suggestion, live: live, toasts: toasts) }
             otherWorkoutMenu(template: suggestion.id, fresher: notes.readiness?.fresher)
         }
     }
 
-    /// A workout was done today: what it was, the seal, what's next – training again is behind ⋯.
+    /// A workout was done today: what it was, the seal, George's "saved" line, what's next – training
+    /// again is behind ⋯.
     @ViewBuilder
     private func doneToday(_ done: WorkoutSession) -> some View {
         let next = store.nextUpCached()
@@ -176,13 +180,14 @@ struct UpNextCard: View {
         if !TrainingDays.isTrainingDay(Date(), in: store.trainingEntries(healthEntries: health.externalWorkouts), calendar: store.calendar) {
             Label("Doesn't count toward your streak yet (min \(store.settings.minimumMinutes) min)", systemImage: "info.circle")
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
         }
+        heroLine()
         HStack(spacing: Space.s) {
             if let next {
                 Label(nextText(next), systemImage: "arrow.forward.circle")
                     .font(Font.meta.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.85)
             }
@@ -192,8 +197,9 @@ struct UpNextCard: View {
         }
     }
 
-    /// Goal met, nothing scheduled or tired muscles: a rest day, with a short stretch instead – and
-    /// the suggestion first behind ⋯. No accent fill.
+    /// Goal met, nothing scheduled or tired muscles: a rest day – why, what's next and George's
+    /// "recovery is part of training" – with a short stretch instead and the suggestion first behind
+    /// ⋯. No accent fill.
     @ViewBuilder
     private func restDay(reason: String, suggestion: WorkoutTemplate) -> some View {
         let next = store.nextUpCached()
@@ -202,17 +208,9 @@ struct UpNextCard: View {
             // The title says "Rest day"; the eyebrow says when, as on the other states.
             Eyebrow(text: "Today")
         }
-        titleBlock("Rest day", facts: next.map(nextText) ?? "Next: \(suggestion.name)")
-        Label {
-            Text(reason)
-                .foregroundStyle(.primary)
-        } icon: {
-            Image(systemName: "leaf.fill")
-                .foregroundStyle(Tone.rest)
-        }
-        .font(.coach)
-        .lineLimit(2)
-        .fixedSize(horizontal: false, vertical: true)
+        // Why is a fact ("Goal met · 3 of 3 days"); the line is George's.
+        titleBlock("Rest day", facts: reason, preview: next.map(nextText) ?? "Next: \(suggestion.name)")
+        heroLine()
         HStack(spacing: Space.s) {
             if let routine = Self.stretchRoutine {
                 Button {
@@ -237,10 +235,11 @@ struct UpNextCard: View {
     @ViewBuilder
     private func freeStart() -> some View {
         HStack(spacing: Space.xs) {
-            IconTile(symbol: "sparkles", tint: .secondary, size: 20)
+            IconTile(symbol: "sparkles", tint: Ink.secondary, size: 20)
             Eyebrow(text: "Today")
         }
         titleBlock("Train your way", facts: "No program workout is up next")
+        heroLine()
         HStack(spacing: Space.s) {
             primaryButton("Start Empty Workout", symbol: "bolt.fill") {
                 live.requestStart(.empty(program: store.cachedActiveProgram(), kind: nil, rescue: false))
@@ -279,20 +278,20 @@ struct UpNextCard: View {
             // Two lines, shrinking a little before anything is cut off.
             Text(title)
                 .font(.heroTitle)
-                .foregroundStyle(.primary)
+                .foregroundStyle(Ink.primary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.75)
                 .allowsTightening(true)
             if let facts, !facts.isEmpty {
                 Text(facts)
                     .font(.meta)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(2)
             }
             if let preview {
                 Text(preview)
                     .font(.fact)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(1)
             }
         }
@@ -300,37 +299,77 @@ struct UpNextCard: View {
         .contentShape(Rectangle())
     }
 
-    /// The one coach sentence: its tone colours the symbol only. A fresher workout gets its button
-    /// on the same line when it fits.
+    /// The hero's one sentence, with George beside it (none in Quiet): the data-backed coach line when
+    /// it applies – tired muscles, low energy, a tight week, all recovered – else George's own line
+    /// (`BuddyCopy`: ready when you are, back after a break, a rest day, done for today). A way back
+    /// in after a long break goes before a plain "everything's recovered". Never two sentences.
+    /// Quiet keeps the coach line (it's about your data) and drops George's.
+    ///
+    /// `settled` is false while the muscle engine is still being read at launch (no readiness yet):
+    /// then no line at all, so George's line never flips to a coach line a moment later.
     @ViewBuilder
-    private func coach(_ line: TodayCoachLine.Line?, fresher: WorkoutTemplate?) -> some View {
-        if let line {
-            let label = Label {
+    private func heroLine(coach: TodayCoachLine.Line? = nil, fresher: WorkoutTemplate? = nil, settled: Bool = true) -> some View {
+        let buddy = presence.speaks && settled ? store.todayBuddyLine(for: state, healthEntries: health.externalWorkouts) : nil
+        if let coach, coach.tone != .good || buddy?.moment != .comeback {
+            coachLine(coach, fresher: fresher)
+        } else if let buddy {
+            withGeorge {
+                Text(buddy.text)
+                    .font(.coach)
+                    .foregroundStyle(Ink.primary)
+            }
+        }
+    }
+
+    /// The coach sentence: its tone colours the symbol only. A fresher workout gets its button on the
+    /// same line when it fits.
+    @ViewBuilder
+    private func coachLine(_ line: TodayCoachLine.Line, fresher: WorkoutTemplate?) -> some View {
+        let label = withGeorge {
+            Label {
                 Text(line.text)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Ink.primary)
             } icon: {
                 Image(systemName: Self.symbol(for: line.tone))
                     .foregroundStyle(Self.color(for: line.tone))
             }
             .font(.coach)
-            .lineLimit(2)
-            .fixedSize(horizontal: false, vertical: true)
-            if let fresher, case .startFresher(let id)? = line.action, fresher.id == id {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.s) {
-                        label
-                        Spacer(minLength: 0)
-                        fresherButton(fresher)
-                    }
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        label
-                        fresherButton(fresher)
-                    }
-                }
-            } else {
-                label
-            }
         }
+        if let fresher, case .startFresher(let id)? = line.action, fresher.id == id {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.s) {
+                    label
+                    Spacer(minLength: 0)
+                    fresherButton(fresher)
+                }
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    label
+                    fresherButton(fresher)
+                }
+            }
+        } else {
+            label
+        }
+    }
+
+    /// George's figure leading the line (decorative, hidden from VoiceOver), centred on it; the words
+    /// grow with the text size and are never cut off. Quiet: the words alone.
+    private func withGeorge<Words: View>(@ViewBuilder _ words: () -> Words) -> some View {
+        HStack(alignment: .center, spacing: Space.s) {
+            if presence.showsFigure {
+                BuddyAvatar(height: figureHeight)
+            }
+            words()
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// 52 pt (72 in Full) – the figure shrinks first as the text grows, so the words keep the room.
+    private var figureHeight: CGFloat {
+        let full = presence == .full
+        if typeSize.isAccessibilitySize { return full ? 44 : 36 }
+        if typeSize >= .xLarge { return full ? 60 : 44 }
+        return full ? 72 : 52
     }
 
     private func fresherButton(_ template: WorkoutTemplate) -> some View {
@@ -352,6 +391,7 @@ struct UpNextCard: View {
                 .font(.headline)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
+                .onAccentLabel()
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, Space.xs)
         }
@@ -442,10 +482,10 @@ struct UpNextCard: View {
             // every platform (the Mac draws a pop-up button), a plain one it does.
             Image(systemName: "ellipsis")
                 .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .frame(width: 50, height: 50)
                 .background(Circle().fill(Ground.raised))
-                .overlay(Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+                .overlay(Circle().strokeBorder(Ink.primary.opacity(0.07), lineWidth: 1))
                 .contentShape(Circle())
         }
         .menuStyle(.button)
@@ -606,7 +646,7 @@ struct WeekDotsView: View {
                     VStack(spacing: 6) {
                         Text(dot.letter)
                             .font(.caption2.weight(dot.isToday ? .heavy : .semibold))
-                            .foregroundStyle(dot.isToday ? Color.primary : Color.secondary)
+                            .foregroundStyle(dot.isToday ? Ink.primary : Ink.secondary)
                         ZStack {
                             if dot.didWorkout {
                                 Circle()
@@ -620,7 +660,7 @@ struct WeekDotsView: View {
                                     .fill(fill(for: dot, mark: mark))
                                 if let mark {
                                     Circle()
-                                        .fill(mark.isPlanned ? Color.primary : Color.secondary)
+                                        .fill(mark.isPlanned ? Ink.primary : Ink.secondary)
                                         .frame(width: 6, height: 6)
                                 }
                             }
@@ -650,7 +690,7 @@ struct WeekDotsView: View {
                     Text("\(week.effectiveDays)/\(week.goal) days this week")
                         .font(.caption.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                     Spacer(minLength: 0)
                     // The week's goal as a slim flame bar.
                     Capsule()
@@ -668,7 +708,7 @@ struct WeekDotsView: View {
     }
 
     private func fill(for dot: DayDot, mark: GeorgeStore.DayMark?) -> Color {
-        if dot.didWorkout { return .orange }
+        if dot.didWorkout { return Tone.flame }
         if mark?.isPlanned == true { return Color.secondary.opacity(0.18) }
         return Color.secondary.opacity(dot.isFuture ? 0.08 : 0.18)
     }

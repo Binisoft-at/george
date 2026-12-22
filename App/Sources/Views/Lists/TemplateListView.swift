@@ -67,17 +67,13 @@ struct TemplateListView: View {
         }
         .overlay {
             if filtered.isEmpty {
-                if !query.isEmpty {
+                // A search (words or a token) that finds nothing is the system's search state; only a
+                // list with no templates at all gets George and the way in.
+                if !query.isEmpty || !tokens.isEmpty {
                     ContentUnavailableView.search(text: query)
                 } else {
-                    EmptyStateView(
-                        title: "No Templates",
-                        message: "Templates are your reusable workouts. Create one, or import the plan you already have.",
-                        symbol: "square.on.square",
-                        createTitle: "New Template",
-                        onCreate: newTemplate,
-                        onImport: { router.showImport = true }
-                    )
+                    ListEmptyState(kind: .noTemplates, systemImage: "square.on.square", action: newTemplate,
+                                   importTitle: "Import Plan", onImport: { router.showImport = true })
                 }
             }
         }
@@ -126,7 +122,9 @@ struct TemplateListView: View {
             } label: {
                 Label("Plan Today", systemImage: "calendar.badge.plus")
             }
-            .tint(.blue)
+            // An action: the action orange (the 1.5 blue was the accent), on a fill that keeps the
+            // swipe's white label readable in dark mode.
+            .tint(Tone.swipeAction)
         }
         .swipeActions(edge: .trailing) {
             Button(role: .destructive) {
@@ -304,7 +302,7 @@ struct ProgramHeader: View {
                 IconTile(symbol: program.symbol, tint: Color(hex: program.colorHex), size: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     if !program.subtitle.isEmpty {
-                        Text(program.subtitle).font(.subheadline).foregroundStyle(.secondary)
+                        Text(program.subtitle).font(.subheadline).foregroundStyle(Ink.secondary)
                     }
                     HStack(spacing: Space.xs) {
                         Label("\(program.templates?.count ?? 0)", systemImage: "square.on.square")
@@ -312,12 +310,12 @@ struct ProgramHeader: View {
                         Label("\(thisWeek) this week", systemImage: "calendar")
                     }
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 }
                 Spacer()
                 if store.settings.activeProgramID == program.id {
                     // A quiet mark: the accent stays for actions and "done".
-                    Chip(text: "Active", systemImage: "checkmark.circle.fill", tint: .secondary)
+                    Chip(text: "Active", systemImage: "checkmark.circle.fill", tint: Ink.secondary)
                 }
             }
             // A plan with only the import's keys has no weeks to show.

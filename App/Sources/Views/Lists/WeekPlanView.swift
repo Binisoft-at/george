@@ -72,8 +72,8 @@ struct WeekPlanView: View {
                 if let program = programs.first, let plan = program.plan {
                     planList(program, plan: plan)
                 } else {
-                    ContentUnavailableView("No Plan", systemImage: "calendar",
-                                           description: Text("Import a program with weeks to see its plan here."))
+                    MessageView(title: "No Plan", systemImage: "calendar",
+                                message: "Import a program with weeks to see its plan here.")
                 }
             }
             .navigationTitle("Plan")
@@ -116,7 +116,7 @@ struct WeekPlanView: View {
                         Spacer()
                         Text(PlanText.dayRange(review, calendar: store.calendar))
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
             }
@@ -134,25 +134,25 @@ struct WeekPlanView: View {
                     Chip(text: badge, tint: Tone.infoText)
                 }
                 if entry.isCurrent {
-                    Chip(text: "This week", systemImage: "calendar", tint: .secondary)
+                    Chip(text: "This week", systemImage: "calendar", tint: Ink.secondary)
                 }
                 Spacer(minLength: Space.xxs)
                 if let dates = entry.dates {
                     Text(dates)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
             if !entry.titles.isEmpty {
                 Text(entry.titles.joined(separator: " · "))
                     .font(.caption)
                     .italic()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             if let cardio = entry.cardio {
                 Label(cardio, systemImage: "bicycle")
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         }
         .padding(.vertical, Space.xxs)

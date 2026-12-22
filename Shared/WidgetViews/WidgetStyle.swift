@@ -12,8 +12,10 @@ import WidgetKit
 /// The widgets' colours, forwarded from `WidgetPalette` (Shared/WidgetPalette.swift). Each has one
 /// meaning.
 enum WidgetStyle {
-    /// The brand blue: Start, Done and Open – never decoration.
+    /// The action orange: Start, Done and Open – never decoration.
     static let accent = WidgetPalette.accent
+    /// The label on an accent fill (white, navy on the dark mode's peach).
+    static let onAccent = WidgetPalette.onAccent
     /// The streak.
     static let flame = WidgetPalette.flame
     /// A rest.
@@ -127,11 +129,13 @@ struct StartWorkoutButton: View {
     }
 }
 
-/// "▶ Start", full width: the label of every widget's Start.
+/// "▶ Start", full width: the label of every widget's Start, always on the accent fill, so in its
+/// label colour (navy on the dark mode's peach, where the system's white wouldn't read).
 struct StartLabel: View {
     var body: some View {
         Label("Start", systemImage: "play.fill")
             .font(.subheadline.weight(.semibold))
+            .foregroundStyle(WidgetStyle.onAccent)
             .lineLimit(1)
             .frame(maxWidth: .infinity)
     }
@@ -143,7 +147,7 @@ struct OpenWorkoutLabel: View {
     var body: some View {
         Label("Open", systemImage: "arrow.up.forward")
             .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(WidgetStyle.onAccent)
             .frame(maxWidth: .infinity, minHeight: 34)
             // Accentable: on a tinted Home Screen the capsule takes the tint and the words stay light.
             .background { Capsule().fill(WidgetStyle.accent).widgetAccentable() }

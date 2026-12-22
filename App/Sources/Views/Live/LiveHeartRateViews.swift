@@ -4,7 +4,7 @@ import GeorgeCore
 // MARK: - Heart rate from the watch
 
 /// The colours of a heart rate against its guide – George's one meaning per colour (`Tone`): below in
-/// the info blue, inside in the good green, above in the caution orange. Words use the contrast-safe
+/// the info blue, inside in the good green, above in the caution amber. Words use the contrast-safe
 /// text colours; fills the bright ones.
 extension RangePosition {
     var textTint: Color {
@@ -41,7 +41,7 @@ struct TopBarHeartRate: View {
                 .contentTransition(.numericText())
             Text("bpm")
                 .font(.caption2.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
         }
         .animation(.snappy, value: reading.whole)
         .accessibilityElement(children: .ignore)
@@ -69,10 +69,10 @@ struct PhaseHeartRateCapsule: View {
                     .font(.metric(.title))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .foregroundStyle(position?.textTint ?? .primary)
+                    .foregroundStyle(position?.textTint ?? Ink.primary)
                 Text("bpm")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             if let guide {
                 Rectangle()
@@ -81,7 +81,7 @@ struct PhaseHeartRateCapsule: View {
                 Text(LiveHeartRate.guideLine(guide, position: position))
                     .font(.subheadline.weight(.semibold))
                     .monospacedDigit()
-                    .foregroundStyle(position?.textTint ?? .secondary)
+                    .foregroundStyle(position?.textTint ?? Ink.secondary)
             }
         }
         .lineLimit(1)

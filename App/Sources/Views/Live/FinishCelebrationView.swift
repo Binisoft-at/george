@@ -2,56 +2,74 @@ import SwiftUI
 import BinisoftKit
 import GeorgeCore
 
-/// George's colours for the finish screen, the share picture and the routine PDF – a family of
-/// blues with a cool highlight and gold for records, and its warm counterpart for dark mode (espresso,
-/// copper, ember, amber), so everything looks like it belongs together.
+/// George's brand for the finish screen, the share picture and the routine PDF – the Unison Buddy
+/// handbook's colours (docs/PLAN-1.6.md §2): George's orange family, the handbook's navy and paper,
+/// and gold for records. Decoration and printed matter: in the app itself words and controls take
+/// `Ink`, `Tone` and the accent, and the brand orange is never text or a button fill there.
 enum BrandPalette {
-    static let midnight = Color(hex: "#060A1C")
-    static let navy = Color(hex: "#0B1B3F")
-    static let royal = Color(hex: "#1B3FA0")
-    static let blue = Color(hex: "#2E7BFF")
-    static let sky = Color(hex: "#6CC4FF")
-    static let ice = Color(hex: "#DCEBFF")
-    static let violet = Color(hex: "#6A5CFF")
+    // MARK: George's orange
+
+    /// The brand colour: glows, bars and dots – never text (3.8 : 1 on white).
+    static let brand = Color(hex: "#D85D30")
+    /// George's highlight: soft washes and sparks only.
+    static let peach = Color(hex: "#FFB07A")
+    /// The deep orange that carries white words (5.9 : 1): printed bands, badges, the Orange share
+    /// picture. Also orange words on white paper.
+    static let deep = Color(hex: "#AE4018")
+    /// One step darker (7.9 : 1 with white): the far end of a deep orange band.
+    static let burnt = Color(hex: "#8F3414")
+    /// The headband's cream: a light wash; orange words (#AE4018) keep 5.3 : 1 on it.
+    static let cream = Color(hex: "#FFF1E6")
+    /// Pale peach words on the deep orange (4.9 : 1 and up).
+    static let blush = Color(hex: "#FFE6D6")
+
+    // MARK: Navy and paper
+
+    /// The handbook's navy ground and its card.
+    static let navy = Color(hex: "#111727")
+    static let navyCard = Color(hex: "#1B2438")
+    /// Words on navy: primary and secondary (10 : 1 and up).
+    static let snow = Color(hex: "#F5F7FC")
+    static let mist = Color(hex: "#B8C2D6")
+    /// Words on paper: the handbook's ink and its secondary (6.3 : 1 on white).
+    static let ink = Color(hex: "#17213B")
+    static let slate = Color(hex: "#526078")
+    /// The orange action colour on navy (#FFB38C, 8.9 : 1 on the navy card).
+    static let peachText = Color(hex: "#FFB38C")
+
+    // MARK: Records
+
     static let gold = Color(hex: "#FFD15C")
-    static let ink = Color(hex: "#0E1630")
+    /// Gold words: a deep gold on light grounds (5.5 : 1 on white), the bright gold on navy.
+    static let goldOnPaper = Color(hex: "#8A6100")
+    static let recordInk = Color.dynamic(light: "#8A6100", dark: "#FFD15C")
 
-    // Warm light – dark mode's glow, the finish in dark mode, the Ember share picture.
-    static let espresso = Color(hex: "#140D0A")
-    static let umber = Color(hex: "#2B1610")
-    static let rust = Color(hex: "#5E2414")
-    static let copper = Color(hex: "#9C4422")
-    static let ember = Color(hex: "#FF7A45")
-    static let amber = Color(hex: "#FFB547")
+    // MARK: Body maps
 
-    /// A body on a dark background: solid warm stone, muscles a shade lighter – a sculpture, not an
-    /// X-ray.
-    static let bodyOnDark = Color(hex: "#3A332E")
-    static let restingMuscleOnDark = Color(hex: "#4A413B")
-    /// The same body on the midnight-blue share picture.
-    static let bodyOnMidnight = Color(hex: "#1E2A4E")
-    static let restingMuscleOnMidnight = Color(hex: "#2A3966")
+    /// A body on a navy ground: the slate a step above the navy card (the body map's own dark
+    /// base), muscles a shade lighter – a sculpture, not an X-ray.
+    static let bodyOnDark = Color(hex: "#36425C")
+    static let restingMuscleOnDark = Color(hex: "#45526E")
+    /// The same body on the deep orange share picture: a darker orange, muscles glowing to cream.
+    static let bodyOnEmber = Color(hex: "#7E2E11")
+    static let restingMuscleOnEmber = Color(hex: "#953A17")
 
-    /// Muscles on a dark background: a heat ramp from glowing copper to amber-gold, solid.
+    /// Muscles on a dark ground: a heat ramp from glowing copper to amber-gold, solid.
     static func muscleOnDark(_ t: Double) -> Color {
         guard t > 0 else { return restingMuscleOnDark }
-        return warmRamp(t)
+        return mix(Color.RGB(r: 186, g: 78, b: 38), Color.RGB(r: 255, g: 200, b: 98), min(1, max(0, t)), floor: 1)
     }
 
-    /// Muscles on the midnight-blue share picture: the same warm ramp on a blue body.
-    static func muscleOnMidnight(_ t: Double) -> Color {
-        guard t > 0 else { return restingMuscleOnMidnight }
-        return warmRamp(t)
-    }
-
-    private static func warmRamp(_ t: Double) -> Color {
-        mix(Color.RGB(r: 186, g: 78, b: 38), Color.RGB(r: 255, g: 200, b: 98), min(1, max(0, t)), floor: 1)
-    }
-
-    /// Muscles on a light background: pale blue → George blue → deep royal.
+    /// Muscles on a light ground: pale peach → George's deep orange.
     static func muscleOnLight(_ t: Double) -> Color {
-        guard t > 0 else { return Color(hex: "#E3EAF6") }
-        return mix(Color.RGB(r: 141, g: 183, b: 255), Color.RGB(r: 27, g: 63, b: 160), min(1, max(0, t)), floor: 1)
+        guard t > 0 else { return Color(hex: "#ECE5DF") }
+        return mix(Color.RGB(r: 255, g: 201, b: 168), Color.RGB(r: 174, g: 64, b: 24), min(1, max(0, t)), floor: 1)
+    }
+
+    /// Muscles on the deep orange share picture: peach → cream, the busiest the lightest.
+    static func muscleOnEmber(_ t: Double) -> Color {
+        guard t > 0 else { return restingMuscleOnEmber }
+        return mix(Color.RGB(r: 242, g: 135, b: 73), Color.RGB(r: 255, g: 241, b: 230), min(1, max(0, t)), floor: 1)
     }
 
     private static func mix(_ a: Color.RGB, _ b: Color.RGB, _ t: Double, floor: Double) -> Color {
@@ -68,61 +86,30 @@ extension Color {
     }
 }
 
-/// Slowly moving brand mesh behind the finish screen (static when motivation is off): George's
-/// blues in light mode, a warm dusk – espresso, copper and amber – in dark mode.
-struct CelebrationBackground: View {
-    var animated = true
-    var warm = false
-    @Environment(\.scenePhase) private var scenePhase
+/// George's orange glow behind his figure on the finish screen – the screen's one gradient; the
+/// cards below stand on the plain page. Static: nothing loops in the background.
+private struct BuddyGlow: View {
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        if animated {
-            // A slow drift needs no more than 30 frames a second, and none in the background.
-            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: scenePhase != .active)) { context in
-                mesh(t: context.date.timeIntervalSinceReferenceDate)
-            }
-            .ignoresSafeArea()
-        } else {
-            mesh(t: 0).ignoresSafeArea()
-        }
-    }
-
-    private func mesh(t: Double) -> some View {
-        let w = Float(sin(t * 0.35) * 0.18)
-        let v = Float(cos(t * 0.27) * 0.16)
-        return MeshGradient(width: 3, height: 3, points: [
-            [0, 0], [0.5, 0], [1, 0],
-            [0, 0.5], [0.5 + w, 0.45 + v], [1, 0.5],
-            [0, 1], [0.5, 1], [1, 1],
-        ], colors: warm ? [
-            BrandPalette.espresso, BrandPalette.umber, BrandPalette.rust,
-            BrandPalette.umber, BrandPalette.copper, Color(hex: "#D9843A"),
-            BrandPalette.espresso, BrandPalette.rust, BrandPalette.umber,
-        ] : [
-            BrandPalette.midnight, BrandPalette.navy, BrandPalette.royal,
-            BrandPalette.navy, BrandPalette.blue, BrandPalette.violet,
-            BrandPalette.midnight, BrandPalette.royal, BrandPalette.navy,
-        ])
+        let dark = scheme == .dark
+        RadialGradient(
+            colors: [BrandPalette.brand.opacity(dark ? 0.30 : 0.20), BrandPalette.peach.opacity(dark ? 0.08 : 0.12), .clear],
+            center: .center, startRadius: 4, endRadius: 150
+        )
+        .frame(width: 320, height: 320)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
-/// A number that counts up from zero when `value` animates.
-struct CountingText: View, Animatable {
-    var value: Double
-    let format: (Double) -> String
-
-    var animatableData: Double {
-        get { value }
-        set { value = newValue }
-    }
-
-    var body: some View {
-        Text(format(value))
-    }
-}
-
-/// The finish: full screen, the ring filling up, a burst of confetti, numbers counting up, records
-/// in gold, the muscles lighting up, a line that fits the workout – then share, details, done.
+/// The finish, once the workout is saved: George with "Your workout is saved." and his one short
+/// lift, anything still missing a value, the numbers, how it compares with last time, the template
+/// offer, records in gold, the muscles worked and the cool-down – then Share and Done.
+///
+/// Calm by the handbook (docs/PLAN-1.6.md §3): everything shows at once, on plain cards; the only
+/// movement is George's lift after the confirmed save (none in Quiet, with Reduce Motion or with
+/// celebrations off). A record is one the saved workout's done sets set (`StatsEngine.newRecords`).
 struct FinishCelebrationView: View {
     let summary: LiveWorkoutController.FinishSummary
     @Environment(GeorgeStore.self) private var store
@@ -132,14 +119,9 @@ struct FinishCelebrationView: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(ExerciseLibrary.self) private var library
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The app's real appearance (the screen itself always draws dark): dark mode celebrates warm.
-    @Environment(\.colorScheme) private var appScheme
+    @Environment(\.colorScheme) private var scheme
     @AppStorage(Prefs.motivation) private var motivationRaw = MotivationStyle.full.rawValue
-    @State private var stage = 0
-    @State private var ring = 0.0
-    @State private var counted = 0.0
-    @State private var confetti = 0
+    @AppStorage(Prefs.buddyPresence) private var presence: BuddyPresence = .standard
     @State private var templateUpdated = false
     @State private var templateSaved = false
     /// What "Update Template" would change: heavier loads only, and everything (sets, exercises).
@@ -150,92 +132,59 @@ struct FinishCelebrationView: View {
     @State private var confirmAllChanges = false
     @State private var templateUndo: (() -> Void)?
     @State private var recap: WorkoutRecap?
-    @State private var skipped = false
+    /// The finished workout was found in the store (Finish wrote it before this screen came up).
+    @State private var stored = false
+    /// The screen has settled (live mode's crossfade into it is over): George's lift waits for it,
+    /// so it isn't lost in the transition. The words say "saved" from the start.
+    @State private var settled = false
     /// The finished workout and its cardio part's phases once one ran: the cardio recap with the
     /// optional "Add details", saved into the workout.
     @State private var finished = WorkoutContent()
     @State private var cardioSteps: [PhaseStep] = []
 
     private var motivation: MotivationStyle { MotivationStyle(rawValue: motivationRaw) ?? .full }
-    private var warm: Bool { appScheme == .dark }
-    /// The highlight on the mesh: sky on George's blues, amber on the warm dusk.
-    private var glow: Color { warm ? BrandPalette.amber : BrandPalette.sky }
-    /// No moving background, confetti or staged reveal with Reduce Motion (or celebrations off).
-    private var animates: Bool { motivation != .off && !reduceMotion }
+
+    /// The saved workout's id once the save is confirmed: it is in the store and the store's last
+    /// save went through. Nil before that or while saving fails – then nothing says "saved" and
+    /// George doesn't move.
+    private var savedID: UUID? {
+        guard stored, store.lastSaveError == nil else { return nil }
+        return summary.sessionID
+    }
+
+    /// Done sets without their main value (reps, a time or a distance): they can be added or left open.
+    private var missingCount: Int { BuddyCopy.setsMissingAValue(in: finished) }
 
     var body: some View {
         ZStack(alignment: .topTrailing) {
-            CelebrationBackground(animated: animates, warm: warm)
+            Ground.page.ignoresSafeArea()
             ScrollView {
-                VStack(spacing: 26) {
+                VStack(spacing: Space.m) {
                     if let recap {
                         hero(recap)
-                        if stage >= 2 { stats(recap).transition(.move(edge: .bottom).combined(with: .opacity)) }
-                        if stage >= 2, !cardioSteps.isEmpty { cardioCard.transition(.opacity) }
-                        if stage >= 2, let comparison = summary.comparison { comparisonCard(comparison).transition(.opacity) }
-                        if stage >= 2 { templateCard.transition(.opacity) }
-                        if stage >= 3, !recap.records.isEmpty { records(recap).transition(.scale(scale: 0.9).combined(with: .opacity)) }
-                        if stage >= 3, !recap.muscleSets.isEmpty { musclesCard(recap).transition(.opacity) }
-                        if stage >= 4 {
-                            if let routine = summary.coolDown { coolDownCard(routine).transition(.opacity) }
-                            quote(recap).transition(.opacity)
-                            actions(recap).transition(.move(edge: .bottom).combined(with: .opacity))
-                            details.transition(.opacity)
-                        }
+                            .padding(.bottom, Space.xs)
+                        statusCards
+                        stats(recap)
+                        resultCards(recap)
+                        viewWorkoutButton
+                        details
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 48)
-                .padding(.bottom, 24)
+                .padding(.horizontal, Space.l)
+                .padding(.top, 52)
+                .padding(.bottom, Space.section)
                 .frame(maxWidth: 560)
                 .frame(maxWidth: .infinity)
-                .contentShape(Rectangle())
-                // A tap anywhere shows everything at once.
-                .onTapGesture { if stage < 4 { showAll() } }
             }
             .scrollIndicators(.hidden)
             // A bar, not an inset: the cards scroll under it with the system scroll-edge effect.
-            .safeAreaBar(edge: .bottom) {
-                if let recap, stage >= 1 {
-                    // Done is the one accent; Share is clear glass beside it.
-                    HStack(spacing: 12) {
-                        ShareRecapButton(recap: recap, secondary: true)
-                        Button {
-                            dismiss()
-                        } label: {
-                            Text("Done")
-                                .font(.headline)
-                                .frame(maxWidth: .infinity, minHeight: 50)
-                        }
-                        .primaryActionStyle()
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.top, 12)
-                    .padding(.bottom, 8)
-                    .frame(maxWidth: 560)
-                    .frame(maxWidth: .infinity)
-                    // The scroll-edge effect plus a fade behind the buttons: the cards scrolling
-                    // underneath blur and darken away instead of showing through the glass.
-                    .background {
-                        LinearGradient(colors: [.clear, Color.black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
-                            .padding(.top, -48)
-                            .ignoresSafeArea(edges: .bottom)
-                            // Reaches above the band: taps there still go to the cards underneath.
-                            .allowsHitTesting(false)
-                    }
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
-            }
-            if motivation == .full && !reduceMotion {
-                ConfettiView(trigger: confetti, pieces: 70)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-            }
+            .safeAreaBar(edge: .bottom) { bottomBar }
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
                     .font(.headline)
+                    .foregroundStyle(Ink.primary)
                     .frame(width: 44, height: 44)
             }
             .buttonStyle(.glass)
@@ -244,68 +193,146 @@ struct FinishCelebrationView: View {
             .padding(.top, 8)
             .accessibilityLabel("Close")
         }
-        .environment(\.colorScheme, .dark)
-        .foregroundStyle(.white)
-        .task { await play() }
+        .task {
+            load()
+            try? await Task.sleep(for: .milliseconds(350))
+            settled = true
+        }
     }
 
     // MARK: Parts
 
+    /// George and the saved state, the workout's name, the streak and George's one line.
     private func hero(_ recap: WorkoutRecap) -> some View {
-        VStack(spacing: 18) {
-            ZStack {
-                Circle()
-                    .stroke(Color.white.opacity(0.12), lineWidth: 16)
-                Circle()
-                    .trim(from: 0, to: max(0.001, ring))
-                    .stroke(AngularGradient(colors: warm ? [BrandPalette.amber, BrandPalette.ember, BrandPalette.gold, BrandPalette.amber]
-                                                : [BrandPalette.sky, BrandPalette.blue, BrandPalette.violet, BrandPalette.sky], center: .center),
-                            style: StrokeStyle(lineWidth: 16, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                    .shadow(color: glow.opacity(0.6), radius: 12)
-                Circle()
-                    .fill(RadialGradient(colors: [(warm ? BrandPalette.ember : BrandPalette.blue).opacity(0.55), .clear], center: .center, startRadius: 4, endRadius: 90))
-                    .scaleEffect(stage >= 1 ? 1 : 0.4)
-                    .opacity(stage >= 1 ? 1 : 0)
-                Image(systemName: recap.records.isEmpty ? "checkmark" : "trophy.fill")
-                    .font(.system(size: 64, weight: .heavy))
-                    .foregroundStyle(recap.records.isEmpty ? AnyShapeStyle(Color.white) : AnyShapeStyle(BrandPalette.gold.gradient))
-                    .scaleEffect(stage >= 1 ? 1 : 0.2)
-                    .opacity(stage >= 1 ? 1 : 0)
-                    .symbolEffect(.bounce, value: stage >= 1)
+        let saved = savedID != nil
+        let symbol = saved ? "checkmark.circle.fill" : "exclamationmark.triangle.fill"
+        let symbolTint = saved ? Tone.goodText : Tone.badText
+        return VStack(spacing: Space.s) {
+            if presence.showsFigure {
+                // One short lift after the confirmed save – never before, never twice.
+                BuddyAvatar(height: presence == .full ? 108 : 88)
+                    .completionFeedback(trigger: settled && motivation != .off ? savedID : nil)
+                    .background { BuddyGlow() }
+                    .padding(.bottom, Space.xxs)
+            } else {
+                // Quiet: the plain fact, no figure.
+                Image(systemName: symbol)
+                    .font(.largeTitle.weight(.semibold))
+                    .foregroundStyle(symbolTint)
+                    .accessibilityHidden(true)
             }
-            .frame(width: 190, height: 190)
-
-            VStack(spacing: 6) {
-                Text(headline(recap))
-                    .font(.system(.largeTitle, design: .rounded).weight(.heavy))
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.7)
+            VStack(spacing: Space.xxs) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    // The state in a symbol and in words, never in colour alone.
+                    if presence.showsFigure {
+                        Image(systemName: symbol)
+                            .foregroundStyle(symbolTint)
+                            .accessibilityHidden(true)
+                    }
+                    Text(saved ? BuddyCopy.workoutSaved : "Saving didn't work")
+                        .foregroundStyle(Ink.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.heroTitle)
+                .multilineTextAlignment(.center)
                 Text(recap.title)
                     .font(.headline)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(Ink.secondary)
                     .multilineTextAlignment(.center)
                 if recap.streakWeeks > 0 {
-                    Label("\(recap.streakWeeks)-week streak", systemImage: "flame.fill")
-                        .font(.subheadline.weight(.bold))
-                        .foregroundStyle(BrandPalette.gold)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(BrandPalette.gold.opacity(0.14), in: Capsule())
-                        .padding(.top, 4)
+                    Chip(text: "\(recap.streakWeeks)-week streak", systemImage: "flame.fill", tint: Tone.flame)
+                        .padding(.top, Space.xxs)
                 }
             }
-            .opacity(stage >= 1 ? 1 : 0)
-            .offset(y: stage >= 1 ? 0 : 16)
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isHeader)
+            // George's one line – only once the workout is saved, and not in Quiet.
+            if saved && presence.speaks {
+                Text(quote(recap))
+                    .font(.subheadline)
+                    .foregroundStyle(Ink.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, Space.xxs)
+            }
         }
+        .frame(maxWidth: .infinity)
     }
 
-    /// "Beat last time on 3 of 4" before "Every set done!" – progress against yourself.
-    private func headline(_ recap: WorkoutRecap) -> String {
-        if let comparison = summary.comparison, comparison.up > 0, recap.records.isEmpty {
-            return "Beat last time on \(comparison.up) of \(comparison.exercises.count)"
+    /// What needs a look first: a save that didn't go through, sets missing a value.
+    @ViewBuilder
+    private var statusCards: some View {
+        if savedID == nil && store.lastSaveError != nil { saveFailedCard }
+        if let line = BuddyCopy.missingValues(count: missingCount) { missingValuesCard(line) }
+    }
+
+    /// The cardio part, last time, the template offer, records, muscles and the cool-down.
+    @ViewBuilder
+    private func resultCards(_ recap: WorkoutRecap) -> some View {
+        if !cardioSteps.isEmpty { cardioCard }
+        if let comparison = summary.comparison { comparisonCard(comparison) }
+        templateCard
+        // A record shows once the workout it is in is saved – never an unconfirmed one.
+        if !recap.records.isEmpty && savedID != nil { records(recap) }
+        if !recap.muscleSets.isEmpty { musclesCard(recap) }
+        if let routine = summary.coolDown { coolDownCard(routine) }
+    }
+
+    private func quote(_ recap: WorkoutRecap) -> String {
+        let context = FinishQuote.Context(
+            hasRecord: !recap.records.isEmpty, energyBefore: recap.energyBefore, streakWeeks: recap.streakWeeks,
+            completion: recap.completion, minutes: Int(recap.duration / 60)
+        )
+        return FinishQuote.pick(context, seed: summary.sessionID.hashValue)
+    }
+
+    /// The save didn't go through: the workout is still on this device, and saving can be tried again.
+    private var saveFailedCard: some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Tone.badText)
+                    .accessibilityHidden(true)
+                Text("Your workout is still here. You can try saving it again.")
+                    .foregroundStyle(Ink.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline)
+            .accessibilityElement(children: .combine)
+            Button {
+                store.save()
+            } label: {
+                Label("Save Again", systemImage: "arrow.clockwise")
+            }
+            .buttonStyle(.georgeSecondary(prominent: true))
         }
-        return recap.headline
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface()
+    }
+
+    /// "2 sets are missing a value. You can add them or leave them open." – Add Values opens the
+    /// workout in Edit; leaving them open needs nothing.
+    private func missingValuesCard(_ line: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .foregroundStyle(Tone.cautionText)
+                    .accessibilityHidden(true)
+                Text(line)
+                    .foregroundStyle(Ink.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline)
+            .accessibilityElement(children: .combine)
+            Button(action: addMissingValues) {
+                Label(BuddyCopy.addMissingValues, systemImage: "square.and.pencil")
+            }
+            .buttonStyle(.georgeSecondary(prominent: true))
+        }
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface()
     }
 
     /// How the cardio part went ("Cardio done", "ended early") and its optional details – the same
@@ -319,47 +346,49 @@ struct FinishCelebrationView: View {
             store.save()
             finished = content
         }
-        .padding(16)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(Space.m)
+        .surface()
     }
 
     private func comparisonCard(_ comparison: SessionComparison) -> some View {
         let rising = comparison.exercises.filter { $0.direction == .up }
         let lines = Array((rising.isEmpty ? comparison.exercises : rising).prefix(3))
         return VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                // White words (readable on the light blue), only the arrow in the glow.
+            HStack(alignment: .firstTextBaseline) {
                 Label {
                     Text("vs. last time · \(comparison.previousDate.formatted(.dateTime.day().month(.abbreviated)))")
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Ink.primary)
                 } icon: {
-                    Image(systemName: "arrow.up.right").foregroundStyle(glow)
+                    Image(systemName: "arrow.up.right").foregroundStyle(Tone.goodText)
                 }
                 .font(.headline)
-                Spacer()
+                Spacer(minLength: 8)
                 Text(rising.isEmpty ? "Matched last time" : "\(comparison.up) up · \(comparison.same) same")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(Ink.secondary)
             }
             ForEach(lines) { line in
                 HStack {
-                    Text(line.exerciseName).lineLimit(1)
+                    Text(line.exerciseName)
+                        .foregroundStyle(Ink.primary)
+                        .lineLimit(1)
                     Spacer(minLength: 8)
                     Text(line.change(unit: store.unit))
                         .font(.subheadline.weight(.semibold))
                         .monospacedDigit()
-                        .foregroundStyle(line.direction == .up ? glow : .white.opacity(0.75))
+                        .foregroundStyle(line.direction == .up ? Tone.goodText : Ink.secondary)
                 }
                 .font(.subheadline)
             }
             if abs(comparison.volumeDelta) >= 1 {
                 Text("\(comparison.volumeDelta > 0 ? "+" : "−")\(RowFormat.volume(abs(comparison.volumeDelta), unit: store.unit)) lifted vs. last time")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(Ink.secondary)
             }
         }
-        .padding(16)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .surface()
         .accessibilityElement(children: .combine)
     }
 
@@ -373,13 +402,19 @@ struct FinishCelebrationView: View {
         if summary.canUpdateTemplate && !templateUpdated && (offersLoads || !allLines.isEmpty) {
             let lines = offersLoads ? loadLines : allLines
             VStack(alignment: .leading, spacing: 8) {
-                Label(offersLoads ? "You went heavier" : "You changed this workout", systemImage: "arrow.triangle.2.circlepath")
-                    .font(.subheadline.weight(.bold))
+                Label {
+                    Text(offersLoads ? "You went heavier" : "You changed this workout").foregroundStyle(Ink.primary)
+                } icon: {
+                    Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(Ink.secondary)
+                }
+                .font(.subheadline.weight(.bold))
                 ForEach(lines.prefix(4), id: \.self) { line in
-                    Text(line).font(.caption.weight(.semibold)).foregroundStyle(glow)
+                    Text(line)
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(Ink.primary)
                 }
                 if lines.count > 4 {
-                    Text("and \(lines.count - 4) more").font(.caption).foregroundStyle(.white.opacity(0.75))
+                    Text("and \(lines.count - 4) more").font(.caption).foregroundStyle(Ink.secondary)
                 }
                 Text(loadsOnly
                      ? "Save these loads into every week of “\(summary.templateName)”? The plan's sets, reps and weeks stay as they are."
@@ -387,24 +422,30 @@ struct FinishCelebrationView: View {
                         ? "Save these loads into “\(summary.templateName)”? Sets and reps stay as planned."
                         : "Save these changes into “\(summary.templateName)” so next time starts from here?"))
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Button {
                     updateTemplate(offersLoads ? .loads : .everything)
                 } label: {
                     Label(loadsOnly ? "Save Loads to Plan" : (offersLoads ? "Update Loads" : "Update Template"), systemImage: "square.and.arrow.down")
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.georgeSecondary(.rounded, prominent: true))
                 if offersLoads && !allLines.isEmpty {
-                    Button("Save All Changes…") { confirmAllChanges = true }
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .buttonStyle(.plain)
+                    Button {
+                        confirmAllChanges = true
+                    } label: {
+                        Text("Save All Changes…")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Tone.accent)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
                 }
             }
-            .padding(16)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .padding(Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface()
             .confirmationDialog("Save all changes?", isPresented: $confirmAllChanges, titleVisibility: .visible) {
                 Button("Save All Changes") { updateTemplate(.everything) }
                 Button("Cancel", role: .cancel) {}
@@ -414,7 +455,8 @@ struct FinishCelebrationView: View {
         } else if templateUpdated {
             HStack {
                 Label("Template updated", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(glow)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Tone.goodText)
                 Spacer()
                 if let undo = templateUndo {
                     Button("Undo") {
@@ -423,17 +465,23 @@ struct FinishCelebrationView: View {
                         templateUpdated = false
                         Haptics.tap()
                     }
-                    .font(.subheadline.weight(.semibold))
-                    .buttonStyle(.glass)
+                    .buttonStyle(.georgeSecondary)
                 }
             }
+            .padding(.horizontal, Space.m)
+            .padding(.vertical, Space.s)
+            .surface()
         } else if summary.canSaveAsTemplate && !templateSaved {
             VStack(alignment: .leading, spacing: 8) {
-                Label("Keep this as a template?", systemImage: "square.on.square")
-                    .font(.subheadline.weight(.bold))
+                Label {
+                    Text("Keep this as a template?").foregroundStyle(Ink.primary)
+                } icon: {
+                    Image(systemName: "square.on.square").foregroundStyle(Ink.secondary)
+                }
+                .font(.subheadline.weight(.bold))
                 Text("Start it again with one tap next time.")
                     .font(.caption)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(Ink.secondary)
                 Button {
                     if let session = store.session(id: summary.sessionID) {
                         let template = store.saveAsTemplate(session, into: session.program)
@@ -446,15 +494,20 @@ struct FinishCelebrationView: View {
                     }
                 } label: {
                     Label("Save as “\(suggestedTemplateName)”", systemImage: "square.and.arrow.down")
-                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.glass)
+                .buttonStyle(.georgeSecondary(.rounded, prominent: true))
             }
-            .padding(16)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        } else if templateUpdated || templateSaved {
-            Label(templateSaved ? "Saved as a template" : "Template updated", systemImage: "checkmark.circle.fill")
-                .foregroundStyle(glow)
+            .padding(Space.m)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface()
+        } else if templateSaved {
+            Label("Saved as a template", systemImage: "checkmark.circle.fill")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Tone.goodText)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, Space.m)
+                .padding(.vertical, Space.s)
+                .surface()
         }
     }
 
@@ -482,168 +535,210 @@ struct FinishCelebrationView: View {
             HStack(spacing: 12) {
                 Image(systemName: routine.symbol)
                     .font(.title3)
+                    .foregroundStyle(Ink.secondary)
                     .frame(width: 40, height: 40)
-                    .background(.white.opacity(0.12), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .background(Ground.raised, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Cool down · \(routine.name)")
                         .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Ink.primary)
                     Text("\(routine.subtitle) · about \(Format.minutes(Double(routine.content(using: library.catalog).estimatedSeconds())))")
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.75))
+                        .foregroundStyle(Ink.secondary)
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "play.fill")
+                    .foregroundStyle(Tone.accent)
+                    .accessibilityHidden(true)
             }
             .padding(14)
-            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .surface()
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }
 
     private func stats(_ recap: WorkoutRecap) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            statTile("Time", "clock") { Format.minutes(recap.duration * $0) }
-            statTile("Sets", "checklist") { "\(Int((Double(recap.completedSets) * $0).rounded()))/\(recap.totalSets)" }
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s), GridItem(.flexible(), spacing: Space.s)], spacing: Space.s) {
+            statTile("Time", "clock", Format.minutes(recap.duration))
+            statTile("Sets", "checklist", "\(recap.completedSets)/\(recap.totalSets)")
             if recap.volumeKg > 0 {
                 // "2 t", as the workout's row and page say it.
-                statTile("Volume", "scalemass.fill") { countedVolume(recap, share: $0) }
+                statTile("Volume", "scalemass.fill", RowFormat.volume(recap.volumeKg, unit: recap.unit))
             }
             if let energy = recap.energy {
                 // "≈" marks George's estimate; Watch-measured energy shows as is. "Calories", not
                 // "Energy": that's the daily check-in.
-                statTile(energy.isMeasured ? "Calories" : "Calories (est.)", "bolt.heart.fill") { energy.text(scaled: $0) }
+                statTile(energy.isMeasured ? "Calories" : "Calories (est.)", "bolt.heart.fill", energy.text)
             }
             if let hr = recap.averageHeartRate {
-                statTile("Avg heart rate", "heart.fill") { "\(Int(hr * $0)) bpm" }
+                statTile("Avg heart rate", "heart.fill", "\(Int(hr)) bpm")
             }
             if recap.effort > 0 {
-                statTile("Effort", "gauge.with.dots.needle.67percent") { _ in "\(recap.effort)/10" }
+                statTile("Effort", "gauge.with.dots.needle.67percent", "\(recap.effort)/10")
             }
         }
     }
 
-    /// The volume while it counts up, in the unit it ends in ("0.6 t" … "2 t"): never "998 kg" and
-    /// then a smaller-looking "1 t". At the end exactly what `RowFormat.volume` writes.
-    private func countedVolume(_ recap: WorkoutRecap, share: Double) -> String {
-        let total = recap.unit.fromKilograms(recap.volumeKg)
-        guard share < 1, total.isFinite, total >= 1000 else { return RowFormat.volume(recap.volumeKg * share, unit: recap.unit) }
-        let thousands = Format.number((total * max(0, share) / 100).rounded() / 10)
-        return recap.unit == .kg ? "\(thousands) t" : "\(thousands)k \(recap.unit.rawValue)"
-    }
-
-    private func statTile(_ title: String, _ symbol: String, format: @escaping (Double) -> String) -> some View {
+    private func statTile(_ title: String, _ symbol: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            // Readable white words; the icon in the glow, the heart red.
+            // The words in the ink; the icon quiet, the heart red.
             Label {
-                Text(title).foregroundStyle(.white.opacity(0.85))
+                Text(title).foregroundStyle(Ink.secondary)
             } icon: {
-                Image(systemName: symbol).foregroundStyle(symbol == "heart.fill" ? Color.red : glow)
+                Image(systemName: symbol).foregroundStyle(symbol == "heart.fill" ? Color.red : Ink.secondary)
             }
             .font(.caption.weight(.semibold))
-            CountingText(value: counted, format: format)
-                .font(.system(.title, design: .rounded).weight(.bold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            Text(value)
+                .font(.metric(.title))
+                .foregroundStyle(Ink.primary)
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.12)))
+        .padding(Space.m)
+        .surface(Radius.tile)
+        .accessibilityElement(children: .combine)
     }
 
+    /// Records the saved workout's done sets set – gold for the trophy and the title, the numbers in
+    /// the ink so they read on every ground.
     private func records(_ recap: WorkoutRecap) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(recap.records.count == 1 ? "New personal record" : "\(recap.records.count) new personal records", systemImage: "trophy.fill")
-                .font(.headline)
-                .foregroundStyle(BrandPalette.gold)
+            Label {
+                Text(recap.records.count == 1 ? "New personal record" : "\(recap.records.count) new personal records")
+                    .foregroundStyle(BrandPalette.recordInk)
+            } icon: {
+                Image(systemName: "trophy.fill").foregroundStyle(Tone.record)
+            }
+            .font(.headline)
             ForEach(recap.records) { record in
                 HStack {
-                    Text(record.exerciseName).lineLimit(1)
+                    Text(record.exerciseName)
+                        .foregroundStyle(Ink.primary)
+                        .lineLimit(1)
                     Spacer()
                     Text(recap.recordText(record))
                         .font(.headline)
                         .monospacedDigit()
-                        .foregroundStyle(BrandPalette.gold)
+                        .foregroundStyle(Ink.primary)
                 }
                 .font(.subheadline)
             }
         }
-        .padding(16)
-        .background(BrandPalette.gold.opacity(0.12), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(BrandPalette.gold.opacity(0.35)))
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .fill(Ground.card)
+                .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Tone.record.opacity(0.10)))
+        }
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Tone.record.opacity(0.40)))
+        .accessibilityElement(children: .combine)
     }
 
     private func musclesCard(_ recap: WorkoutRecap) -> some View {
         let maxSets = max(1, recap.muscleSets.values.max() ?? 1)
+        let palette: (Double) -> Color = scheme == .dark ? BrandPalette.muscleOnDark : BrandPalette.muscleOnLight
         let top: [MuscleGroup] = recap.muscleSets.filter { $0.value > 0 }.sorted { $0.value > $1.value }.prefix(5).map { $0.key }
         return HStack(spacing: 16) {
-            BodyMapPair(fill: { BrandPalette.muscleOnDark((recap.muscleSets[$0] ?? 0) / maxSets) }, spacing: 4, base: BrandPalette.bodyOnDark)
+            BodyMapPair(fill: { palette((recap.muscleSets[$0] ?? 0) / maxSets) }, spacing: 4)
                 .frame(height: 150)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 6) {
                 Text("Muscles worked")
                     .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Ink.primary)
                 ForEach(top) { group in
                     let sets = recap.muscleSets[group] ?? 0
                     HStack(spacing: 6) {
-                        Circle().fill(BrandPalette.muscleOnDark(sets / maxSets)).frame(width: 8, height: 8)
-                        Text(group.displayName).font(.caption)
+                        Circle().fill(palette(sets / maxSets)).frame(width: 8, height: 8)
+                        Text(group.displayName).font(.caption).foregroundStyle(Ink.primary)
                         Spacer(minLength: 4)
-                        Text("\(Format.number((sets * 10).rounded() / 10)) sets").font(.caption).foregroundStyle(.white.opacity(0.6))
+                        Text("\(Format.number((sets * 10).rounded() / 10)) sets").font(.caption).foregroundStyle(Ink.secondary)
                     }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(16)
-        .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .padding(Space.m)
+        .surface()
     }
 
-    private func quote(_ recap: WorkoutRecap) -> some View {
-        let context = FinishQuote.Context(
-            hasRecord: !recap.records.isEmpty, energyBefore: recap.energyBefore, streakWeeks: recap.streakWeeks,
-            completion: recap.completion, minutes: Int(recap.duration / 60)
-        )
-        return VStack(spacing: 8) {
-            Image(systemName: "quote.opening")
-                .font(.title2)
-                .foregroundStyle(glow)
-            Text(FinishQuote.pick(context, seed: summary.sessionID.hashValue))
-                .font(.system(.title3, design: .serif).italic())
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("— George")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white.opacity(0.6))
-        }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 12)
-    }
-
-    private func actions(_ recap: WorkoutRecap) -> some View {
-        Button {
-            router.open(.session(summary.sessionID))
-            dismiss()
-        } label: {
+    private var viewWorkoutButton: some View {
+        Button(action: openWorkout) {
             Text("View Workout")
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .buttonStyle(.glass)
+        .buttonStyle(.georgeSecondary(.rounded))
     }
 
     @ViewBuilder
     private var details: some View {
-        VStack(spacing: 12) {
-            if summary.savedToHealth {
-                Label(summary.healthNote ?? "Saved to Apple Health", systemImage: "heart.text.square.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.white.opacity(0.7))
+        if summary.savedToHealth {
+            Label {
+                Text(summary.healthNote ?? "Saved to Apple Health").foregroundStyle(Ink.secondary)
+            } icon: {
+                Image(systemName: "heart.text.square.fill").foregroundStyle(.pink)
+            }
+            .font(.footnote)
+            .multilineTextAlignment(.center)
+        }
+    }
+
+    /// Done is the one primary; Share is clear glass beside it.
+    @ViewBuilder
+    private var bottomBar: some View {
+        if let recap {
+            HStack(spacing: 12) {
+                // The share picture names records ("New personal record"): only once the save went
+                // through, never for an unconfirmed one.
+                if savedID != nil {
+                    ShareRecapButton(recap: recap, secondary: true)
+                }
+                Button {
+                    dismiss()
+                } label: {
+                    Text("Done")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .onAccentLabel()
+                }
+                .primaryActionStyle()
+            }
+            .padding(.horizontal, Space.l)
+            .padding(.top, 12)
+            .padding(.bottom, 8)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            // The scroll-edge effect plus a fade into the page behind the buttons: the cards
+            // scrolling underneath fade away instead of showing through the glass.
+            .background {
+                LinearGradient(colors: [Ground.page.opacity(0), Ground.page.opacity(0.94)], startPoint: .top, endPoint: .bottom)
+                    .padding(.top, -40)
+                    .ignoresSafeArea(edges: .bottom)
+                    // Reaches above the band: taps there still go to the cards underneath.
+                    .allowsHitTesting(false)
             }
         }
     }
 
-    // MARK: Sequence
+    // MARK: Actions
+
+    private func openWorkout() {
+        router.open(.session(summary.sessionID))
+        dismiss()
+    }
+
+    /// The workout's page, opened in Edit, where the missing values can be typed in.
+    private func addMissingValues() {
+        SessionEditRequest.request(summary.sessionID)
+        openWorkout()
+    }
 
     /// Saves the workout into its template and keeps an Undo on the card.
     private func updateTemplate(_ mode: TemplateUpdateMode) {
@@ -654,57 +749,23 @@ struct FinishCelebrationView: View {
         Haptics.success()
     }
 
-    private func play() async {
-        if let session = store.session(id: summary.sessionID) {
-            recap = WorkoutRecap.make(session: session, store: store, muscles: muscles, health: health,
-                                      records: summary.records, energyKcal: summary.energyKcal, averageHeartRate: summary.averageHeartRate)
-            finished = session.content
-            cardioSteps = finished.finishRecapSteps()
-            if summary.canUpdateTemplate {
-                // The exact lines the update would write (heavier loads; all changes when the sets or
-                // exercises changed) – the card shows them before anything is saved. A plan template
-                // takes loads only: never "Save all changes".
-                let modes = store.templateUpdateModes(for: session)
-                loadsOnly = !modes.contains(.everything)
-                loadLines = summary.loadChanges.isEmpty || !modes.contains(.loads) ? [] : store.templateChanges(from: session, mode: .loads)
-                allLines = modes.contains(.everything) && store.sessionDiffersFromTemplate(session)
-                    ? store.templateChanges(from: session, mode: .everything) : []
-            }
-        }
-        let target = recap?.completion ?? 1
-        guard animates else {
-            showAll()
-            return
-        }
-        try? await Task.sleep(nanoseconds: 250_000_000)
-        guard !skipped else { return }
-        withAnimation(.easeInOut(duration: 1.1)) { ring = target }
-        try? await Task.sleep(nanoseconds: 800_000_000)
-        guard !skipped else { return }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.6)) { stage = 1 }
-        Haptics.success()
-        if motivation == .full { confetti += 1 }
-        try? await Task.sleep(nanoseconds: 600_000_000)
-        guard !skipped else { return }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.85)) { stage = 2 }
-        withAnimation(.easeOut(duration: 1.4)) { counted = 1 }
-        try? await Task.sleep(nanoseconds: 1_000_000_000)
-        guard !skipped else { return }
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) { stage = 3 }
-        if !(recap?.records.isEmpty ?? true) { Haptics.heavy() }
-        try? await Task.sleep(nanoseconds: 700_000_000)
-        guard !skipped else { return }
-        withAnimation(.easeOut(duration: 0.6)) { stage = 4 }
-    }
-
-    /// Everything at once (tap, Reduce Motion, celebrations off).
-    private func showAll() {
-        skipped = true
-        let target = recap?.completion ?? 1
-        withAnimation(reduceMotion ? nil : .snappy) {
-            ring = target
-            counted = 1
-            stage = 4
+    /// Everything at once: the recap of the saved workout and what the template offer would write.
+    private func load() {
+        guard let session = store.session(id: summary.sessionID) else { return }
+        stored = true
+        recap = WorkoutRecap.make(session: session, store: store, muscles: muscles, health: health,
+                                  records: summary.records, energyKcal: summary.energyKcal, averageHeartRate: summary.averageHeartRate)
+        finished = session.content
+        cardioSteps = finished.finishRecapSteps()
+        if summary.canUpdateTemplate {
+            // The exact lines the update would write (heavier loads; all changes when the sets or
+            // exercises changed) – the card shows them before anything is saved. A plan template
+            // takes loads only: never "Save all changes".
+            let modes = store.templateUpdateModes(for: session)
+            loadsOnly = !modes.contains(.everything)
+            loadLines = summary.loadChanges.isEmpty || !modes.contains(.loads) ? [] : store.templateChanges(from: session, mode: .loads)
+            allLines = modes.contains(.everything) && store.sessionDiffersFromTemplate(session)
+                ? store.templateChanges(from: session, mode: .everything) : []
         }
     }
 }

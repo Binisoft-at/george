@@ -4,7 +4,7 @@ import GeorgeCore
 
 /// Saving or syncing doesn't work: a banner at the top of Today (iPhone, iPad) and a line at the
 /// bottom of the Mac sidebar – which also says when George last synced. Red when nothing is saved
-/// (data is lost on quit), orange for "this device only", a signed-out or unavailable iCloud and a
+/// (data is lost on quit), amber for "this device only", a signed-out or unavailable iCloud and a
 /// sync error that lasts 15 minutes. Hidden on Today while all is well. A tap opens Settings.
 struct SyncHealthBanner: View {
     /// The Mac sidebar footer: always there, compact, "Synced 2 min ago" when all is well.
@@ -30,7 +30,7 @@ struct SyncHealthBanner: View {
                 Button(action: openSyncSettings) {
                     Label(line, systemImage: "checkmark.icloud")
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, Space.s)
@@ -80,11 +80,11 @@ struct SyncHealthBanner: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(health.title)
                     .font(isSidebarFooter ? Font.caption.weight(.semibold) : Font.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Ink.primary)
                 if let detail = health.detail, !isSidebarFooter {
                     Text(detail)
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -92,7 +92,7 @@ struct SyncHealthBanner: View {
             if !isSidebarFooter {
                 Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(Ink.tertiary)
             }
         }
         // Compact on Today too: a line and its detail, not a card that pushes the hero down.

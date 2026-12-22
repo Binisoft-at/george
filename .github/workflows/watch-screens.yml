@@ -3,7 +3,7 @@ name: Watch screens
 # Manual check of the watch app's live pages: builds the Debug watch app, launches each demo screen
 # (`-Demo -DemoScreen <name>`, see WatchDemo) in the simulator and keeps a screenshot per screen.
 # A Debug build's first render of the live pages takes well over the 10 s the CI screenshot step
-# waits on a hosted runner, so this waits longer. Each screenshot is also printed, small and
+# waits on a hosted runner, so this warms the simulator up once and waits longer. Each screenshot is also printed, small and
 # base64-encoded, between PNGBEGIN/PNGEND lines, for readers that can't download artifacts.
 
 on:
@@ -26,7 +26,7 @@ defaults:
 jobs:
   watch:
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - name: Select Xcode
@@ -57,12 +57,28 @@ jobs:
           xcrun simctl boot "$udid" 2>/dev/null
           xcrun simctl bootstatus "$udid" -b
           xcrun simctl install "$udid" "$app"
+          # The first launch after install runs the simulator's cold start (well over a minute of
+          # full CPU on a hosted runner) and would leave the first screen on an empty Home.
+          xcrun simctl launch "$udid" "$bundle" -Demo -DemoScreen home >/dev/null 2>&1
+          sleep 90
           for screen in $SCREENS; do
             xcrun simctl terminate "$udid" "$bundle" 2>/dev/null
             sleep 2
             launched=$(xcrun simctl launch "$udid" "$bundle" -Demo -DemoScreen "$screen" 2>&1)
             pid=$(echo "$launched" | awk -F': ' '{print $NF}' | tr -dc '0-9')
             sleep "${WAIT:-45}"
+            # Still busy (the first layout of the live pages can take over a minute on a hosted
+            # runner, and the screen keeps the previous frame until then): wait for it, a while.
+            for extra in 1 2 3 4; do
+              cpu=$(ps -o %cpu= -p "$pid" 2>/dev/null | tr -d ' ' | cut -d. -f1)
+              [ "${cpu:-0}" -lt 50 ] && break
+              echo "$screen: still busy (cpu $cpu), waiting"
+              sleep 30
+            done
+            cpu=$(ps -o %cpu= -p "$pid" 2>/dev/null | tr -d ' ' | cut -d. -f1)
+            if [ "${cpu:-0}" -ge 50 ]; then
+              echo "SAMPLEBEGIN $screen"; sample "$pid" 3 2>/dev/null | sed -n '/Call graph:/,/Total number in stack/p' | head -250; echo "SAMPLEEND $screen"
+            fi
             xcrun simctl io "$udid" screenshot "$out/watch-$screen.png" >/dev/null 2>&1
             echo "$screen: pid $pid, cpu $(ps -o %cpu= -p "$pid" 2>/dev/null || echo gone)"
             sips -Z 240 "$out/watch-$screen.png" --out "$out/small-$screen.png" >/dev/null 2>&1

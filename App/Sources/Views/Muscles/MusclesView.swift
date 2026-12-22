@@ -157,7 +157,7 @@ struct MusclesView: View {
             }
             if visible.isEmpty {
                 Text(metric == .freshness ? "No muscles match this filter." : "No training in this period.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
         } header: {
             HStack {
@@ -247,7 +247,7 @@ struct MusclesView: View {
                 }
                 Text(intervalTitle)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
             }
             .onChange(of: range) { _, _ in offset = 0 }
         }
@@ -338,7 +338,7 @@ enum MuscleValues {
                     color: trained ? f.status.color.opacity(f.isCalibrating ? 0.6 : 1) : MusclePalette.empty,
                     title: f.group.displayName,
                     subtitle: trained ? subtitle : "Not trained yet",
-                    subtitleColor: trained ? f.status.textColor : .secondary,
+                    subtitleColor: trained ? f.status.textColor : Ink.secondary,
                     bucket: f.status.displayName,
                     sortKey: trained ? f.freshness : 2
                 )
@@ -354,7 +354,7 @@ enum MuscleValues {
                     color: TargetStatus.fill(t.setsPerWeek, target: target),
                     title: t.group.displayName,
                     subtitle: "\(perWeek) sets/week · \(status.title.lowercased())",
-                    subtitleColor: t.sets > 0 ? status.textColor : .secondary,
+                    subtitleColor: t.sets > 0 ? status.textColor : Ink.secondary,
                     bucket: status.title,
                     sortKey: t.setsPerWeek
                 )
@@ -367,7 +367,7 @@ enum MuscleValues {
                     group: t.group, level: t.volumeKg / maxValue, color: MusclePalette.heat(t.volumeKg / maxValue),
                     title: t.group.displayName,
                     subtitle: Format.volume(t.volumeKg, unit: input.unit) + " · \(t.sessions) workouts",
-                    subtitleColor: .secondary, bucket: tercile(t.volumeKg, of: maxValue), sortKey: t.volumeKg
+                    subtitleColor: Ink.secondary, bucket: tercile(t.volumeKg, of: maxValue), sortKey: t.volumeKg
                 )
             }
         case .load:

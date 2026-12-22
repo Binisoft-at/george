@@ -41,12 +41,13 @@ struct FinishWorkoutSheet: View {
                                 Text("\(live.content.completedSets) of \(live.content.totalSets) set\(live.content.totalSets == 1 ? "" : "s") · \(Format.clock(LiveSeconds.gone(shownDuration)))")
                                     .font(.subheadline)
                                     .monospacedDigit()
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Ink.secondary)
                             }
                             if live.pace.onTimeStreak >= 3 {
-                                Label("\(live.pace.onTimeStreak) sets in a row on time", systemImage: "flame.fill")
+                                // Good pace in words: the flame is the streak's, orange is the action's.
+                                Label("\(live.pace.onTimeStreak) sets in a row on time", systemImage: "clock.badge.checkmark")
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(Tone.goodText)
                             }
                         }
                     }
@@ -54,12 +55,12 @@ struct FinishWorkoutSheet: View {
                         if !live.content.finishesComplete {
                             Label("Not every part is done — it will be saved as “stopped early” and still counts.", systemImage: "info.circle")
                                 .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                         }
                     } else if live.content.totalSets > 0 && live.content.completedSets < live.content.totalSets {
                         Label("\(live.content.totalSets - live.content.completedSets) sets left — it will be saved as “stopped early” and still counts.", systemImage: "info.circle")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
                 if live.content.hasParts {
@@ -91,9 +92,13 @@ struct FinishWorkoutSheet: View {
                 }
                 Section {
                     if health.isAvailable && store.settings.saveToHealth {
-                        Label(healthLine, systemImage: "heart.text.square.fill")
-                            .foregroundStyle(.pink)
-                            .font(.subheadline)
+                        // Health's pink on the symbol only: the words stay readable in the secondary ink.
+                        Label {
+                            Text(healthLine).foregroundStyle(Ink.secondary)
+                        } icon: {
+                            Image(systemName: "heart.text.square.fill").foregroundStyle(.pink)
+                        }
+                        .font(.subheadline)
                     }
                 }
             }
@@ -101,9 +106,10 @@ struct FinishWorkoutSheet: View {
             .safeAreaInset(edge: .bottom) {
                 Button(action: finish) {
                     HStack {
-                        if isSaving { ProgressView().tint(.white) }
+                        if isSaving { ProgressView().tint(Tone.onAccent) }
                         Label("Finish Workout", systemImage: "flag.checkered")
                     }
+                    .onAccentLabel()
                     .font(.headline)
                     .frame(maxWidth: .infinity, minHeight: 52)
                 }
@@ -259,12 +265,14 @@ struct FinishWorkoutSheet: View {
         }
     }
 
+    /// The effort's words in the contrast-safe status text colours (amber, never orange: that's the
+    /// action's); the middle of the scale stays the ink.
     private var effortColor: Color {
         switch effort {
-        case 1...3: return .green
-        case 4...6: return .yellow
-        case 7...8: return .orange
-        default: return .red
+        case 1...3: return Tone.goodText
+        case 4...6: return Ink.primary
+        case 7...8: return Tone.cautionText
+        default: return Tone.badText
         }
     }
 }

@@ -44,14 +44,15 @@ struct BodyFigure: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Dark mode: solid warm stone, so the figure reads as a body lit from the front – not as the
-    /// negative of the light one.
+    /// Dark mode: a solid slate a step above the navy card, so the figure reads as a body lit from the
+    /// front – not as the negative of the light one.
     private var baseColor: Color {
-        base ?? (colorScheme == .dark ? BrandPalette.bodyOnDark : Color(white: 0.82))
+        base ?? (colorScheme == .dark ? Color(hex: "#36425C") : Color(white: 0.82))
     }
 
+    /// The lines between muscles: the page's navy in dark mode, white in light mode.
     private var outlineColor: Color {
-        colorScheme == .dark ? Color(hex: "#120E0B").opacity(0.6) : Color.white.opacity(0.9)
+        colorScheme == .dark ? Color(hex: "#111727").opacity(0.6) : Color.white.opacity(0.9)
     }
 
     var body: some View {
@@ -86,7 +87,7 @@ struct BodyFigure: View {
         let filled = shape
             .fill(fill(region.group))
             .overlay {
-                shape.stroke(isSelected ? Color.primary : outlineColor, lineWidth: isSelected ? 2 : 0.8)
+                shape.stroke(isSelected ? Ink.primary : outlineColor, lineWidth: isSelected ? 2 : 0.8)
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isSelected)
         if let onTap {
@@ -137,7 +138,7 @@ struct WorkoutMuscleMap: View {
             VStack(alignment: .leading, spacing: 6) {
                 Text(title).font(.subheadline.weight(.semibold))
                 if top.isEmpty {
-                    Text("No muscle data").font(.caption).foregroundStyle(.secondary)
+                    Text("No muscle data").font(.caption).foregroundStyle(Ink.secondary)
                 }
                 ForEach(top) { group in
                     let value = sets[group] ?? 0
@@ -147,7 +148,7 @@ struct WorkoutMuscleMap: View {
                         Spacer(minLength: Space.xxs)
                         Text(Format.number((value * 10).rounded() / 10) + " sets")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .monospacedDigit()
                     }
                 }

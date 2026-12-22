@@ -56,9 +56,10 @@ struct DropWeightSheet: View {
                                     } label: {
                                         VStack(spacing: 0) {
                                             Text(Format.weight(option.kg, unit: live.unit)).font(.headline).monospacedDigit()
+                                            // Hierarchical: a step down from the label, on the inverted fill too.
                                             Text(option.caption).font(.caption2).foregroundStyle(.secondary)
                                         }
-                                        .foregroundStyle(isChosen ? Tone.selectedLabel : Color.primary)
+                                        .foregroundStyle(isChosen ? Tone.selectedLabel : Ink.primary)
                                         .frame(maxWidth: .infinity, minHeight: 52)
                                         .background(isChosen ? Tone.selected : Ground.card,
                                                     in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
@@ -74,7 +75,7 @@ struct DropWeightSheet: View {
                                 Text("Use it for the remaining sets")
                                 Text("The open sets of \(item.name) get the lighter weight too.")
                                     .font(.caption)
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Ink.secondary)
                             }
                         }
                         let chosen = newWeight ?? options.dropFirst().first?.kg ?? options.first?.kg ?? weight
@@ -84,13 +85,14 @@ struct DropWeightSheet: View {
                             dismiss()
                         } label: {
                             Label("Drop to \(Format.weight(chosen, unit: live.unit)) & keep going", systemImage: "arrow.down.circle.fill")
+                                .onAccentLabel()
                                 .font(.headline)
                                 .frame(maxWidth: .infinity, minHeight: 52)
                         }
                         .buttonStyle(.glassProminent)
                         Text("The reps you managed count as this set; a drop set with the lighter weight follows straight away – no rest.")
                             .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                     }
                     .padding()
                 }
@@ -147,7 +149,7 @@ struct LiveSwapSheet: View {
                     Section {
                         if alternatives.isEmpty {
                             Text("No close matches – search the library below.")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Ink.secondary)
                                 #if os(iOS)
                                 .listRowBackground(Ground.card)
                                 #endif
@@ -164,15 +166,15 @@ struct LiveSwapSheet: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(exercise.name)
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(Color.primary)
+                                            .foregroundStyle(Ink.primary)
                                         Text([exercise.equipment?.capitalized, exercise.primary.prefix(2).joined(separator: ", ")]
                                                 .compactMap { $0 }.joined(separator: " · "))
                                             .font(.caption)
-                                            .foregroundStyle(Color.secondary)
+                                            .foregroundStyle(Ink.secondary)
                                     }
                                     Spacer(minLength: 0)
                                     Image(systemName: "arrow.triangle.swap")
-                                        .foregroundStyle(Color.secondary)
+                                        .foregroundStyle(Ink.secondary)
                                 }
                             }
                             #if os(iOS)

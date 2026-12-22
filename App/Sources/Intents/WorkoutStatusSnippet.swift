@@ -209,8 +209,9 @@ struct WorkoutStatusCard {
 
 // MARK: - The card
 
-/// The status card: a plain card, the workout's colour only on its badge, the brand blue only on the
-/// one primary button. +15 s and Skip join while a rest runs.
+/// The status card: a plain card, the workout's colour only on its badge, the action orange (the
+/// accent, its label in `Tone.onAccent`) only on the one primary button. +15 s and Skip join while a
+/// rest runs.
 struct WorkoutStatusCardView: View {
     let card: WorkoutStatusCard
 
@@ -300,14 +301,14 @@ struct WorkoutStatusCardView: View {
     private var primaryButton: some View {
         switch card.primary {
         case .nextSet:
-            Button(intent: SetActionIntent()) { Label("Next Set", systemImage: "checkmark") }
+            Button(intent: SetActionIntent()) { Label("Next Set", systemImage: "checkmark").onAccentLabel() }
         case .resume:
-            Button(intent: SetActionIntent()) { Label("Resume", systemImage: "play.fill") }
+            Button(intent: SetActionIntent()) { Label("Resume", systemImage: "play.fill").onAccentLabel() }
                 .accessibilityLabel("Resume the workout")
         case .finish:
-            Button(intent: FinishWorkoutIntent()) { Label("Finish", systemImage: "flag.checkered") }
+            Button(intent: FinishWorkoutIntent()) { Label("Finish", systemImage: "flag.checkered").onAccentLabel() }
         case .start:
-            Button(intent: StartNextWorkoutIntent()) { Label("Start", systemImage: "play.fill") }
+            Button(intent: StartNextWorkoutIntent()) { Label("Start", systemImage: "play.fill").onAccentLabel() }
         }
     }
 }

@@ -78,7 +78,7 @@ struct ReadinessHint: View {
                         .foregroundStyle(worst.status.textColor)
                     Text(fatigued.prefix(3).map { "\($0.group.displayName) \($0.percent) %" }.joined(separator: " · "))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(2)
                 }
             }

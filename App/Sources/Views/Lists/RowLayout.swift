@@ -102,7 +102,7 @@ struct RowLines<Marks: View>: View {
                 if let date {
                     Text(date)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .rowSecondaryStyle()
                         .monospacedDigit()
                         .lineLimit(1)
                         .fixedSize()
@@ -111,16 +111,35 @@ struct RowLines<Marks: View>: View {
             if !meta.isEmpty {
                 Text(meta)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .rowSecondaryStyle()
                     .lineLimit(1)
             }
             if let secondary, !secondary.isEmpty {
                 Text(secondary)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .rowSecondaryStyle()
                     .lineLimit(1)
             }
         }
+    }
+}
+
+extension View {
+    /// Secondary text in a row that can be selected (History, Templates, the library): the
+    /// handbook's secondary ink (`Ink.secondary`, 4.5 : 1 and up) on a plain row, the system's
+    /// secondary on a selected one – it turns light on the selection's fill, a fixed colour wouldn't.
+    func rowSecondaryStyle() -> some View {
+        modifier(RowSecondaryStyle())
+    }
+}
+
+private struct RowSecondaryStyle: ViewModifier {
+    @Environment(\.backgroundProminence) private var prominence
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(prominence == .increased
+                                ? AnyShapeStyle(HierarchicalShapeStyle.secondary)
+                                : AnyShapeStyle(Ink.secondary))
     }
 }
 

@@ -18,6 +18,7 @@ struct FormatGuideView: View {
             MarkdownBlocksView(blocks: MarkdownBlock.parse(FormatGuideView.bundledText(named: "CSV_FORMAT") ?? "Format guide not found."))
                 .padding()
         }
+        .groundedListBackground()
         .navigationTitle("CSV Format")
         .inlineTitle()
     }
@@ -46,6 +47,7 @@ struct PromptView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding()
         }
+        .groundedListBackground()
         .navigationTitle("Prompt for Another AI")
         .inlineTitle()
         .toolbar {
@@ -187,7 +189,7 @@ struct MarkdownBlocksView: View {
                     .font(.caption.monospaced())
                     .padding(10)
             }
-            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(Ground.raised, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         case .table(let header, let rows):
             ScrollView(.horizontal) {
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {

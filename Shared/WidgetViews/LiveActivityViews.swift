@@ -13,8 +13,9 @@ import WidgetKit
 
 extension WorkoutActivityAttributes {
     /// The workout's own colour – identity, never an action. Activities from older app versions
-    /// have none and keep the brand blue they always had.
-    var tint: Color { WidgetPalette.tint(hex: tintHex, fallback: WidgetStyle.accent) }
+    /// have none: a quiet grey then, as a widget's workout without a colour (the action orange stays
+    /// for the buttons).
+    var tint: Color { WidgetStyle.kind(hex: tintHex) }
 }
 
 /// Colours of the countdowns: teal for a rest, green for a running hold or cardio phase.
@@ -463,7 +464,7 @@ struct LiveActivityButtons: View {
                 Link(destination: AppLink.liveFinish.url) {
                     Label("Finish", systemImage: "flag.checkered")
                         .font(.headline)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(WidgetStyle.onAccent)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(WidgetStyle.accent, in: Capsule())
@@ -478,9 +479,12 @@ struct LiveActivityButtons: View {
         .labelStyle(.titleAndIcon)
     }
 
+    /// On the accent fill: its label colour (navy on the dark mode's peach, where the system's white
+    /// wouldn't read).
     private var primaryLabel: some View {
         Label(state.primaryLabel, systemImage: state.primarySymbol)
             .font(.headline)
+            .foregroundStyle(WidgetStyle.onAccent)
             .padding(.horizontal, 6)
     }
 }

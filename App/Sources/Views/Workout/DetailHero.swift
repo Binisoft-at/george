@@ -58,7 +58,7 @@ struct DetailHero: View {
                 if let focus, !focus.isEmpty {
                     Text(focus)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .lineLimit(2)
                 }
             }
@@ -68,7 +68,7 @@ struct DetailHero: View {
             if let factLine, !factLine.isEmpty {
                 Text(factLine)
                     .font(.fact)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .monospacedDigit()
                     .lineLimit(2)
             }
@@ -87,7 +87,7 @@ struct DetailHero: View {
     private var titleView: some View {
         let text = Text(title)
             .font(.heroTitle)
-            .foregroundStyle(.primary)
+            .foregroundStyle(Ink.primary)
             .lineLimit(2)
             .multilineTextAlignment(.leading)
         if let onTitleTap {
@@ -161,7 +161,7 @@ private struct WeekdayChips: View {
     private var label: some View {
         Text("Usually")
             .font(.caption)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Ink.secondary)
             .lineLimit(1)
     }
 

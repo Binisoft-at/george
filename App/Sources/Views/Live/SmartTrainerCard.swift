@@ -101,12 +101,12 @@ struct SmartTrainerCard: View {
         let changes = recommendation.changes(unit: live.unit)
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Eyebrow(text: "Smart Trainer", symbol: "sparkles", tint: Color.secondary)
+                Eyebrow(text: "Smart Trainer", symbol: "sparkles")
                 Spacer(minLength: 8)
                 if !fromCoach {
                     Text("General rule")
                         .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                         .help("Your AI's rules don't cover this exercise yet: double progression in the plan's rep range.")
                 }
             }
@@ -132,7 +132,7 @@ struct SmartTrainerCard: View {
             if let reason = recommendation.reasons.first {
                 Text(reason)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if showsWhy {
@@ -145,7 +145,7 @@ struct SmartTrainerCard: View {
                     }
                 }
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
             }
             HStack(spacing: 10) {
                 if applied {
@@ -166,7 +166,7 @@ struct SmartTrainerCard: View {
                     }
                     .font(.subheadline)
                     .buttonStyle(.plain)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                 }
                 Spacer(minLength: 0)
                 if recommendation.reasons.count > 1 || recommendation.note?.isEmpty == false {
@@ -222,7 +222,7 @@ struct SmartTrainerCard: View {
     private func tint(for verdict: SmartRecommendation.Verdict) -> Color {
         switch verdict {
         case .progress, .addReps, .start: return Color.accentColor
-        case .hold: return .secondary
+        case .hold: return Ink.secondary
         case .lighten, .deload, .easeOff: return Tone.cautionText
         }
     }
@@ -234,7 +234,7 @@ private struct SmartLineStyle: LabelStyle {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             configuration.icon
                 .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Ink.secondary)
                 .accessibilityHidden(true)
             configuration.title
                 .fixedSize(horizontal: false, vertical: true)

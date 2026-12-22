@@ -14,14 +14,14 @@ struct PartTransitionCard: View {
         VStack(spacing: 18) {
             Image(systemName: transition.doneSets > 0 ? "checkmark.seal.fill" : "forward.circle.fill")
                 .font(.system(size: 52))
-                .foregroundStyle(transition.doneSets > 0 ? Color.accentColor : Color.secondary)
+                .foregroundStyle(transition.doneSets > 0 ? Color.accentColor : Ink.secondary)
                 .accessibilityHidden(true)
             VStack(spacing: 4) {
                 Text(transition.doneSets > 0 ? "Strength done" : "Strength skipped")
                     .font(.title.weight(.bold))
                 Text(strengthLine)
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .monospacedDigit()
             }
             VStack(spacing: 2) {
@@ -33,7 +33,7 @@ struct PartTransitionCard: View {
                 if !transition.detail.isEmpty {
                     Text(transition.detail)
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
             .accessibilityElement(children: .combine)
