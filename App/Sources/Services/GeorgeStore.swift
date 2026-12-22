@@ -228,7 +228,8 @@ final class GeorgeStore {
         (try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []
     }
 
-    /// Sessions that are planned and not started yet.
+    /// Sessions that are planned and not started yet, fetched now. Screens read
+    /// `plannedSessionsCached()`, which keeps them per revision and day.
     func fetchPlannedSessions() -> [WorkoutSession] {
         let planned = SessionStatus.planned.rawValue
         return (try? context.fetch(FetchDescriptor<WorkoutSession>(predicate: #Predicate { $0.statusRaw == planned }))) ?? []
@@ -723,7 +724,7 @@ final class GeorgeStore {
     func upcomingSessions(limit: Int = 10) -> [WorkoutSession] {
         let startOfToday = calendar.startOfDay(for: Date())
         let end = calendar.addingDays(8, to: startOfToday)
-        return fetchPlannedSessions()
+        return plannedSessionsCached()
             .filter { plannedDay(of: $0) >= startOfToday && plannedDay(of: $0) < end }
             .sorted { plannedDay(of: $0) != plannedDay(of: $1) ? plannedDay(of: $0) < plannedDay(of: $1) : $0.createdAt < $1.createdAt }
             .prefix(limit)
@@ -734,7 +735,7 @@ final class GeorgeStore {
     func plannedToday() -> [WorkoutSession] {
         let startOfToday = calendar.startOfDay(for: Date())
         let endOfToday = calendar.addingDays(1, to: startOfToday)
-        return fetchPlannedSessions()
+        return plannedSessionsCached()
             .filter { plannedDay(of: $0) >= startOfToday && plannedDay(of: $0) < endOfToday && !isBlankPlan($0) }
             .sorted { $0.createdAt < $1.createdAt }
     }
@@ -745,7 +746,7 @@ final class GeorgeStore {
         let startOfToday = calendar.startOfDay(for: Date())
         let earliest = calendar.addingDays(-7, to: startOfToday)
         // An empty workout nobody filled in isn't "missed".
-        return fetchPlannedSessions()
+        return plannedSessionsCached()
             .filter { plannedDay(of: $0) >= earliest && plannedDay(of: $0) < startOfToday && !isBlankPlan($0) }
             .sorted { plannedDay(of: $0) > plannedDay(of: $1) }
             .prefix(limit)

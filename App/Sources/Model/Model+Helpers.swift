@@ -129,6 +129,13 @@ extension WorkoutTemplate {
         if estimatedMinutes > 0 { parts.append("~\(estimatedMinutes) min") }
         return parts.isEmpty ? "Empty" : parts.joined(separator: " · ")
     }
+
+    /// The first exercises for a preview line ("Bench Press · Row · Squat +3"), from the stored names
+    /// – the content isn't decoded. `more` counts from `exerciseCount`: the stored names also hold
+    /// the plan's other versions and alternatives.
+    func previewNames(limit: Int) -> (names: [String], more: Int) {
+        ExercisePreview.names(from: exerciseNames, count: exerciseCount, limit: limit)
+    }
 }
 
 extension WorkoutSession {
@@ -247,6 +254,12 @@ extension WorkoutSession {
         }
     }
 
+    /// The first exercises for a preview line ("Bench Press · Row · Squat +3"), from the stored names
+    /// – the content isn't decoded.
+    func previewNames(limit: Int) -> (names: [String], more: Int) {
+        ExercisePreview.names(from: exerciseNames, count: exerciseCount, limit: limit)
+    }
+
     func record() -> SessionRecord {
         record(content: content)
     }
@@ -328,5 +341,16 @@ extension SyncedSettings {
             goals: goalHistory, defaultGoal: weeklyGoal, weeksPerCredit: 2, maxCredits: 3,
             autoUseCredits: autoUseSaves, rescueCountsDouble: rescueCountsDouble
         )
+    }
+}
+
+/// The stored exercise names ("Bench Press · Row · …") cut to a preview.
+private enum ExercisePreview {
+    static func names(from stored: String, count: Int, limit: Int) -> (names: [String], more: Int) {
+        let names = stored.components(separatedBy: " · ")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .prefix(max(0, limit))
+        return (names: Array(names), more: max(0, count - names.count))
     }
 }

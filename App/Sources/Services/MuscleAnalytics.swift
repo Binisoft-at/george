@@ -34,8 +34,15 @@ final class MuscleAnalytics {
         var healthVersion: Int
     }
 
+    /// The engine last built and the key it was built for (always a pair).
     @ObservationIgnored private var cachedEngine: MuscleEngine?
     @ObservationIgnored private var cachedKey: EngineKey?
+    /// The key of the engine last installed: observed, so a card that got an older engine (or none)
+    /// from `engineIfReady()` redraws when the build lands.
+    private(set) var readyEngineKey: EngineKey?
+    /// The build `engineIfReady()` started off the main thread, and its key: one build per key.
+    @ObservationIgnored private var building: Task<Void, Never>?
+    @ObservationIgnored private var buildingKey: EngineKey?
     /// Settings → "Count other sports", mirrored so views refresh when it's switched.
     private(set) var countsOtherSports = CoachPrefs.countOtherSports
     @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
@@ -104,27 +111,73 @@ final class MuscleAnalytics {
         )
     }
 
+    /// The engine for the current key, built here on the main thread when it isn't (detail screens,
+    /// live mode). Cards that can wait use `engineIfReady()`.
     var engine: MuscleEngine {
         let key = engineKey
         if let cachedEngine, cachedKey == key { return cachedEngine }
-        let history = SessionHistory.shared
-        let records = history.records(store)
-        var events = MuscleEngine.events(
-            from: records,
-            effort: { history.effort(of: $0) },
-            contributions: { [unowned self] item in self.contributions(for: item) }
-        )
-        if key.countsOtherSports, let health {
-            // Other sports add load (recovery, muscular load) but never sets.
-            events += SportLoad.events(from: health.healthWorkouts)
+        let engine = inputs(for: key).build()
+        install(engine, for: key)
+        return engine
+    }
+
+    /// The engine when it is built for the current key. Otherwise starts the build off the main
+    /// thread (one per key) and returns the engine built before – or nil, also while the history is
+    /// still read at launch; the caller redraws when the new one is in. For cards on Today and
+    /// Muscles, so a new workout or a changed setting never rebuilds the engine inside a redraw.
+    func engineIfReady() -> MuscleEngine? {
+        _ = readyEngineKey
+        guard historyIsReady else { return nil }
+        let key = engineKey
+        if let cachedEngine, cachedKey == key { return cachedEngine }
+        if buildingKey != key { startBuild(for: key) }
+        return cachedEngine
+    }
+
+    private func startBuild(for key: EngineKey) {
+        building?.cancel()
+        buildingKey = key
+        let inputs = self.inputs(for: key)
+        building = Task { [weak self] in
+            let engine = await Task.detached(priority: .userInitiated) { inputs.build() }.value
+            guard let self, !Task.isCancelled else { return }
+            self.building = nil
+            self.buildingKey = nil
+            // Kept only while it is still the engine asked for (the main thread may have built it
+            // meanwhile); a key that moved on starts its own build at the next ask.
+            guard self.cachedKey != key, self.engineKey == key else { return }
+            self.install(engine, for: key)
         }
-        // A jump over the usual week only warns when a muscle got more than the profile's weekly target.
-        let engine = MuscleEngine(events: events, calendar: store.calendar, recoveryScale: key.recoveryScale,
-                                  loadBand: key.bandLow...key.bandHigh,
-                                  setCeiling: key.setCeiling)
+    }
+
+    private func install(_ engine: MuscleEngine, for key: EngineKey) {
         cachedEngine = engine
         cachedKey = key
-        return engine
+        if readyEngineKey != key { readyEngineKey = key }
+    }
+
+    /// What the engine is made of, read on the main actor as plain values: the records, their effort
+    /// ratings, each exercise's muscles (resolved once per exercise through the library), other sports.
+    private func inputs(for key: EngineKey) -> EngineInputs {
+        let history = SessionHistory.shared
+        let records = history.records(store)
+        var efforts: [UUID: Int] = [:]
+        var muscles: [ContributionKey: [MuscleContribution]] = [:]
+        for record in records {
+            let effort = history.effort(of: record.id)
+            if effort != 0 { efforts[record.id] = effort }
+            // Only items with a done set become events (`MuscleEngine.events`).
+            for item in record.content.allItems where item.sets.contains(where: \.isDone) {
+                let itemKey = ContributionKey(item)
+                if muscles[itemKey] == nil { muscles[itemKey] = contributions(for: item) }
+            }
+        }
+        // Other sports add load (recovery, muscular load) but never sets.
+        let sports = key.countsOtherSports ? (health.map { SportLoad.events(from: $0.healthWorkouts) } ?? []) : []
+        // A jump over the usual week only warns when a muscle got more than the profile's weekly target.
+        return EngineInputs(records: records, efforts: efforts, contributions: muscles, sportEvents: sports,
+                            calendar: store.calendar, recoveryScale: key.recoveryScale,
+                            loadBand: key.bandLow...key.bandHigh, setCeiling: key.setCeiling)
     }
 
     func plannedLoad(_ content: WorkoutContent, kind: WorkoutKind) -> [MuscleGroup: Double] {
@@ -168,7 +221,16 @@ final class MuscleAnalytics {
     /// engine stays the same: the load card, the muscle detail and every exercise's progression chip in
     /// live mode ask for the same ones on each redraw. It only depends on the day of `now`.
     func loadSummary(group: MuscleGroup? = nil, days: Int = 30, now: Date = Date()) -> LoadSummary {
-        let engine = self.engine
+        summary(of: engine, group: group, days: days, now: now)
+    }
+
+    /// `loadSummary` of the engine `engineIfReady()` has – nil until there is one.
+    func readyLoadSummary(group: MuscleGroup? = nil, days: Int = 30, now: Date = Date()) -> LoadSummary? {
+        engineIfReady().map { summary(of: $0, group: group, days: days, now: now) }
+    }
+
+    /// `engine` is always the cached one (`cachedKey` is its key).
+    private func summary(of engine: MuscleEngine, group: MuscleGroup?, days: Int, now: Date) -> LoadSummary {
         guard let engineKey = cachedKey else { return engine.loadSummary(group: group, days: days, now: now) }
         let key = LoadSummaryKey(group: group, days: days, day: engine.calendar.startOfDay(for: now))
         var values = loadSummaries?.key == engineKey ? (loadSummaries?.values ?? [:]) : [:]
@@ -178,6 +240,45 @@ final class MuscleAnalytics {
         values[key] = summary
         loadSummaries = (key: engineKey, values: values)
         return summary
+    }
+}
+
+/// What the muscle engine is built from, as plain values: built off the main thread by
+/// `engineIfReady()`, on it by `engine` – the same way both times.
+private struct EngineInputs: Sendable {
+    var records: [SessionRecord]
+    var efforts: [UUID: Int]
+    var contributions: [ContributionKey: [MuscleContribution]]
+    var sportEvents: [MuscleEvent]
+    var calendar: Calendar
+    var recoveryScale: Double
+    var loadBand: ClosedRange<Double>
+    var setCeiling: Double
+
+    func build() -> MuscleEngine {
+        let events = MuscleEngine.events(
+            from: records,
+            effort: { efforts[$0] ?? 0 },
+            contributions: { contributions[ContributionKey($0)] ?? [] }
+        )
+        return MuscleEngine(events: events + sportEvents, calendar: calendar, recoveryScale: recoveryScale,
+                            loadBand: loadBand, setCeiling: setCeiling)
+    }
+}
+
+/// Everything `ExerciseLibrary.contributions(for:)` reads of an item – the library match (id, name,
+/// kind) and the item's own muscles – so items alike share one lookup.
+private struct ContributionKey: Hashable, Sendable {
+    var exerciseID: String?
+    var name: String
+    var kind: WorkoutKind?
+    var muscles: [String]
+
+    init(_ item: WorkoutItem) {
+        exerciseID = item.exerciseID
+        name = item.name
+        kind = item.kind
+        muscles = item.muscles
     }
 }
 
@@ -406,6 +507,9 @@ final class CloudImportRefresher {
             NotificationCenter.default.post(name: Self.didRefresh, object: self.store)
             if !change.isEmpty {
                 AppLog.info("iCloud import – refreshed \(Self.describe(change))", category: "sync")
+                // A plan or workout from another device moves the training days: the reminders follow
+                // even while no screen is up to see the revision move (in the background).
+                if !LaunchOptions.current.isDemo { ReminderScheduler.scheduleSoon(store: self.store) }
             }
         }
     }

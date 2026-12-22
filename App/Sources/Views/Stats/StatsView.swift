@@ -351,45 +351,20 @@ struct StatDelta {
     }
 }
 
-struct StatTile: View {
-    let title: String
-    let value: String
-    let symbol: String
-    /// A line under the value ("Gym 9 · Cardio 8").
-    var detail: String? = nil
-    var delta: StatDelta? = nil
+/// The Progress tiles are the shared `GlanceTile` (Components.swift).
+typealias StatTile = GlanceTile
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-            Text(value)
-                .font(.metric(.title2))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .contentTransition(.numericText())
-            if let detail {
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-            }
-            if let delta {
-                Label(delta.text, systemImage: delta.sign > 0 ? "arrow.up.right" : (delta.sign < 0 ? "arrow.down.right" : "equal"))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(delta.sign > 0 && !delta.isPartial ? Tone.goodText : Color.secondary)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-            }
+extension GlanceTile {
+    /// A Progress tile: the change against the period before in the good colour when it went up (a
+    /// partly logged period never reads as a win).
+    init(title: String, value: String, symbol: String, detail: String? = nil, delta: StatDelta? = nil) {
+        var change: GlanceDelta?
+        if let delta {
+            let arrow = delta.sign > 0 ? "arrow.up.right" : (delta.sign < 0 ? "arrow.down.right" : "equal")
+            let tone: Color = delta.sign > 0 && !delta.isPartial ? Tone.goodText : .secondary
+            change = (text: delta.text, symbol: arrow, tone: tone)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Space.m)
-        .surface(Radius.tile)
-        .accessibilityElement(children: .combine)
+        self.init(title: title, value: value, symbol: symbol, meta: detail, delta: change)
     }
 }
 

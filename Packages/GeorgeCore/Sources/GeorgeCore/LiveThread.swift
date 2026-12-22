@@ -69,6 +69,18 @@ extension WorkoutContent {
         return rest > 0 ? rest : nil
     }
 
+    /// The rest that would start if the open set at `ref` were ticked now, on plan – the same rule
+    /// as a tick (`restAfterDone`), worked out on a copy. Nil when nothing would follow the set (the
+    /// last one) or no rest would start. The watch starts it on its own Done at once. The auto-rest
+    /// setting is the caller's to apply, as on a tick.
+    public func restIfTicked(_ ref: SetRef, defaultRest: Int) -> Int? {
+        guard let set = set(at: ref) else { return nil }
+        var ticked = self
+        if !set.isDone { ticked.toggleSet(id: set.id, at: .distantPast) }
+        guard ticked.currentAfterTick(ref, previous: ref, offPlan: false) != nil else { return nil }
+        return ticked.restAfterDone(ref, defaultRest: defaultRest)
+    }
+
     /// What is due after the set at `ticked` was ticked (the content already has it done).
     /// - `current`: the set that was due before the tick.
     /// - `offPlan`: the tick was in another exercise than the planned one (the plan keeps its place).

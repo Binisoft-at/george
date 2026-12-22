@@ -110,6 +110,397 @@ struct Chip: View {
     }
 }
 
+// MARK: - Cards and glances
+
+/// A change under a figure ("+2 vs last week"): words, a symbol (never colour alone) and the
+/// colour of its meaning (`Tone.goodText`, `.secondary` …).
+typealias GlanceDelta = (text: String, symbol: String, tone: Color)
+
+/// A card's title row: an optional eyebrow, the title, something small on the trailing side and a
+/// quiet chevron when the card opens something.
+struct CardHeader<Trailing: View>: View {
+    let title: String
+    var eyebrow: String?
+    var chevron: Bool
+    let trailing: Trailing
+
+    init(title: String, eyebrow: String? = nil, chevron: Bool = false, @ViewBuilder trailing: () -> Trailing) {
+        self.title = title
+        self.eyebrow = eyebrow
+        self.chevron = chevron
+        self.trailing = trailing()
+    }
+
+    init(title: String, eyebrow: String? = nil, trailing: Trailing, chevron: Bool = false) {
+        self.title = title
+        self.eyebrow = eyebrow
+        self.chevron = chevron
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        HStack(alignment: .lastTextBaseline, spacing: Space.xs) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let eyebrow { Eyebrow(text: eyebrow) }
+                Text(title)
+                    .font(.cardTitle)
+                    .foregroundStyle(.primary)
+                    .lineLimit(2)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            Spacer(minLength: Space.xs)
+            trailing
+            if chevron {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+
+extension CardHeader where Trailing == EmptyView {
+    init(title: String, eyebrow: String? = nil, chevron: Bool = false) {
+        self.init(title: title, eyebrow: eyebrow, chevron: chevron) { EmptyView() }
+    }
+}
+
+/// A filter that is on or off (a muscle bucket, an exercise kind). Selected: inverted in the primary
+/// colour (`Tone.selected`), so the accent stays the action. Read-only tags stay `Chip`.
+struct FilterChip: View {
+    let title: String
+    let isSelected: Bool
+    /// A symbol before the title, in `tint` while not selected (a kind's own colour).
+    var symbol: String?
+    var tint: Color?
+    /// A legend dot before the title (a map bucket's colour), kept in both states.
+    var dot: Color?
+    let action: () -> Void
+
+    init(title: String, isSelected: Bool, symbol: String? = nil, tint: Color? = nil, dot: Color? = nil,
+         action: @escaping () -> Void) {
+        self.title = title
+        self.isSelected = isSelected
+        self.symbol = symbol
+        self.tint = tint
+        self.dot = dot
+        self.action = action
+    }
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                if let dot {
+                    Circle().fill(dot).frame(width: 8, height: 8)
+                }
+                if let symbol {
+                    Image(systemName: symbol)
+                        .foregroundStyle(isSelected ? Tone.selectedLabel : (tint ?? Color.secondary))
+                }
+                Text(title)
+                    .lineLimit(1)
+            }
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(isSelected ? Tone.selectedLabel : Color.primary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Capsule().fill(isSelected ? Tone.selected : Ground.raised))
+            // A hairline keeps an unselected chip visible on the page (the raised ground is the page's grey in light mode).
+            .overlay(Capsule().strokeBorder(Color.primary.opacity(isSelected ? 0 : 0.08), lineWidth: 1))
+            // The capsule stays compact; the hit area is a full 44 pt.
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        // On or off is shown by the fill: said for VoiceOver.
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// A tile in a grid of glances (Progress, Today's glance row): what it is, one value and at most a
+/// line or two under it. On a plain card, with a chevron when it opens something.
+struct GlanceTile: View {
+    let title: String
+    let value: String
+    var symbol: String? = nil
+    /// One line under the value ("Gym 9 · Cardio 8").
+    var meta: String? = nil
+    /// The change against the period before.
+    var delta: GlanceDelta? = nil
+    var chevron = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: Space.xxs) {
+                Group {
+                    if let symbol {
+                        Label(title, systemImage: symbol)
+                    } else {
+                        Text(title)
+                    }
+                }
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                if chevron {
+                    Spacer(minLength: Space.xxs)
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                        .accessibilityHidden(true)
+                }
+            }
+            Text(value)
+                .font(.tileValue)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .contentTransition(.numericText())
+            if let meta {
+                Text(meta)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            if let delta {
+                Label(delta.text, systemImage: delta.symbol)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(delta.tone)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .padding(Space.m)
+        .frame(maxWidth: .infinity, minHeight: 88, alignment: .topLeading)
+        .surface(Radius.tile)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A figure: its eyebrow, the rounded numeral with its unit on the baseline, and an optional change.
+/// `.hero` is the one number of a screen, `.card` a card's number, `.tile` a tile's.
+struct StatFigure: View {
+    enum Size { case hero, card, tile }
+
+    let caption: String
+    let value: String
+    var unit: String? = nil
+    var delta: GlanceDelta? = nil
+    var size: Size = .card
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Eyebrow(text: caption)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(numeral)
+                    // Large numerals (34 pt and up) set a little tighter, as the system's large titles do.
+                    .tracking(size == .hero ? -0.5 : 0)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                if let unit {
+                    Text(unit)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            if let delta {
+                Label(delta.text, systemImage: delta.symbol)
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(delta.tone)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(caption)
+        .accessibilityValue(spokenValue)
+    }
+
+    private var numeral: Font {
+        switch size {
+        case .hero: return .glanceNumber
+        case .card: return .metric(.title)
+        case .tile: return .tileValue
+        }
+    }
+
+    private var spokenValue: String {
+        var parts = [unit.map { "\(value) \($0)" } ?? value]
+        if let delta { parts.append(delta.text) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+// MARK: - Week strip
+
+/// One day of the week strip: weekday letter, date, and a mark for what the day holds.
+struct DayCell: View {
+    /// What a day holds, as the mark under its date.
+    enum Mark: Hashable {
+        /// Trained: the streak's flame colours with a white check.
+        case done
+        /// A planned workout: a ring in its colour around its initial.
+        case planned(tint: Color, initial: String)
+        /// A template scheduled on that weekday, not planned yet.
+        case scheduled(initial: String)
+        /// A planned workout that wasn't done.
+        case missed
+        /// A rest day (a break week, a day off in the plan).
+        case rest
+        case none
+    }
+
+    /// Plain values, so the strip is mapped from GeorgeCore's week (`WeekAgenda`) by its screen.
+    struct Model: Hashable {
+        var weekdayLetter: String
+        var dayNumber: Int
+        var mark: Mark
+        var isToday: Bool
+        var isSelected: Bool
+        /// The energy rhythm expects a low day.
+        var lowEnergy: Bool
+        /// The whole cell for VoiceOver ("Thursday 24, Upper planned").
+        var accessibilityText: String
+
+        init(weekdayLetter: String, dayNumber: Int, mark: Mark = .none, isToday: Bool = false, isSelected: Bool = false,
+             lowEnergy: Bool = false, accessibilityText: String) {
+            self.weekdayLetter = weekdayLetter
+            self.dayNumber = dayNumber
+            self.mark = mark
+            self.isToday = isToday
+            self.isSelected = isSelected
+            self.lowEnergy = lowEnergy
+            self.accessibilityText = accessibilityText
+        }
+    }
+
+    let model: Model
+    /// The strip's namespace: the selection capsule slides between its cells.
+    var selectionNamespace: Namespace.ID? = nil
+    let action: () -> Void
+
+    @ScaledMetric(relativeTo: .callout) private var markSize: CGFloat = 24
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 4) {
+                Text(model.weekdayLetter)
+                    .font(.caption2.weight(model.isToday ? .heavy : .semibold))
+                    .foregroundStyle(model.isToday ? Color.primary : Color.secondary)
+                Text("\(model.dayNumber)")
+                    .font(.system(.callout, design: .rounded, weight: .semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(model.isToday ? Tone.selectedLabel : Color.primary)
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 28)
+                    .background {
+                        if model.isToday { Capsule().fill(Tone.selected) }
+                    }
+                mark
+                    .frame(width: markSize, height: markSize)
+                Image(systemName: "battery.25")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    // Always laid out, so the marks of every day stay on one line.
+                    .opacity(model.lowEnergy ? 1 : 0)
+            }
+            .lineLimit(1)
+            .padding(.vertical, 6)
+            .frame(minWidth: 44, maxWidth: .infinity, minHeight: 64)
+            .background {
+                if model.isSelected {
+                    if let selectionNamespace {
+                        Capsule().fill(Ground.raised)
+                            .matchedGeometryEffect(id: "selectedDay", in: selectionNamespace)
+                    } else {
+                        Capsule().fill(Ground.raised)
+                    }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(model.accessibilityText)
+        .accessibilityAddTraits(model.isSelected ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private var mark: some View {
+        switch model.mark {
+        case .done:
+            ZStack {
+                Circle().fill(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .top, endPoint: .bottom))
+                Image(systemName: "checkmark")
+                    .font(.system(size: markSize * 0.45, weight: .bold))
+                    .foregroundStyle(.white)
+            }
+        case .planned(let tint, let initial):
+            ZStack {
+                Circle().strokeBorder(tint, lineWidth: 2)
+                Text(initial)
+                    .font(.system(size: markSize * 0.46, weight: .bold, design: .rounded))
+                    .foregroundStyle(.primary)
+            }
+        case .scheduled(let initial):
+            Text(initial)
+                .font(.system(size: markSize * 0.46, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+        case .missed:
+            ZStack(alignment: .topTrailing) {
+                Circle().strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                Circle().fill(Tone.cautionText)
+                    .frame(width: markSize * 0.28, height: markSize * 0.28)
+            }
+        case .rest:
+            Image(systemName: "bed.double")
+                .font(.system(size: markSize * 0.5, weight: .medium))
+                .foregroundStyle(.secondary)
+        case .none:
+            Color.clear
+        }
+    }
+}
+
+/// The seven days of a week as `DayCell`s. The selected day's capsule slides to the next one
+/// (instantly with Reduce Motion), with one selection haptic.
+struct WeekStrip: View {
+    let days: [DayCell.Model]
+    /// The selected day's index in `days`.
+    @Binding var selection: Int?
+    var onSelect: (Int) -> Void = { _ in }
+
+    @Namespace private var selectionSpace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let haptics = Haptics.enabled
+        HStack(spacing: 0) {
+            ForEach(Array(days.enumerated()), id: \.offset) { index, day in
+                DayCell(model: cellModel(day, at: index), selectionNamespace: selectionSpace) {
+                    selection = index
+                    onSelect(index)
+                }
+            }
+        }
+        .animation(reduceMotion ? nil : .snappy, value: selection)
+        // A tap moving the selection, not the screen choosing its first day.
+        .sensoryFeedback(.selection, trigger: selection) { old, new in haptics && old != nil && new != nil }
+    }
+
+    private func cellModel(_ day: DayCell.Model, at index: Int) -> DayCell.Model {
+        var model = day
+        model.isSelected = selection == index
+        return model
+    }
+}
+
 /// Small circular progress indicator used in rows.
 struct ProgressRing: View {
     let progress: Double

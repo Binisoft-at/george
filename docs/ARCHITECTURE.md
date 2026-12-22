@@ -115,16 +115,24 @@ handbook workflows are synced from it – change them there, never here.
   Today's muscle cards and Up next's readiness wait until it is in (`MuscleAnalytics.historyIsReady`),
   and week lines and unit counts read only the workouts they need meanwhile; other callers still get
   it synchronously); the muscle engine and "last time" rebuild only
-  when its records really changed. Lists of numbers fetch without the content (`sessionScalars`) and by
+  when its records really changed. Cards (Today, Muscles) take the engine from
+  `MuscleAnalytics.engineIfReady()`: the records, efforts and each exercise's muscles are read on the
+  main actor, the engine is built off it (one build per key) and kept only if its key still holds;
+  until then the card shows the engine before or a placeholder. Detail screens still use `engine`.
+  Lists of numbers fetch without the content (`sessionScalars`) and by
   date (`fetchSessions(datedFrom:)`) instead of the whole log. No screen keeps an unfiltered query of
-  every workout: the Workouts list and Search query all but workouts in progress (those come from
-  `store.activeSessions` per revision), a template's history queries its own performed workouts, and
-  the CSV log export fetches when asked – a running workout's sets don't fetch them again.
+  every workout: the Workouts list and Search query all but workouts in progress, without their content
+  (`GeorgeStore.listDescriptor`; those in progress come from `store.activeSessions` per revision), a
+  template's history queries its own performed workouts, and the CSV log export fetches when asked – a
+  running workout's sets don't fetch them again.
 - What views ask for on every redraw is kept until its inputs change (`GeorgeStore+Caches.swift`):
   the calendar (per week start and time zone), the profile, the training days and the streak (per
   `revision`, settings and Apple Health workouts; a streak stays for the day until a workout dated later
   that day counts – GeorgeCore `StreakEngine.evaluatesAlike`), today's workouts (per `historyRevision`
-  and day) and the suggested template (per `revision` and day). Muscular load is kept per muscle, days
+  and day), the planned sessions (`plannedSessionsCached()`, per `revision` and day, each row still
+  planned – Today, Up next, the week strip, Start buttons and the watch snapshot; importing and the
+  reminders' planner fetch for themselves; debug builds log each fetch) and the suggested template
+  (per `revision` and day). Muscular load is kept per muscle, days
   and day while the engine stays the same (`MuscleAnalytics.loadSummary`); Up next keeps its readiness
   numbers per suggestion, revision, engine and quarter hour.
 - Editing a finished workout or a template writes typed numbers once typing pauses (0.5 s), saved
@@ -222,12 +230,30 @@ with `onGeometryChange` and use it on the Mac and iPad.
 
 ## Design language
 
-One system for every screen, in `App/Sources/Views/Components/DesignSystem.swift` (colours with a
-meaning in `Tone.swift`). It follows the handbook's theme rules: one brand accent for actions, Liquid
-Glass only for floating controls and navigation, content on plain cards.
+One system for every screen, in `App/Sources/Views/Components/DesignSystem.swift` and
+`Components.swift` (colours with a meaning in `Tone.swift`; the watch's in
+`Watch/Sources/Components.swift`). It follows the handbook's theme rules: one brand accent for actions,
+Liquid Glass only for floating controls and navigation, content on plain cards.
 
-- **Tokens**: `Space` (4-point grid, `Space.section` between groups) and `Radius` (small 14, tile 20,
-  card 24, hero 30 – always continuous corners).
+**Glance rules** – every screen answers one question in about a second and offers one obvious next step:
+
+1. **One hero fact**: the largest text of the screen (a name ≥ 28 pt, a number ≥ 34 pt on the phone;
+   28 / 40 pt on the watch).
+2. **At most one accent fill per state** – the primary (BinisoftKit `primaryActionStyle()`); none on a
+   rest day or a done day. Every other button is `.georgeSecondary` or `.georgeIcon`; no glass on content.
+3. **Title, meta, one line**: a card shows a title, one meta line and one optional line. "Why" is a
+   single coach sentence (`Font.coach`), never a card of its own.
+4. **Progressive disclosure**: everything else is at most two taps away (a sheet, a pushed screen, ⋯).
+5. **One meaning per colour** (`Tone`): accent = action and done; the workout's colour = identity;
+   teal `rest` = rest on every device; green `work` = a running set clock (rings and clocks only);
+   orange, then red = late; flame = streak; red = destructive. Never colour alone – a symbol or a word
+   says the same.
+6. **One continuous object**: Today's hero zooms into live mode, live mode crossfades into the
+   celebration in the same cover, one haptic per event.
+
+- **Tokens**: `Space` (4-point grid) and `Radius` (small 14, tile 20, card 24, hero 30 – always
+  continuous corners). Card padding `Space.l`, compact cards `Space.m`, rows `Space.s`; Today's blocks
+  `Space.l` apart, `Space.section` between the groups of other screens.
 - **Grounds** (1.4): light mode stands on the system's greys; dark mode on George's own warm
   neutrals (`Ground.page` #12100E, `Ground.card` #1F1B18, `Ground.raised` #2A2521) with amber and
   ember light instead of cold violet (`BrandBackdrop`, `LiveBackdrop`). Lists and forms get them
@@ -237,18 +263,61 @@ Glass only for floating controls and navigation, content on plain cards.
   lift in light mode and a hairline in dark mode. `.heroSurface(tint:symbol:)` is the one hero of a
   screen: the workout's (or program's) colour washed in from the top and its symbol as a quiet
   watermark (Today's Up next, the active program, the streak).
-- **Type**: numbers in SF Rounded bold, tabular (`Font.metric`, `Metric`); `Eyebrow` for the small
-  uppercase line above a title; `SectionHeader` (bold title, optional "See All"); `Font.display`
-  (bold, expanded) only for big moments like the welcome pages.
-- **Icons**: `IconTile` – a symbol on a soft squircle in its tint (filled for the leading action);
-  `KindIcon` is an `IconTile` in the kind's colour.
-- **Colour as identity**: a workout's colour carries from Today's hero into live mode
-  (`LiveBackdrop`); the accent stays the action and "done"; status colours keep their meaning.
-- **Motion**: springs only. `.reveal(order)` lets Today's cards rise in once, staggered;
-  `.pressable` makes card buttons give way under the finger. Reduce Motion turns both into a fade
-  or nothing; the finish screen keeps its own staged celebration.
+- **Type roles** (`Font`):
+
+  | Role | Font | For |
+  |---|---|---|
+  | `glanceNumber` | large title, rounded bold | the one number of a glance |
+  | `heroTitle` | title, bold | the one name of a screen |
+  | `tileValue` | title 2, rounded bold (`Font.metric`) | a tile's value |
+  | `cardTitle` | headline | a card's title |
+  | `meta` | subheadline, secondary | the facts line ("6 exercises · ~55 min") |
+  | `fact` | footnote, medium | one supporting line |
+  | `coach` | subheadline, secondary, 2 lines | the coach's sentence |
+  | `Eyebrow` | caption, bold, uppercase, tracking 0.7 | the small line above a title |
+
+  Numbers are SF Rounded, bold and tabular (`Font.metric`, `Metric`); `Font.display` (bold, expanded)
+  only for big moments like the welcome pages; `SectionHeader` opens a section.
+- **Components**:
+  - `.georgeSecondary` – every button that isn't the primary: a capsule (`.georgeSecondary`) or a
+    full-width bar (`.georgeSecondary(.rounded)`), the label in the primary colour on the raised
+    ground with a hairline, 44 pt high; `prominent: true` puts an accent label on a light accent tint.
+  - `.georgeIcon` / `.georgeIcon(size:)` – a symbol on a raised circle (⋯, close, ±15 s), 44 pt.
+  - `CardHeader(title:eyebrow:chevron:trailing:)` – a card's title row, a tertiary chevron when it opens something.
+  - `FilterChip(title:isSelected:…)` – an on/off filter: selected inverted (`Tone.selected` /
+    `Tone.selectedLabel`), a 44-pt hit area. Read-only tags stay `Chip`.
+  - `GlanceTile` – symbol and label, the value (`Font.tileValue`), one meta line (Progress adds the
+    change), an optional chevron; at least 88 pt on `.surface(Radius.tile)`.
+  - `StatFigure(caption:value:unit:delta:size:)` – eyebrow, the numeral (`.hero` / `.card` / `.tile`;
+    34 pt and up set tighter), the unit on its baseline, an optional change; one VoiceOver element.
+  - `CheckGlyph(done:size:)` – a done set's check, drawn on (SF Symbols draw).
+  - `.rolls(value)` – a count that rolls to its new value.
+  - `DayCell` / `WeekStrip` – the week as seven cells: weekday letter, date (today inverted) and a
+    mark (done: a flame disc with a check; planned: a ring in the workout's colour with its initial;
+    scheduled: the initial; missed: a dashed ring with a caution dot; rest: a bed), a small battery on
+    a low-energy day. Plain models (`DayCell.Model`) the screen maps from GeorgeCore's week; the
+    selection capsule slides from day to day with one selection haptic.
+  - `IconTile` / `KindIcon` – a symbol on a soft squircle in its tint (filled for the leading
+    action); `KindIcon` in the kind's colour.
+  - Watch: `Color.brand` (the one primary), `Color.rest` (teal), `Color.work` (green), and
+    `WatchType` through `.watchFont(.hero / .metric / .heartHero / .rest)` – 28 / 20 / 44 / 40 pt,
+    following Dynamic Type and the screen (0.92× on the smallest watches, 1.12× on the largest),
+    rounded with tabular digits.
+- **Motion grammar**: springs only, no endless decorative loops; clocks run on `Text(timerInterval:)`.
+
+  | Moment | Motion | Reduce Motion |
+  |---|---|---|
+  | A screen's cards enter | `.reveal(order)` once, staggered (at most 3 steps) | fade |
+  | A press | `.pressable` and the button family give way | opacity only |
+  | A count changes | `.rolls` (digits roll) | the value just changes |
+  | A set is ticked | `CheckGlyph` draws on | the check appears |
+  | Start from Today | the hero zooms into live mode | crossfade |
+  | Finish | live mode crossfades into the celebration (same cover), which keeps its own staged reveal | crossfade |
+  | Another day picked | the week strip's capsule slides (`.snappy`) | instant |
+
+  Haptics: one per event – the iPhone and watch map is in [COACH.md](COACH.md).
 - **Inclusive by default**: Dynamic Type everywhere (quick actions go two by two at accessibility
-  sizes), decorative icons hidden from VoiceOver, status never by colour alone.
+  sizes), targets of at least 44 pt, decorative icons hidden from VoiceOver, status never by colour alone.
 
 ## Help
 

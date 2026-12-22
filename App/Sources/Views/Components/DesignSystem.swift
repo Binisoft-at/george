@@ -10,10 +10,14 @@ import GeorgeCore
 // * **Radius** – four corner sizes, always continuous: small controls, tiles, cards, heroes.
 // * **Surface** – content sits on plain cards (BinisoftKit rule: no glass for content). A surface
 //   adds what a plain card lacks on a busy screen: a soft lift in light mode, a hairline in dark mode.
-// * **Type** – numbers are SF Rounded, bold and tabular (`Metric`); small uppercase eyebrows name
-//   what a card is about; sections open with a bold title (`SectionHeader`).
+// * **Type** – one role per job (`Font.glanceNumber`, `.heroTitle`, `.tileValue`, `.cardTitle`,
+//   `.meta`, `.fact`, `.coach`); numbers are SF Rounded, bold and tabular (`Metric`, `StatFigure`);
+//   small uppercase eyebrows name what a card is about; sections open with a bold title (`SectionHeader`).
+// * **Buttons** – the one primary of a state is BinisoftKit's `primaryActionStyle()`; every other
+//   button is `.georgeSecondary` (capsule or rounded) or `.georgeIcon`. No glass on content.
 // * **Motion** – springs, never linear; cards rise in once (`reveal`), buttons give way under the
-//   finger (`.pressable`). Reduce Motion turns movement into a plain fade or nothing.
+//   finger (`.pressable`), counts roll (`.rolls`), a ticked set draws its check (`CheckGlyph`).
+//   Reduce Motion turns movement into a plain fade or nothing.
 // * **Colour** – the brand accent is the action and "done"; a workout's own colour is its identity
 //   (hero wash, icon); status colours keep their meaning (see `Tone`).
 // * **Grounds** – light mode stands on the system's greys; dark mode on George's own warm
@@ -204,6 +208,23 @@ extension Font {
     static var display: Font {
         Font.largeTitle.weight(.bold).width(.expanded)
     }
+
+    // MARK: Roles – one per job, so every screen reads the same way
+
+    /// The one number a glance is about (a streak, a countdown): the largest text on its screen.
+    static var glanceNumber: Font { .system(.largeTitle, design: .rounded, weight: .bold) }
+    /// The one name a screen is about (the hero's workout).
+    static var heroTitle: Font { Font.title.weight(.bold) }
+    /// The value in a tile (`GlanceTile`).
+    static var tileValue: Font { .metric(.title2) }
+    /// A card's title (`CardHeader`).
+    static var cardTitle: Font { .headline }
+    /// The facts line under a title ("6 exercises · ~55 min"), in secondary.
+    static var meta: Font { .subheadline }
+    /// One supporting line (the exercises a workout starts with, "Last 60 kg").
+    static var fact: Font { Font.footnote.weight(.medium) }
+    /// The coach's one sentence: with `.secondary` and `lineLimit(2)`, never a card of its own.
+    static var coach: Font { .subheadline }
 }
 
 /// The small uppercase line above a title ("PLANNED TODAY", "THIS WEEK").
@@ -365,8 +386,119 @@ extension ButtonStyle where Self == PressableButtonStyle {
     static var pressable: PressableButtonStyle { PressableButtonStyle() }
 }
 
+// MARK: - Buttons
+
+/// Every button that isn't the one primary of a state (that one stays BinisoftKit's
+/// `primaryActionStyle()`): the label in the primary colour on the raised ground. `prominent` tints
+/// it with the accent for a second action that still matters ("Plan Week" on a rest day) – never a
+/// second accent fill.
+struct SecondaryButtonStyle: ButtonStyle {
+    enum Shape { case capsule, rounded }
+
+    /// A capsule hugging its label, or a full-width rounded bar (sheets, card footers).
+    var shape: Shape = .capsule
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        SecondaryBody(configuration: configuration, shape: shape, prominent: prominent)
+    }
+
+    private struct SecondaryBody: View {
+        let configuration: ButtonStyleConfiguration
+        let shape: SecondaryButtonStyle.Shape
+        let prominent: Bool
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            let fill = prominent ? Color.accentColor.opacity(0.14) : Ground.raised
+            let hairline = Color.primary.opacity(0.06)
+            let label = configuration.label
+                .font(shape == .capsule ? Font.subheadline.weight(.semibold) : Font.headline)
+                .foregroundStyle(prominent ? Color.accentColor : Color.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Group {
+                if shape == .capsule {
+                    label
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .frame(minHeight: 44)
+                        .background(Capsule().fill(fill))
+                        .overlay(Capsule().strokeBorder(hairline, lineWidth: 1))
+                        .contentShape(Capsule())
+                } else {
+                    let corners = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+                    label
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 10)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(corners.fill(fill))
+                        .overlay(corners.strokeBorder(hairline, lineWidth: 1))
+                        .contentShape(corners)
+                }
+            }
+            // The label's colour is set here, so a disabled button fades instead of greying out.
+            .opacity(isEnabled ? (configuration.isPressed ? 0.88 : 1) : 0.45)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
+        }
+    }
+}
+
+extension ButtonStyle where Self == SecondaryButtonStyle {
+    /// A capsule in the primary colour on the raised ground.
+    static var georgeSecondary: SecondaryButtonStyle { SecondaryButtonStyle() }
+
+    /// `.georgeSecondary(.rounded)` for a full-width bar, `prominent: true` for an accent label.
+    static func georgeSecondary(_ shape: SecondaryButtonStyle.Shape = .capsule, prominent: Bool = false) -> SecondaryButtonStyle {
+        SecondaryButtonStyle(shape: shape, prominent: prominent)
+    }
+}
+
+/// A symbol-only button on a raised circle (⋯, close, ±15 s): quiet, so the primary stays the one
+/// that stands out. A `Label` shows only its icon (VoiceOver still reads the title).
+struct IconButtonStyle: ButtonStyle {
+    /// The circle's diameter – 44 pt keeps the hit target.
+    var size: CGFloat = 44
+
+    func makeBody(configuration: Configuration) -> some View {
+        IconBody(configuration: configuration, size: size)
+    }
+
+    private struct IconBody: View {
+        let configuration: ButtonStyleConfiguration
+        let size: CGFloat
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.isEnabled) private var isEnabled
+
+        var body: some View {
+            configuration.label
+                .labelStyle(.iconOnly)
+                .font(.system(size: size * 0.4, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: size, height: size)
+                .background(Circle().fill(Ground.raised))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+                .contentShape(Circle())
+                .opacity(isEnabled ? (configuration.isPressed ? 0.88 : 1) : 0.45)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
+                .animation(.spring(response: 0.28, dampingFraction: 0.72), value: configuration.isPressed)
+        }
+    }
+}
+
+extension ButtonStyle where Self == IconButtonStyle {
+    static var georgeIcon: IconButtonStyle { IconButtonStyle() }
+
+    static func georgeIcon(size: CGFloat) -> IconButtonStyle {
+        IconButtonStyle(size: size)
+    }
+}
+
 extension View {
-    /// Rises in once when the screen first shows – `order` staggers cards from top to bottom. With
+    /// Rises in once when the screen first shows – `order` staggers cards from top to bottom, at most
+    /// three steps (later cards come with the third, so a long screen isn't kept waiting). With
     /// Reduce Motion it only fades.
     func reveal(_ order: Int = 0) -> some View {
         modifier(RevealModifier(order: order))
@@ -384,11 +516,65 @@ private struct RevealModifier: ViewModifier {
             .offset(y: shown || reduceMotion ? 0 : 16)
             .onAppear {
                 guard !shown else { return }
-                let delay = Double(min(order, 8)) * 0.05
+                let delay = Double(min(max(order, 0), 3)) * 0.05
                 withAnimation(reduceMotion ? Animation.easeOut(duration: 0.2) : Animation.spring(response: 0.55, dampingFraction: 0.86).delay(delay)) {
                     shown = true
                 }
             }
+    }
+}
+
+extension View {
+    /// A count that rolls to its new value (digits slide like an odometer) when it changes. Reduce
+    /// Motion: the new value just shows.
+    func rolls<Value: BinaryInteger>(_ value: Value) -> some View {
+        modifier(RollingNumberModifier(value: Double(value)))
+    }
+
+    /// A measured number (kilograms, kilometres) that rolls to its new value; see the integer version.
+    func rolls<Value: BinaryFloatingPoint>(_ value: Value) -> some View {
+        modifier(RollingNumberModifier(value: Double(value)))
+    }
+}
+
+private struct RollingNumberModifier: ViewModifier {
+    let value: Double
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .contentTransition(reduceMotion ? .identity : .numericText(value: value))
+            .animation(reduceMotion ? nil : .snappy, value: value)
+    }
+}
+
+/// The check of a done set: drawn on stroke by stroke when it appears (SF Symbols draw), gone when
+/// the set is undone. Reduce Motion: it just appears.
+struct CheckGlyph: View {
+    let done: Bool
+    var size: CGFloat = 15
+    var tint: Color = .accentColor
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            if done {
+                if reduceMotion {
+                    glyph
+                } else {
+                    glyph.transition(.symbolEffect(.drawOn))
+                }
+            }
+        }
+        .frame(width: size * 1.3, height: size * 1.3)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.35), value: done)
+        .accessibilityHidden(true)
+    }
+
+    private var glyph: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(tint)
     }
 }
 

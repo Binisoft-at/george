@@ -265,6 +265,14 @@ public struct WatchFinishSummary: Codable, Hashable, Sendable {
         self.records = records
         self.streakHeadline = streakHeadline
     }
+
+    /// The watch's own summary of a workout it just finished, until the phone's comes (records and
+    /// the streak are the phone's to know): the active time at `date`, pauses left out.
+    public static func local(from state: WatchLiveState, at date: Date, energyKcal: Double?, averageHeartRate: Double?) -> WatchFinishSummary {
+        WatchFinishSummary(sessionID: state.sessionID, title: state.title, finishedAt: date, durationSeconds: state.elapsed(at: date),
+                           completedSets: state.completedSets, totalSets: state.totalSets, energyKcal: energyKcal,
+                           averageHeartRate: averageHeartRate, records: 0, streakHeadline: nil)
+    }
 }
 
 public struct WatchExercise: Codable, Hashable, Identifiable, Sendable {
@@ -341,11 +349,24 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
     /// While cardio phases run (or one is paused): the rest of the segment with clock times. Nil
     /// otherwise and from older phones.
     public var phaseSchedule: WatchPhaseSchedule?
+    /// The current set's last time, as the phone words it ("Last 8 × 57.5 kg"). Nil without one and
+    /// from older phones.
+    public var dueLastTime: String?
+    /// The rest the phone starts once the current set is logged (`WorkoutContent.restIfTicked`): the
+    /// watch starts it at once on its own Done (`logSetAndRest`). Nil when none follows, while auto
+    /// rest is off (the phone then starts none either) and from older phones.
+    public var restAfterCurrent: Int?
+    /// Whether the phone shows the live numbers right now: false lets the watch send its heart rate
+    /// and energy less often. Nil from older phones (send as before).
+    public var wantsLiveMetrics: Bool?
+    /// The workout's own colour ("#RRGGBB"); nil for the kind's colour (and from older phones).
+    public var colorHex: String?
 
     public init(sessionID: UUID, title: String, kind: WorkoutKind, startedAt: Date, accumulatedSeconds: Double, resumedAt: Date?, isPaused: Bool, restEndsAt: Date?, restTotalSeconds: Int?, currentSetID: UUID?, exercises: [WatchExercise], completedSets: Int, totalSets: Int,
                 setStartedAt: Date? = nil, lastSetEndedAt: Date? = nil, plannedRestSeconds: Int? = nil, timedSetSeconds: Int? = nil, behindSeconds: Double? = nil, lastDeltaSeconds: Double? = nil,
                 usesStartButton: Bool? = nil, question: WatchQuestion? = nil, asksEnergy: Bool? = nil, voiceMuted: Bool? = nil, viewingExerciseID: UUID? = nil, timedSides: Int? = nil,
-                phaseSchedule: WatchPhaseSchedule? = nil) {
+                phaseSchedule: WatchPhaseSchedule? = nil, dueLastTime: String? = nil, restAfterCurrent: Int? = nil, wantsLiveMetrics: Bool? = nil,
+                colorHex: String? = nil) {
         self.sessionID = sessionID
         self.title = title
         self.kind = kind
@@ -372,6 +393,10 @@ public struct WatchLiveState: Codable, Hashable, Sendable {
         self.viewingExerciseID = viewingExerciseID
         self.timedSides = timedSides
         self.phaseSchedule = phaseSchedule
+        self.dueLastTime = dueLastTime
+        self.restAfterCurrent = restAfterCurrent
+        self.wantsLiveMetrics = wantsLiveMetrics
+        self.colorHex = colorHex
     }
 
     /// One side of a running per-side hold.
@@ -488,6 +513,9 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
     /// phones): the watch keeps recording it without showing it live, then ends that recording as
     /// this says (`WatchHandOver`, `WatchRecordingEnd.verdict`).
     public var handedOver: WatchHandOver?
+    /// When the owner trains, in minutes after midnight (the training reminder's time); nil while
+    /// the reminder is off and from older phones. Widgets and complications rank themselves by it.
+    public var trainingMinutes: Int?
 
     /// What this build of George reads.
     public static let currentProtocolVersion = 2
@@ -496,7 +524,7 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
     public var readsSkipSet: Bool { (protocolVersion ?? 0) >= 2 }
 
     public init(generatedAt: Date = Date(), templates: [WatchTemplate], upcoming: [WatchSessionSummary], streak: WatchStreak?, live: WatchLiveState?, unit: WeightUnit, discardedSessionID: UUID? = nil, lastFinished: WatchFinishSummary? = nil,
-                protocolVersion: Int? = WatchSnapshot.currentProtocolVersion, handedOver: WatchHandOver? = nil) {
+                protocolVersion: Int? = WatchSnapshot.currentProtocolVersion, handedOver: WatchHandOver? = nil, trainingMinutes: Int? = nil) {
         self.generatedAt = generatedAt
         self.templates = templates
         self.upcoming = upcoming
@@ -507,6 +535,7 @@ public struct WatchSnapshot: Codable, Hashable, Sendable {
         self.lastFinished = lastFinished
         self.protocolVersion = protocolVersion
         self.handedOver = handedOver
+        self.trainingMinutes = trainingMinutes
     }
 }
 

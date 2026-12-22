@@ -52,10 +52,9 @@ struct MuscularLoadCard: View {
     var openIn: SidebarItem? = nil
 
     var body: some View {
-        // At launch the history is still read off the main thread: a placeholder until it's in.
-        if analytics.historyIsReady {
-            // Kept per day by the analytics, not worked out on every redraw.
-            let summary = analytics.loadSummary(days: 14)
+        // The engine is built off the main thread (at launch, after a new workout): a placeholder
+        // until there is one. Kept per day by the analytics, not worked out on every redraw.
+        if let summary = analytics.readyLoadSummary(days: 14) {
             card(point: summary.current, gaugeMax: summary.gaugeMax)
         } else {
             card(point: LoadPoint(day: Date(), acute: 0, chronic: 0, status: .calibrating), gaugeMax: 10)
@@ -92,7 +91,7 @@ struct MuscularLoadCard: View {
                 // Mac: other sports from Apple Health aren't here (load and freshness can be lower).
                 MacHealthNote(topic: .load)
             }
-            .padding(Space.m + 2)
+            .padding(Space.m)
             .surface(Radius.card)
             .contentShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         }

@@ -149,7 +149,9 @@ targets:
       - path: Shared/WidgetBridge.swift
       - path: Shared/WorkoutActivity.swift
       - path: Shared/WorkoutIntents.swift
+      - path: Shared/WidgetPalette.swift
     dependencies:
+      - package: GeorgeCore
       - package: BinisoftKit
         product: BinisoftKitCore
     settings:
@@ -170,6 +172,7 @@ targets:
     sources:
       - path: WatchWidgets/Sources
       - path: Watch/Sources/ComplicationBridge.swift
+      - path: Watch/Sources/WatchLaunchRequest.swift
     dependencies:
       - package: GeorgeCore
     settings:

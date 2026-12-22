@@ -194,30 +194,15 @@ struct MusclesView: View {
     private var bucketChips: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                chip("All", color: nil, isOn: bucketFilter == nil) { bucketFilter = nil }
+                FilterChip(title: "All", isSelected: bucketFilter == nil) { bucketFilter = nil }
                 ForEach(MuscleValues.buckets(for: metric), id: \.self) { bucket in
-                    chip(bucket, color: MuscleValues.bucketColor(bucket), isOn: bucketFilter == bucket) {
+                    FilterChip(title: bucket, isSelected: bucketFilter == bucket, dot: MuscleValues.bucketColor(bucket)) {
                         bucketFilter = bucketFilter == bucket ? nil : bucket
                     }
                 }
             }
         }
         .scrollClipDisabled()
-    }
-
-    private func chip(_ title: String, color: Color?, isOn: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                if let color { Circle().fill(color).frame(width: 8, height: 8) }
-                Text(title)
-            }
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Capsule().fill(isOn ? Color.secondary.opacity(0.3) : Color.secondary.opacity(0.1)))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 
     @ViewBuilder

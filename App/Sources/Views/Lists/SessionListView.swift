@@ -17,7 +17,7 @@ struct SessionListView: View {
     @Environment(LiveWorkoutController.self) private var live
     /// Everything but workouts in progress: a running workout saves on every tick, and the list isn't
     /// fetched again for that – its row (`sessions`) follows the workout by itself.
-    @Query(filter: #Predicate<WorkoutSession> { $0.statusRaw != "active" }) private var stored: [WorkoutSession]
+    @Query(GeorgeStore.listDescriptor) private var stored: [WorkoutSession]
     @Query(sort: \Program.sortIndex) private var programs: [Program]
 
     @AppStorage("sessionGrouping") private var grouping: SessionGrouping = .date

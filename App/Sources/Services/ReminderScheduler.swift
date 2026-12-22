@@ -22,6 +22,27 @@ enum ReminderScheduler {
         UserDefaults.standard.object(forKey: Prefs.reminderMinutes) as? Int ?? defaultMinutes
     }
 
+    /// Apple Health workouts for the streak the reminders count with. Set by
+    /// `ReminderSchedulingModifier` from its environment, so a reschedule without a view (after an
+    /// iCloud import) counts them too.
+    static var healthEntriesProvider: (@MainActor () -> [ActivityEntry])?
+    /// The reschedule `scheduleSoon` is waiting to run.
+    private static var pendingReschedule: Task<Void, Never>?
+
+    /// Reschedules once changes settle: saves and iCloud imports come in bursts, and each ask replaces
+    /// the one before (`delay` 0 for the app going to the background).
+    static func scheduleSoon(store: GeorgeStore, after delay: Double = 2) {
+        #if os(iOS)
+        guard isEnabled else { return }
+        pendingReschedule?.cancel()
+        pendingReschedule = Task { @MainActor in
+            if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+            guard !Task.isCancelled else { return }
+            ReminderScheduler.reschedule(store: store, healthEntries: ReminderScheduler.healthEntriesProvider?() ?? [])
+        }
+        #endif
+    }
+
     /// Asks for permission to notify. False when declined (the toggle then stays off).
     static func requestPermission() async -> Bool {
         #if os(iOS)
@@ -91,27 +112,18 @@ private struct ReminderSchedulingModifier: ViewModifier {
     @Environment(GeorgeStore.self) private var store
     @Environment(HealthKitManager.self) private var health
     @Environment(\.scenePhase) private var scenePhase
-    @State private var pending: Task<Void, Never>?
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: store.revision) { _, _ in schedule(after: 2) }
-            .onChange(of: scenePhase) { _, phase in
-                if phase != .active { schedule(after: 0) }
+            .onAppear {
+                let manager = health
+                ReminderScheduler.healthEntriesProvider = { manager.externalWorkouts }
             }
-            .task { schedule(after: 3) }
-    }
-
-    private func schedule(after seconds: Double) {
-        #if os(iOS)
-        guard ReminderScheduler.isEnabled else { return }
-        pending?.cancel()
-        pending = Task { @MainActor in
-            if seconds > 0 { try? await Task.sleep(for: .seconds(seconds)) }
-            guard !Task.isCancelled else { return }
-            ReminderScheduler.reschedule(store: store, healthEntries: health.externalWorkouts)
-        }
-        #endif
+            .onChange(of: store.revision) { _, _ in ReminderScheduler.scheduleSoon(store: store) }
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { ReminderScheduler.scheduleSoon(store: store, after: 0) }
+            }
+            .task { ReminderScheduler.scheduleSoon(store: store, after: 3) }
     }
 }
 

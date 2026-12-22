@@ -24,6 +24,17 @@
 	<string>$(SHARED_APP_GROUP)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>at.binisoft.george</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>binisoft-george</string>
+			</array>
+		</dict>
+	</array>
 	<key>WKApplication</key>
 	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>

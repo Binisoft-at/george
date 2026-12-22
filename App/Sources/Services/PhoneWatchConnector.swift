@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import BinisoftKit
 import GeorgeCore
 #if os(iOS)
 import WatchConnectivity
@@ -27,6 +28,8 @@ final class PhoneWatchConnector: NSObject {
     /// Activation completed at least once (`isPaired` / `isWatchAppInstalled` are real values).
     private(set) var isActivated = false
     @ObservationIgnored private var didRequestActivation = false
+    /// What the complication last got (`pushComplicationIfNeeded`).
+    @ObservationIgnored private var complicationKey: ComplicationKey?
 
     /// True while `isPaired` / `isWatchAppInstalled` are still unknown: this iPhone supports a watch
     /// but activation hasn't completed yet. False on iPad and Mac.
@@ -56,6 +59,29 @@ final class PhoneWatchConnector: NSObject {
         let session = WCSession.default
         guard session.activationState == .activated, session.isPaired, session.isWatchAppInstalled else { return }
         try? session.updateApplicationContext(WatchWire.pack(snapshot, as: .snapshot))
+        pushComplicationIfNeeded(snapshot)
+        #endif
+    }
+
+    /// The application context waits until George runs on the watch; the complication on the watch
+    /// face would show yesterday's streak and next workout until then. When what it shows changed and
+    /// the watch isn't in reach, the snapshot also goes as complication data, which wakes the watch
+    /// app in the background – from a daily budget (about 50 with the complication on the face).
+    func pushComplicationIfNeeded(_ snapshot: WatchSnapshot) {
+        #if os(iOS)
+        let key = ComplicationKey(snapshot)
+        guard key != complicationKey, WCSession.isSupported() else { return }
+        let session = WCSession.default
+        guard session.activationState == .activated, session.isComplicationEnabled else { return }
+        // In reach, George runs on the watch: the context arrives at once and it updates its complication.
+        if session.isReachable {
+            complicationKey = key
+            return
+        }
+        guard session.remainingComplicationUserInfoTransfers > 0 else { return }
+        _ = session.transferCurrentComplicationUserInfo(WatchWire.pack(snapshot, as: .snapshot))
+        complicationKey = key
+        AppLog.info("Complication updated (\(session.remainingComplicationUserInfoTransfers) transfers left today)", category: "watch")
         #endif
     }
 
@@ -100,6 +126,26 @@ final class PhoneWatchConnector: NSObject {
         isPaired = paired
         isWatchAppInstalled = installed
         isReachable = reachable
+    }
+}
+
+/// What the watch complication shows of a snapshot: the streak and the next workout's day.
+private struct ComplicationKey: Equatable {
+    var weeks: Int?
+    var doneDays: Int?
+    var goal: Int?
+    var dots: [Bool]?
+    var nextID: UUID?
+    var nextDay: Date?
+
+    init(_ snapshot: WatchSnapshot) {
+        weeks = snapshot.streak?.weeks
+        doneDays = snapshot.streak?.doneDays
+        goal = snapshot.streak?.goal
+        dots = snapshot.streak?.dots
+        let next = snapshot.upcoming.first
+        nextID = next?.id
+        nextDay = next.map { Calendar.current.startOfDay(for: $0.date) }
     }
 }
 

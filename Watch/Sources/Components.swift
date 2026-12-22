@@ -12,6 +12,15 @@ extension Color {
     }
 }
 
+extension Color {
+    /// The brand accent: the one primary action of a page and "done" – never decoration.
+    static let brand = Color.accentColor
+    /// Rest, as on the iPhone (`Tone.rest`): the watch is always dark, so its dark value.
+    static let rest = Color(georgeHex: "#4FD1C5")
+    /// A running work clock, as on the iPhone (`Tone.work`): rings and clocks only, never buttons.
+    static let work = Color(georgeHex: "#4CD964")
+}
+
 enum GeorgeHex {
     typealias RGBA = (red: Double, green: Double, blue: Double, alpha: Double)
 
@@ -148,6 +157,61 @@ struct CapsuleButtonStyle: ButtonStyle {
             .background(Capsule().fill(fill.opacity(configuration.isPressed ? 0.7 : 1)))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
             .contentShape(Capsule())
+    }
+}
+
+// MARK: - Type
+
+/// The watch's number sizes, one per job: they follow Dynamic Type and the screen (0.92× on the
+/// smallest watches, 1.12× on the largest), always rounded with tabular digits.
+enum WatchType {
+    /// A set label or the workout's one fact ("8 × 60 kg"): 28 pt.
+    case hero
+    /// A number in a metrics row: 20 pt.
+    case metric
+    /// The heart rate in a cardio phase: 44 pt.
+    case heartHero
+    /// The rest countdown: 40 pt.
+    case rest
+
+    /// Screen width in points: 176 and below are the small watches, 205 and up the largest.
+    @MainActor static let screenFactor: CGFloat = {
+        let width = WKInterfaceDevice.current().screenBounds.width
+        if width <= 176 { return 0.92 }
+        if width >= 205 { return 1.12 }
+        return 1
+    }()
+}
+
+extension View {
+    /// A number in one of the watch's sizes (`WatchType`), rounded and with tabular digits.
+    func watchFont(_ role: WatchType, weight: Font.Weight = .bold, design: Font.Design = .rounded) -> some View {
+        modifier(WatchTypeModifier(role: role, weight: weight, design: design))
+    }
+}
+
+private struct WatchTypeModifier: ViewModifier {
+    let role: WatchType
+    let weight: Font.Weight
+    let design: Font.Design
+    @ScaledMetric(relativeTo: .title) private var hero: CGFloat = 28
+    @ScaledMetric(relativeTo: .title3) private var metric: CGFloat = 20
+    @ScaledMetric(relativeTo: .largeTitle) private var heartHero: CGFloat = 44
+    @ScaledMetric(relativeTo: .largeTitle) private var rest: CGFloat = 40
+
+    func body(content: Content) -> some View {
+        content
+            .font(.system(size: size * WatchType.screenFactor, weight: weight, design: design))
+            .monospacedDigit()
+    }
+
+    private var size: CGFloat {
+        switch role {
+        case .hero: return hero
+        case .metric: return metric
+        case .heartHero: return heartHero
+        case .rest: return rest
+        }
     }
 }
 

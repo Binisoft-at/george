@@ -388,7 +388,7 @@ struct SearchView: View {
     @Environment(ExerciseLibrary.self) private var library
     /// Everything but workouts in progress: a running workout saves on every set, and the search isn't
     /// fetched again for that (those in progress come from the store, see `allSessions`).
-    @Query(filter: #Predicate<WorkoutSession> { $0.statusRaw != "active" }) private var stored: [WorkoutSession]
+    @Query(GeorgeStore.listDescriptor) private var stored: [WorkoutSession]
     @Query private var templates: [WorkoutTemplate]
     @Query(sort: \Program.sortIndex) private var programs: [Program]
     @Query private var customExercises: [UserExercise]

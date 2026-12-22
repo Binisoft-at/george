@@ -49,6 +49,17 @@
 			</array>
 		</dict>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>at.binisoft.george</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>binisoft-george</string>
+			</array>
+		</dict>
+	</array>
 	<key>LSApplicationCategoryType</key>
 	<string>$(APP_CATEGORY)</string>
 	<key>LSRequiresIPhoneOS</key>

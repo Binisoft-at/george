@@ -21,13 +21,13 @@ struct ExerciseLibraryView: View {
             Section {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        chip("All", symbol: "square.grid.2x2", isOn: kind == nil && !favoritesOnly) {
+                        FilterChip(title: "All", isSelected: kind == nil && !favoritesOnly, symbol: "square.grid.2x2") {
                             kind = nil
                             favoritesOnly = false
                         }
-                        chip("Favorites", symbol: "star.fill", isOn: favoritesOnly, tint: .yellow) { favoritesOnly.toggle() }
+                        FilterChip(title: "Favorites", isSelected: favoritesOnly, symbol: "star.fill", tint: .yellow) { favoritesOnly.toggle() }
                         ForEach(library.catalog.kinds) { k in
-                            chip(k.shortName, symbol: k.symbol, isOn: kind == k, tint: k.color) { kind = kind == k ? nil : k }
+                            FilterChip(title: k.shortName, isSelected: kind == k, symbol: k.symbol, tint: k.color) { kind = kind == k ? nil : k }
                         }
                     }
                     .padding(.vertical, 2)
@@ -96,20 +96,6 @@ struct ExerciseLibraryView: View {
         let all = library.search(query, kind: kind, muscle: muscle, equipment: nil, custom: userExercises)
         guard favoritesOnly else { return all }
         return all.filter { favorites.contains($0.id) }
-    }
-
-    private func chip(_ title: String, symbol: String, isOn: Bool, tint: Color = .accentColor, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Label(title, systemImage: symbol)
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .foregroundStyle(isOn ? Color.white : Color.primary)
-                .background(Capsule().fill(isOn ? tint : Color.secondary.opacity(0.12)))
-        }
-        .buttonStyle(.plain)
-        // On or off is shown by colour only: said for VoiceOver.
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

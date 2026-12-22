@@ -21,7 +21,7 @@ extension GeorgeStore {
         let earliest = calendar.addingDays(-2, to: startOfToday)
         let end = calendar.addingDays(1, to: startOfToday)
         var result: [UUID: WorkoutSession] = [:]
-        for session in fetchPlannedSessions() {
+        for session in plannedSessionsCached() {
             guard let templateID = session.templateID else { continue }
             let day = plannedDay(of: session)
             guard day >= earliest, day < end else { continue }
@@ -252,7 +252,7 @@ extension GeorgeStore {
     func nextUp(after day: Date = Date()) -> NextUp? {
         let cal = calendar
         let start = cal.startOfDay(for: day)
-        let planned = fetchPlannedSessions().filter { !isBlankPlan($0) }
+        let planned = plannedSessionsCached().filter { !isBlankPlan($0) }
         let program = activeProgram
         let templates = program?.orderedTemplates ?? []
         for offset in 1...7 {
@@ -384,7 +384,7 @@ extension GeorgeStore {
     func dayMarks(for week: CurrentWeek) -> [Date: DayMark] {
         let cal = calendar
         let today = cal.startOfDay(for: Date())
-        let planned = fetchPlannedSessions().filter { !isBlankPlan($0) }
+        let planned = plannedSessionsCached().filter { !isBlankPlan($0) }
         let templates = activeProgram?.orderedTemplates ?? []
         func initial(_ name: String) -> String {
             name.trimmingCharacters(in: .whitespacesAndNewlines).first.map { String($0).uppercased() } ?? "•"

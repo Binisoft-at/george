@@ -5,20 +5,31 @@ import UIKit
 import AppKit
 #endif
 
-/// One meaning per colour, everywhere in George.
+/// One meaning per colour, everywhere in George (and the same on the watch, widgets and Live Activity):
 ///
-/// * `accent` – the action, the current thing, done (brand blue).
-/// * `warning` – needs attention (orange). Never decoration.
-/// * `rest` – a calm teal for resting and recovering phases.
-/// * `flame` / `flameGlow` – only the flame and the streak dots.
+/// * `accent` – action and done (brand blue): the one primary control of a state and a done mark.
+/// * A workout's own colour – identity (hero wash, icon, ring around a planned day). Never an action.
+/// * `rest` – teal: resting and recovering, on every device.
+/// * `work` – green: a running set clock (rings and clocks only, never buttons).
+/// * `warning`, then red – late (orange past the slack, red well past it). Never decoration.
+/// * `flame` / `flameGlow` – the streak only: the flame, the streak dots, a done day.
+/// * Red (`badText`, the system red) – destructive actions and too much.
 /// * `record` – personal records (gold).
+/// * `selected` / `selectedLabel` – a chosen filter or day: inverted, never the accent.
 ///
-/// Fills (bars, maps, dots) may use the bright system colours; words in a status colour use the
-/// `…Text` variants, which keep at least 4.5 : 1 contrast on the card background in light and dark.
+/// Never colour alone: a symbol or a word says the same. Fills (bars, maps, dots) may use the bright
+/// system colours; words in a status colour use the `…Text` variants, which keep at least 4.5 : 1
+/// contrast on the card background in light and dark.
 enum Tone {
     static let accent = Color.accentColor
     static let warning = Color.orange
     static let rest = Color.dynamic(light: "#16968D", dark: "#4FD1C5")
+    /// The running work clock (a set or hold in progress). Rings and clocks only, never a button.
+    static let work = Color.dynamic(light: "#1E9E4A", dark: "#4CD964")
+    /// A selected chip or day: the primary colour as the fill, so the accent stays the action.
+    static let selected = Color.primary
+    /// Text and symbols on a `selected` fill (the card ground, so it inverts with the mode).
+    static let selectedLabel = Ground.card
     static let flame = Color(hex: "#FF6A1A")
     static let flameGlow = Color(hex: "#FFC23D")
     static let record = Color.dynamic(light: "#C98A00", dark: "#FFD15C")

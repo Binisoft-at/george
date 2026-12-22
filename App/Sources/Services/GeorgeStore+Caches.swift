@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import BinisoftKit
 import GeorgeCore
 
 /// What Today, the streak card, Up next and the reminders ask for on every redraw, kept until what it
@@ -52,6 +53,12 @@ final class StoreCaches {
     /// Most recent first. A few: callers pass different Health lists (none, or Apple Health's).
     var trainings: [Training] = []
     var performedToday: (revision: Int, day: Date, sessions: [WorkoutSession])?
+    /// Planned sessions not started yet (`GeorgeStore.plannedSessionsCached`), per revision and day.
+    var plannedSessions: (revision: Int, day: Date, rows: [WorkoutSession])?
+    #if DEBUG
+    /// Fetches `plannedSessionsCached` made – one per revision and day is the goal.
+    var plannedSessionFetches = 0
+    #endif
     var suggestions: [SuggestionKey: Suggestion] = [:]
     /// Gym and cardio units per interval (`GeorgeStore.unitCounts(in:)`), for one version of the history.
     var units: (version: Int, values: [DateInterval: UnitCounts])?
@@ -145,6 +152,26 @@ extension GeorgeStore {
         let sessions = uncachedPerformedToday()
         caches.performedToday = (revision: historyRevision, day: today, sessions: sessions)
         return sessions
+    }
+
+    /// Planned sessions not started yet (`fetchPlannedSessions`), fetched again only when the data or
+    /// the day changes: Today, Up next, the week strip, Start buttons and the watch snapshot ask for
+    /// them on every redraw. Importing and the reminders' planner fetch for themselves.
+    func plannedSessionsCached() -> [WorkoutSession] {
+        let today = calendar.startOfDay(for: Date())
+        // Each one still planned and in the store: a Start, Skip or delete may not have moved the
+        // revision yet.
+        if let cached = caches.plannedSessions, cached.revision == revision, cached.day == today,
+           cached.rows.allSatisfy({ $0.modelContext != nil && !$0.isDeleted && $0.status == .planned }) {
+            return cached.rows
+        }
+        let rows = fetchPlannedSessions()
+        caches.plannedSessions = (revision: revision, day: today, rows: rows)
+        #if DEBUG
+        caches.plannedSessionFetches += 1
+        AppLog.debug("Planned sessions fetched (#\(caches.plannedSessionFetches), revision \(revision), \(rows.count) rows)", category: "store")
+        #endif
+        return rows
     }
 
     /// The template for a day (`uncachedSuggestedTemplate`), kept per revision, program and day.
