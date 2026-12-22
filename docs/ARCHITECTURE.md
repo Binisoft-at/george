@@ -152,7 +152,7 @@ Devices sync the same store, so a v7 device (George 1.2) can meet v8 data:
 
 - Format-3 templates and workouts are read-only there ("Update George on this device to edit"), a
   live Start is refused, and an ordinary save never overwrites them (`StoredContent`).
-- Planning and logging still work on v7 (Plan This Week, Up Next "Plan", the create sheet, "plan on
+- Planning and logging still work on v7 (Plan Week, Up Next "Plan", the create sheet, "plan on
   date" in rows, Log Past Workout, "plan for" on templates): v7 reads leniently, drops every format-3
   field (`plan`, `part`, `role`, `phase`, `roundRest`, RIR, set outcomes, actual loads, cardio extras,
   `origin`), and writes a plain format-2 workout of the base blocks. v8 writes explicit zero

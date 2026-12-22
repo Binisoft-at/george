@@ -2,7 +2,7 @@
 
 Before every exercise in a live workout, the Smart Trainer recommends the weight, reps, number of working sets and set type for today. The goal is as much muscle growth as the lifter can recover from. The rules come from the AI that wrote the program. George applies them to the exercise's history, the day's energy and the muscular load.
 
-It is off until it is switched on (Settings → Smart Trainer) or until coach rules are imported.
+It is off until it is switched on (Settings → Smart Trainer → *Recommendations*) or until coach rules are imported.
 
 ## The round trip
 
@@ -14,7 +14,7 @@ It is off until it is switched on (Settings → Smart Trainer) or until coach ru
    - the current rules.
 
    The user copies or shares it into the chat with their AI. George sends nothing by itself.
-2. **Rules.** The AI answers with a George coach CSV v1, which the user imports by pasting it or choosing a file. A ```csv fence and text around it are fine. Cells George can't read keep their default and produce a warning with the line number. Importing replaces the rules and switches the Smart Trainer on.
+2. **Rules.** The AI answers with a George coach CSV v1, which the user imports by pasting it or choosing a file. A ```csv fence and text around it are fine. Cells George can't read keep their default and produce a warning with the line number. Importing replaces the rules and switches recommendations on.
 3. **Recommendation.** In the live workout, the Smart Trainer card replaces the progression chip until the first working set is done. Apply sets the open sets; "Not today" keeps the plan for that exercise in this workout.
 
 ## George coach CSV v1

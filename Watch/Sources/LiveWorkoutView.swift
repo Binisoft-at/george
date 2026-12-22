@@ -612,7 +612,7 @@ private struct MetricsLine: View {
                 .accessibilityLabel(Text("Heart rate \(value)"))
             }
             if showsEnergy {
-                CompactMetric(symbol: "flame.fill", tint: Color.orange.alwaysOn(isLuminanceReduced),
+                CompactMetric(symbol: "bolt.heart.fill", tint: Color.orange.alwaysOn(isLuminanceReduced),
                               value: TopMetricsRow.whole(workout.activeEnergy), label: "Active kilocalories")
             }
         }

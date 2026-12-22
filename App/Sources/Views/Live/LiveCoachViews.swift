@@ -1078,7 +1078,7 @@ struct LivePanelSheet: View {
             let volume = live.content.workingVolumeKg(workoutKind: live.session?.kind)
             if volume > 0 { stat("Volume", Format.volume(volume, unit: live.unit), "scalemass") }
             if let reading = live.liveHeartRate(at: date) { stat("Heart rate", "\(reading.whole) bpm", "heart.fill") }
-            if live.watchIsRecording, let kcal = live.watchEnergy, kcal >= 1 { stat("Active energy", "\(Int(kcal.rounded())) kcal", "flame.fill") }
+            if live.watchIsRecording, let kcal = live.watchEnergy, kcal >= 1 { stat("Active energy", "\(Int(kcal.rounded())) kcal", "bolt.heart.fill") }
         }
     }
 

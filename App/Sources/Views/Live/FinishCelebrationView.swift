@@ -503,7 +503,7 @@ struct FinishCelebrationView: View {
             }
             if let energy = recap.energy {
                 // "≈" marks George's estimate; Watch-measured energy shows as is.
-                statTile(energy.isMeasured ? "Energy" : "Energy (est.)", "flame.fill") { energy.text(scaled: $0) }
+                statTile(energy.isMeasured ? "Energy" : "Energy (est.)", "bolt.heart.fill") { energy.text(scaled: $0) }
             }
             if let hr = recap.averageHeartRate {
                 statTile("Avg heart rate", "heart.fill") { "\(Int(hr * $0)) bpm" }

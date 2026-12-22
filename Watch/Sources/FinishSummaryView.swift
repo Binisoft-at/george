@@ -21,7 +21,7 @@ struct FinishSummaryView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("SAVED")
+                    Text("DONE")
                         .font(.caption2.weight(.bold))
                         .foregroundStyle(Color.brand)
                     Text(summary.title)
