@@ -122,7 +122,8 @@ struct SmartTrainerCard: View {
             if !changes.isEmpty {
                 VStack(alignment: .leading, spacing: 4) {
                     ForEach(changes, id: \.self) { line in
-                        Label(line, systemImage: "checkmark")
+                        // Not applied yet: an arrow, never the check that means "done".
+                        Label(line, systemImage: "arrow.right")
                             .labelStyle(SmartLineStyle())
                     }
                 }
@@ -227,13 +228,13 @@ struct SmartTrainerCard: View {
     }
 }
 
-/// A small tinted check before each change line.
+/// A small quiet arrow before each change line.
 private struct SmartLineStyle: LabelStyle {
     func makeBody(configuration: Configuration) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             configuration.icon
                 .font(.caption.weight(.bold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
             configuration.title
                 .fixedSize(horizontal: false, vertical: true)

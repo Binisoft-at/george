@@ -92,9 +92,9 @@ struct LogActivitySheet: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 10)
                             .frame(minHeight: 52)
-                            // Selected: the accent colour (readable white on it); the others neutral.
-                            .foregroundStyle(preset == option ? Color.white : Color.primary)
-                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(preset == option ? Color.accentColor : Color.secondary.opacity(0.12)))
+                            // Selected: the inverted selection fill, so the accent stays the action.
+                            .foregroundStyle(preset == option ? Tone.selectedLabel : Color.primary)
+                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(preset == option ? Tone.selected : Color.secondary.opacity(0.12)))
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(preset == option ? .isSelected : [])
@@ -128,7 +128,12 @@ struct LogActivitySheet: View {
             if health.isAvailable {
                 Section {
                     Toggle(isOn: $saveToHealth) {
-                        Label("Save to Apple Health", systemImage: "heart.text.square.fill")
+                        Label {
+                            Text("Save to Apple Health")
+                        } icon: {
+                            Image(systemName: "heart.text.square.fill")
+                                .foregroundStyle(.pink)
+                        }
                     }
                 } footer: {
                     Text("Leave it off when your watch already recorded this activity – otherwise it counts twice in Fitness.")

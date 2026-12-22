@@ -74,8 +74,7 @@ struct StreakView: View {
 
             Section("Saves") {
                 HStack {
-                    SavesBadge(credits: summary.credits, max: summary.maxCredits)
-                        .font(.title2)
+                    SavesBadge(credits: summary.credits, max: summary.maxCredits, font: .title3)
                     Spacer()
                     VStack(alignment: .trailing) {
                         Text("\(summary.credits) of \(summary.maxCredits)")
@@ -89,6 +88,8 @@ struct StreakView: View {
                         }
                     }
                 }
+                // The separator runs from the row's edge (with the shields), not from the text.
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 Text("Every 2 weeks in a row that hit your goal earn a save. A missed week \(settings.autoUseSaves ? "uses one automatically" : "can be covered by a save") so your streak survives.")
                     .font(.caption)
                     .foregroundStyle(.secondary)

@@ -124,6 +124,8 @@ struct LiveWorkoutView: View {
         .sheet(item: $dropRequest) { request in
             DropWeightSheet(request: request)
                 .presentationDetents([.fraction(0.8), .large])
+                // Opaque: the page's tiles and the coach bar don't show through behind the choices.
+                .presentationBackground(Ground.page)
         }
         .sheet(item: $swapItem) { wrapper in
             LiveSwapSheet(itemID: wrapper.id)
@@ -291,18 +293,20 @@ struct LiveWorkoutView: View {
                 // Add Exercise is the menu's first item (and the empty workout's button).
                 menu
             }
+            .padding(.horizontal)
             if !live.content.isEmpty {
                 MomentumHeader(motivation: motivation)
+                    .padding(.horizontal)
             }
             #if os(iOS)
             // iPad: the plan column on the left lists the exercises already – not a second time here.
+            // Full width: its chips start at the page margin and scroll out to the screen's edge.
             if sizeClass != .regular && !stripHidden {
                 ExerciseStrip()
                     .transition(reduceMotion ? AnyTransition.opacity : .move(edge: .top).combined(with: .opacity))
             }
             #endif
         }
-        .padding(.horizontal)
         .padding(.top, 6)
     }
 
@@ -457,19 +461,31 @@ struct LiveWorkoutView: View {
                         ScrollView {
                             LiveSegmentPage(segment: page.segment, letter: groupLetter(for:), onFinish: { live.showFinishSheet = true })
                                 .padding(.horizontal)
-                                .padding(.top, 6)
+                                // At rest the page starts below the 24-pt top fade (exercise and superset
+                                // cards add 10 pt of their own, a cardio run's eyebrow doesn't); at its end
+                                // it clears the bottom one.
+                                .padding(.top, page.segment.isPhases ? 24 : 16)
                                 .padding(.bottom, 24)
                         }
                         .scrollIndicators(.hidden)
                         .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { old, new in
                             if page.id == focusedID { pageScrolled(from: old, to: new) }
                         }
-                        // Text scrolled up under the exercise strip fades out instead of being cut in half.
+                        // Only the user's own drag or fling moves the strip – not the layout settling.
+                        .onScrollPhaseChange { _, phase in
+                            if page.id == focusedID {
+                                scrollTracker.userScrolling = phase == .tracking || phase == .interacting || phase == .decelerating
+                            }
+                        }
+                        // Text scrolled under the exercise strip or down to the coach bar fades out at both
+                        // edges instead of being cut in half.
                         .mask {
                             VStack(spacing: 0) {
                                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                                    .frame(height: 16)
+                                    .frame(height: 24)
                                 Color.black
+                                LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 20)
                             }
                         }
                         .onAppear { scrollToCurrent(in: page.segment, proxy: proxy, animated: false) }
@@ -484,6 +500,7 @@ struct LiveWorkoutView: View {
             .onChange(of: focusedID) { _, _ in
                 scrollTracker.turn = 0
                 scrollTracker.goingUp = false
+                scrollTracker.userScrolling = false
                 setStrip(hidden: false)
             }
         }
@@ -597,6 +614,11 @@ struct LiveWorkoutView: View {
             setStrip(hidden: false)
             return
         }
+        // The page settling by itself (the picture shrinking, rows changing height) isn't a scroll.
+        guard tracker.userScrolling else {
+            tracker.turn = new
+            return
+        }
         let goingUp = new < old
         if goingUp != tracker.goingUp {
             tracker.goingUp = goingUp
@@ -649,8 +671,12 @@ struct LiveWorkoutView: View {
         let block = live.content.blocks[index]
         guard let set = live.currentSet, block.items.contains(where: { $0.sets.contains { $0.id == set.id } }) else { return }
         let grouped = block.style.isGrouped && block.items.count > 1
+        let item = block.items.first { $0.sets.contains { $0.id == set.id } }
+        // Nothing done on this exercise yet: as much of the page above the set as fits – its name and
+        // the offers – not scrolled past the name to the set.
+        let fresh = !grouped && item?.completedSets == 0 && item?.id == block.items.first?.id
         // Before the first working set the Smart Trainer's card leads, the set right under it.
-        let advice: String? = block.items.first { $0.sets.contains { $0.id == set.id } }
+        let advice: String? = item
             .flatMap { $0.isExerciseItem && SmartTrainerRules.shared.showsCard(for: $0, live: live, store: store) ? "advice-\($0.id)" : nil }
         // The jump isn't a scroll of the user's: the exercise strip stays.
         scrollTracker.quietUntil = Date().addingTimeInterval(animated ? 1 : 0.6)
@@ -659,6 +685,13 @@ struct LiveWorkoutView: View {
             if grouped {
                 if animated { withAnimation(.snappy) { proxy.scrollTo("now-\(block.id)", anchor: .center) } }
                 else { proxy.scrollTo("now-\(block.id)", anchor: .center) }
+            } else if fresh {
+                // The set low on the page, just clear of the pager's bottom fade: the page shows from its
+                // top when the set fits below it (the scroll stops there), else the whole set – its tiles
+                // too – with as much above it as fits.
+                let low = UnitPoint(x: 0.5, y: 0.9)
+                if animated { withAnimation(.snappy) { proxy.scrollTo(set.id, anchor: low) } }
+                else { proxy.scrollTo(set.id, anchor: low) }
             } else if let advice {
                 if animated { withAnimation(.snappy) { proxy.scrollTo(advice, anchor: .top) } }
                 else { proxy.scrollTo(advice, anchor: .top) }
@@ -699,6 +732,8 @@ struct LiveWorkoutView: View {
         var goingUp = false
         /// Offsets until then come from the strip's own change or a jump to the due set.
         var quietUntil = Date.distantPast
+        /// The user's finger (or its fling) moves the page in view.
+        var userScrolling = false
     }
 
     private func move(by offset: Int) {
@@ -807,12 +842,21 @@ struct LiveExerciseCard: View {
             // The movement plays before the first set of the exercise that's due; elsewhere (and once
             // it is known) its first picture stands still – no timer redrawing every page.
             let plays = item.completedSets == 0 && isDue
+            // The section first ("STRENGTH · WARM-UP"), then the exercise in it.
+            if let section = sectionTitle {
+                Text(section)
+                    .font(.caption.weight(.heavy))
+                    .tracking(1)
+                    .foregroundStyle(.secondary)
+            }
             ExerciseAnimation(urls: plays ? pictures : Array(pictures.prefix(1)),
                               symbol: library.exercise(for: item)?.displaySymbol ?? (item.kind ?? .gym).symbol, tint: .accentColor)
                 // Smaller once you know the movement – the sets matter more then; just a symbol stays small.
                 .frame(height: pictures.isEmpty ? 72 : (item.completedSets > 0 ? 96 : 150))
+                // The picture's own corners are rounded (the frame keeps its fitted width), not the empty
+                // space around it.
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                 .onTapGesture(count: 2) {
                     // Only the exercise that's due is ticked by a double tap; elsewhere it brings you there.
                     if live.planPosition(of: item) == .now {
@@ -824,12 +868,6 @@ struct LiveExerciseCard: View {
                 .animation(.snappy, value: item.completedSets > 0)
 
             VStack(alignment: .leading, spacing: 4) {
-                if let section = sectionTitle {
-                    Text(section)
-                        .font(.caption.weight(.heavy))
-                        .tracking(1)
-                        .foregroundStyle(.secondary)
-                }
                 HStack {
                     PlanPositionChip(position: live.planPosition(of: item))
                     Spacer()
@@ -952,12 +990,12 @@ struct TutorialRow: View {
                         actions.tutorial(url)
                     }
                 } label: {
-                    // Red marks the video (the play icon only); the bar stays quiet.
+                    // A quiet play icon: in George red means destructive (and heart), not video.
                     Label {
                         Text(link == nil ? "Find Tutorial" : "Watch Tutorial")
                     } icon: {
                         Image(systemName: "play.rectangle.fill")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.secondary)
                     }
                     .font(.subheadline.weight(.semibold))
                 }
@@ -1011,7 +1049,16 @@ struct ProgressionChip: View {
     @State private var loadStatus: LoadStatus?
 
     var body: some View {
-        if item.completedSets == 0, let suggestion {
+        // The stack is there even with no chip, so the load is read once per exercise, not on every redraw.
+        VStack(spacing: 0) {
+            chip
+        }
+        .task(id: item.id) { loadStatus = analytics.highestLoadStatus(for: item) }
+    }
+
+    @ViewBuilder
+    private var chip: some View {
+        if item.completedSets == 0, let suggestion = shownSuggestion {
             Button {
                 apply(suggestion)
             } label: {
@@ -1033,11 +1080,30 @@ struct ProgressionChip: View {
                 .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(.plain)
-            .task(id: item.id) { loadStatus = analytics.highestLoadStatus(for: item) }
         }
     }
 
-    private var suggestion: ProgressionSuggestion? {
+    /// The advice worth a tap – none while the open sets already hold it (the last-time prefill): the
+    /// tiles, "Last" and the trophy line say it already, and a tap would change nothing. The load comes
+    /// with the body's task: a load far above usual still turns "match last time" into "a step lighter".
+    private var shownSuggestion: ProgressionSuggestion? {
+        guard let advice = suggestion(loadStatus: loadStatus), !isApplied(advice) else { return nil }
+        return advice
+    }
+
+    /// The open working sets already look as advised.
+    private func isApplied(_ suggestion: ProgressionSuggestion) -> Bool {
+        let open = item.sets.filter { !$0.isDone && $0.kind != .warmup }
+        guard !open.isEmpty else { return true }
+        return open.allSatisfy { set in
+            let weightMatches: Bool = suggestion.weightKg.map { kg in set.effectiveWeight.map { abs($0 - kg) < 0.01 } ?? false } ?? true
+            let repsMatch: Bool = suggestion.reps.map { set.effectiveReps == $0 } ?? true
+            let bandMatches: Bool = suggestion.band.map { set.effectiveLoad == $0 } ?? true
+            return weightMatches && repsMatch && bandMatches
+        }
+    }
+
+    private func suggestion(loadStatus: LoadStatus?) -> ProgressionSuggestion? {
         let last = PreviousPerformanceCache.shared.entry(for: item.exerciseKey, store: store)
         let plan = item.sets.first { !$0.isDone && $0.kind != .warmup }
         let context = LivePlanFacts.shared.context(for: item, last: last, live: live, store: store)
@@ -1064,9 +1130,10 @@ struct ProgressionChip: View {
         if let band = suggestion.band {
             return "Next band: " + (BandLevel.parse(band)?.label ?? band) + (suggestion.reps.map { " × \($0)" } ?? "")
         }
+        // Reps first, like every other line: "8 × 60 kg" ("8 reps" or "60 kg" alone).
         var parts: [String] = []
+        if let reps = suggestion.reps { parts.append(suggestion.weightKg == nil ? "\(reps) reps" : "\(reps)") }
         if let weight = suggestion.weightKg { parts.append(Format.weight(weight, unit: live.unit)) }
-        if let reps = suggestion.reps { parts.append("\(reps) reps") }
         let target = parts.joined(separator: " × ")
         switch suggestion.kind {
         case .addWeight: return "Go up: \(target)"
@@ -2065,7 +2132,9 @@ struct SupersetCell: View {
             } label: {
                 Image(systemName: set.isDone ? "checkmark.circle.fill" : "circle")
                     .font(.title)
-                    .foregroundStyle(set.isDone || isCurrent ? Color.accentColor : Color.secondary.opacity(0.5))
+                    // Muted while the coach bar's Start is the one accent, like a straight set's tick.
+                    .foregroundStyle(set.isDone ? Color.accentColor
+                                     : (isCurrent ? (live.primaryIsStart ? Color.primary.opacity(0.35) : Color.accentColor) : Color.secondary.opacity(0.5)))
                     .contentTransition(.symbolEffect(.replace))
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
@@ -2093,8 +2162,9 @@ struct SupersetCell: View {
 
 // MARK: - Strip, rest, timer
 
-/// Every exercise as a chip with its progress – tap to look. The exercise that's due carries a
-/// filled marker, the one you're looking at a highlight.
+/// Every exercise as a chip with its progress – tap to look. The exercise that's due carries an
+/// inverted number (the accent stays the coach bar's Start and the done ticks), the one you're
+/// looking at a highlight and an outline.
 struct ExerciseStrip: View {
     @Environment(LiveWorkoutController.self) private var live
 
@@ -2114,13 +2184,11 @@ struct ExerciseStrip: View {
                         } label: {
                             HStack(spacing: 6) {
                                 ZStack {
-                                    Circle().fill(item.isComplete || isDue ? Color.accentColor : Color.secondary.opacity(0.18))
+                                    Circle().fill(item.isComplete ? Color.accentColor : (isDue ? Tone.selected : Color.secondary.opacity(0.18)))
                                     if item.isComplete {
                                         Image(systemName: "checkmark").font(.caption2.weight(.heavy)).foregroundStyle(.white)
-                                    } else if isDue {
-                                        Image(systemName: "play.fill").font(.caption2.weight(.heavy)).foregroundStyle(.white)
                                     } else {
-                                        Text("\(index + 1)").font(.caption2.weight(.bold)).foregroundStyle(.secondary)
+                                        Text("\(index + 1)").font(.caption2.weight(.bold)).foregroundStyle(isDue ? Tone.selectedLabel : Color.secondary)
                                     }
                                 }
                                 .frame(width: 22, height: 22)
@@ -2135,9 +2203,11 @@ struct ExerciseStrip: View {
                             }
                             .padding(.horizontal, 10)
                             .frame(minHeight: 44)
-                            .frame(maxWidth: 200)
-                            .background(Capsule().fill(isFocused ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.08)))
-                            .overlay(Capsule().strokeBorder(isFocused || isDue ? Color.accentColor.opacity(isDue ? 1 : 0.6) : Color.clear, lineWidth: isDue ? 1.5 : 1))
+                            // The chip being looked at and the due one keep their whole name.
+                            .frame(maxWidth: isFocused || isDue ? 280 : 200)
+                            .background(Capsule().fill(isFocused ? Color.primary.opacity(0.1) : Color.secondary.opacity(0.08)))
+                            // One outline: the chip being looked at.
+                            .overlay(Capsule().strokeBorder(isFocused ? Color.primary.opacity(0.3) : Color.clear, lineWidth: 1))
                             .contentShape(Capsule())
                         }
                         .buttonStyle(.plain)
@@ -2146,6 +2216,12 @@ struct ExerciseStrip: View {
                     }
                 }
                 .padding(.vertical, 2)
+            }
+            // The strip runs to the screen's edges; its first and last chips line up with the page margin.
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            // Shown again (or for the first time): the exercise on the page is in view.
+            .onAppear {
+                if let focused { proxy.scrollTo(focused, anchor: .center) }
             }
             .onChange(of: focused) { _, id in
                 guard let id else { return }
@@ -2222,14 +2298,16 @@ struct HowToCard: View {
                                 Text("Video")
                             } icon: {
                                 Image(systemName: "play.rectangle.fill")
-                                    .foregroundStyle(.red)
+                                    .foregroundStyle(.secondary)
                             }
                             .font(.caption.weight(.semibold))
                         }
                         .buttonStyle(.georgeSecondary(.rounded))
                     }
                 }
-                .scrollClipDisabled()
+                // Edge to edge inside the card and clipped at its edges: a cut-off button says more follow.
+                .contentMargins(.horizontal, 12, for: .scrollContent)
+                .padding(.horizontal, -12)
             }
         }
         .padding(12)
@@ -2463,7 +2541,12 @@ struct EmptyLiveWorkout: View {
                     row("figure.yoga", "Use a stretch or yoga routine", "Its moves come into this workout")
                 }
                 .buttonStyle(.plain)
-                row("stopwatch", "Just track the time", "Tennis, a run, a class: the clock runs – tap Finish when you're done")
+                // A note, not a third card: there's nothing to tap – the clock runs already.
+                Label("Just tracking the time? Tennis, a run, a class: the clock runs – tap Finish when you're done.", systemImage: "stopwatch")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 4)
             }
             .padding()
         }

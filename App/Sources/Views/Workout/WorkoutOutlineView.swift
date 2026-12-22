@@ -23,9 +23,10 @@ struct WorkoutOutlineView: View {
                     onSelect(row)
                 } label: {
                     HStack(spacing: 10) {
+                        // Decoration, not an action: no accent.
                         Image(systemName: OutlineSymbol.symbol(for: row, in: content))
                             .font(.subheadline)
-                            .foregroundStyle(.tint)
+                            .foregroundStyle(.secondary)
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(row.title)
@@ -72,7 +73,7 @@ struct OutlineSectionRow: View {
         Button(action: onToggle) {
             HStack(spacing: 10) {
                 Image(systemName: OutlineSymbol.symbol(for: row, in: content))
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.title)
                         .font(.subheadline.weight(.heavy))

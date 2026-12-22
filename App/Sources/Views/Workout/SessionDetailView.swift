@@ -164,7 +164,8 @@ private struct SessionDocument: View {
                 .disabled(runsElsewhere)
         }
         .groupedList()
-        .safeAreaInset(edge: .bottom) { actionBar }
+        // A bar, not an inset: content scrolls under it with the system scroll-edge effect.
+        .safeAreaBar(edge: .bottom) { actionBar }
         .workoutEditorSheets(content: contentBinding, mode: .session(isLive: isLive), defaultKind: session.kind, state: editor,
                              onToggleSet: isLive ? { (setID: UUID) in live.toggleSet(setID) } : nil)
         .onChange(of: session.id) { _, _ in isEditingPast = false }
@@ -470,13 +471,10 @@ private struct SessionDocument: View {
         return figures
     }
 
-    /// "Tue 12 Nov · 18:04 · ≈318 kcal · Effort 8/10" – the energy here when volume took its figure.
+    /// "Tue 12 Nov · 18:04 · Effort 8/10" (the energy has its own card below).
     private var heroFactLine: String {
         var parts = [PlanText.day(session.date, calendar: store.calendar)]
         if let started = session.startedAt { parts.append(started.formatted(date: .omitted, time: .shortened)) }
-        if content.workingVolumeKg(workoutKind: session.kind) > 0, let energy = store.displayEnergy(for: session) {
-            parts.append(energy.text)
-        }
         if session.effort > 0 { parts.append("Effort \(session.effort)/10") }
         return parts.joined(separator: " · ")
     }
@@ -740,6 +738,13 @@ private struct SessionDocument: View {
 
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
+        #if os(iOS)
+        // The hero below names the workout in full: no truncated second copy in the bar. The
+        // navigation title stays for the back button's menu and VoiceOver. No shared glass: an
+        // empty item must not leave an empty capsule in the bar.
+        ToolbarItem(placement: .principal) { Text(verbatim: "").accessibilityHidden(true) }
+            .sharedBackgroundVisibility(.hidden)
+        #endif
         ToolbarItemGroup(placement: .georgeTrailing) {
             if isPastWorkout {
                 // Share and Edit up here: a finished workout's page has no accent fill of its own.
@@ -873,7 +878,7 @@ private struct SessionPlanSection: View {
     }
 }
 
-/// Summary tiles for a finished workout.
+/// Summary tiles for a finished workout – or, under its hero, plain rows for what the hero leaves out.
 private struct StatsTilesSection: View {
     let session: WorkoutSession
     /// The hero above shows time, sets, volume (or energy without weights) and effort.
@@ -893,17 +898,34 @@ private struct StatsTilesSection: View {
         let showsEnergy = energy != nil && (full || volume > 0)
         Section {
             if full || showsEnergy || heartRate > 0 {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
-                    if full {
+                if full {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
                         tile("Duration", Format.minutes(session.durationSeconds), "clock")
                         tile("Sets", "\(session.doneSetCount)/\(session.setCount)", "checklist")
                         if volume > 0 { tile("Volume", Format.volume(volume, unit: store.unit), "scalemass") }
+                        if showsEnergy, let energy { tile("Energy", energy.text, "bolt.heart", note: energy.isMeasured ? nil : "estimated") }
+                        if heartRate > 0 { tile("Avg HR", "\(Int(heartRate)) bpm", "heart") }
+                        if session.effort > 0 { tile("Effort", "\(session.effort)/10", "gauge.with.dots.needle.67percent") }
                     }
-                    if showsEnergy, let energy { tile("Energy", energy.text, "flame", note: energy.isMeasured ? nil : "estimated") }
-                    if heartRate > 0 { tile("Avg HR", "\(Int(heartRate)) bpm", "heart") }
-                    if full && session.effort > 0 { tile("Effort", "\(session.effort)/10", "gauge.with.dots.needle.67percent") }
+                    .padding(.vertical, 4)
+                } else {
+                    // Under the hero only one or two figures are left: plain rows, not a lone tile in
+                    // a card. "≈" in the energy already says it's an estimate.
+                    if showsEnergy, let energy {
+                        LabeledContent {
+                            Text(energy.text).monospacedDigit()
+                        } label: {
+                            Label { Text("Energy") } icon: { Image(systemName: "bolt.heart").foregroundStyle(.secondary) }
+                        }
+                    }
+                    if heartRate > 0 {
+                        LabeledContent {
+                            Text("\(Int(heartRate)) bpm").monospacedDigit()
+                        } label: {
+                            Label { Text("Avg heart rate") } icon: { Image(systemName: "heart").foregroundStyle(.secondary) }
+                        }
+                    }
                 }
-                .padding(.vertical, 4)
             }
             if session.healthWorkoutID != nil {
                 Label(session.recordedOnWatch ? "Recorded on Apple Watch · in Apple Health" : "Saved to Apple Health", systemImage: "heart.text.square.fill")

@@ -3,7 +3,7 @@ import BinisoftKit
 import SwiftData
 import GeorgeCore
 
-/// "Plan this week": the next 7 days with the active program's templates on their weekdays (or the
+/// "Plan Week": the next 7 days with the active program's templates on their weekdays (or the
 /// rotation spread over the weekly goal), days that already have a workout left free, the expected
 /// low-energy day marked "lighter". One button plans them all; the toast can undo it.
 struct PlanWeekSheet: View {
@@ -62,7 +62,7 @@ struct PlanWeekSheet: View {
                     } header: {
                         Text(store.activeProgram.map { "Next 7 days · \($0.name)" } ?? "Next 7 days")
                     } footer: {
-                        Text("Templates go on their usual weekdays; the others fill up your weekly goal (\(store.settings.weeklyGoal) days), counting the days already trained or planned. Days that already have a workout stay as they are.")
+                        Text("Templates go on their usual weekdays. Days with a workout stay as they are.")
                     }
                 }
                 let upcoming = store.upcomingSessions(limit: 7)
@@ -81,7 +81,7 @@ struct PlanWeekSheet: View {
                 }
             }
             .groupedList()
-            .navigationTitle("Plan This Week")
+            .navigationTitle("Plan Week")
             .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

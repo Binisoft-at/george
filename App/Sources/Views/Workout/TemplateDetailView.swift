@@ -118,7 +118,8 @@ private struct TemplateDocument: View {
             thaliaSection
         }
         .groupedList()
-        .safeAreaInset(edge: .bottom) { actionBar }
+        // A bar, not an inset: content scrolls under it with the system scroll-edge effect.
+        .safeAreaBar(edge: .bottom) { actionBar }
         .workoutEditorSheets(content: editorContent, mode: .template, defaultKind: template.kind, state: editor)
         .navigationTitle(template.name.isEmpty ? "Template" : template.name)
         .inlineTitle()
@@ -447,6 +448,13 @@ private struct TemplateDocument: View {
 
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
+        #if os(iOS)
+        // The hero below names the workout in full: no truncated second copy in the bar. The
+        // navigation title stays for the back button's menu and VoiceOver. No shared glass: an
+        // empty item must not leave an empty capsule in the bar.
+        ToolbarItem(placement: .principal) { Text(verbatim: "").accessibilityHidden(true) }
+            .sharedBackgroundVisibility(.hidden)
+        #endif
         ToolbarItemGroup(placement: .georgeTrailing) {
             Button {
                 commitEdits()

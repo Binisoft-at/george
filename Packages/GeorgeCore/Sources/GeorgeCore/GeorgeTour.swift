@@ -73,8 +73,8 @@ public enum GeorgeTour {
             ),
             TourStep(
                 id: "match", since: 2, symbol: "equal.square", title: "Even out a superset",
-                body: "When the exercises of a superset have different numbers of sets, its header shows Match sets – tap it and they all get the same. (All even? Give one an extra set with the small + first.) Works mid-workout too.",
-                macBody: "When the exercises of a superset have different numbers of sets, click Match sets in its header. (All even? Give one an extra set with the small + first.)",
+                body: "Give one exercise of your superset an extra set with the small +. Then tap Match sets in the superset's header to even them out – mid-workout too.",
+                macBody: "Give one exercise of your superset an extra set, then click Match sets in its header to even them out.",
                 goal: TourGoal { base, now, memory in
                     if base.mismatchedGroups > 0 || now.mismatchedGroups > base.mismatchedGroups { memory.sawChange = true }
                     return memory.sawChange && now.mismatchedGroups == 0

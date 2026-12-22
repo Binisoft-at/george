@@ -176,7 +176,7 @@ private struct HeroSurfaceModifier: ViewModifier {
                     if let symbol {
                         Image(systemName: symbol)
                             .font(.system(size: 150, weight: .bold))
-                            .foregroundStyle(tint.opacity(dark ? 0.08 : 0.06))
+                            .foregroundStyle(tint.opacity(dark ? 0.045 : 0.06))
                             .rotationEffect(.degrees(-12))
                             .offset(x: 34, y: 30)
                             .accessibilityHidden(true)

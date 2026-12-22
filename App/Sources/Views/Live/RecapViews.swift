@@ -86,8 +86,10 @@ struct WorkoutRecap: Identifiable, Equatable {
             .map { item, _ in
                 let top = item.sets.filter(\.isDone).max { ($0.effectiveWeight ?? 0, $0.effectiveReps ?? 0) < ($1.effectiveWeight ?? 0, $1.effectiveReps ?? 0) }
                 let best = top.map { $0.label(mode: item.mode, unit: store.unit) } ?? ""
+                // A bodyweight set's label is its bare count: "best 8 reps", not "best 8".
+                let bestText = !best.isEmpty && best.allSatisfy(\.isNumber) ? (best == "1" ? "1 rep" : "\(best) reps") : best
                 let sets = item.completedSets == 1 ? "1 set" : "\(item.completedSets) sets"
-                return Highlight(name: item.name, detail: best.isEmpty ? sets : "\(sets) · best \(best)")
+                return Highlight(name: item.name, detail: bestText.isEmpty ? sets : "\(sets) · best \(bestText)")
             }
         // Measured on this device (Watch) when there is a value, else George's estimate – the same
         // numbers the workout's tiles, the lists and Today show. The values passed in (the finish
@@ -536,7 +538,7 @@ struct RecapOverviewSection: View {
     }
 
     /// "12/14 sets · 52 min · ≈318 kcal" and Show recap – for a workout finished before today. Under
-    /// the page's own hero only the seal (or trophy) and Show recap: the hero already has time, sets
+    /// the page's own hero it names what the recap holds instead: the hero already has time, sets
     /// and volume. Share is in the page's toolbar: no accent fill on a finished workout.
     private func compact(_ recap: WorkoutRecap) -> some View {
         HStack(spacing: 12) {
@@ -545,12 +547,10 @@ struct RecapOverviewSection: View {
                 .foregroundStyle(recap.records.isEmpty ? BrandPalette.blue : BrandPalette.gold)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                if !belowHero {
-                    Text(summaryLine(recap))
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .lineLimit(2)
-                }
+                Text(belowHero ? detailLine(recap) : summaryLine(recap))
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .lineLimit(2)
                 Button(showsRecap ? "Hide recap" : "Show recap") {
                     withAnimation(.snappy) { showsRecap.toggle() }
                 }
@@ -565,6 +565,14 @@ struct RecapOverviewSection: View {
     /// What the recap adds below the page's own hero: the muscle map and the records.
     private func hasDetail(_ recap: WorkoutRecap) -> Bool {
         !recap.muscleSets.isEmpty || !recap.records.isEmpty
+    }
+
+    /// Under the page's hero, what Show recap opens: "2 records · Muscles worked".
+    private func detailLine(_ recap: WorkoutRecap) -> String {
+        var parts: [String] = []
+        if !recap.records.isEmpty { parts.append(recap.records.count == 1 ? "1 record" : "\(recap.records.count) records") }
+        if !recap.muscleSets.isEmpty { parts.append("Muscles worked") }
+        return parts.joined(separator: " · ")
     }
 
     private func summaryLine(_ recap: WorkoutRecap) -> String {

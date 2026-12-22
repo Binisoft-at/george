@@ -122,9 +122,10 @@ struct CoachBar: View {
             HStack(spacing: 10) {
                 Button(action: onFinish) {
                     Label("Finish", systemImage: "flag.checkered")
-                        .frame(minHeight: 32)
+                        .font(.headline)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.georgeSecondary(.rounded))
+                .buttonStyle(.georgeSecondary)
                 Button {
                     live.requestAddExercise = true
                 } label: {
@@ -420,7 +421,8 @@ struct CoachBar: View {
         if label.isEmpty {
             readout.line = positionLine
         } else if planned > 0 {
-            readout.line = (long: "\(label) · Rest \(Format.clock(Int(planned))) planned", short: label)
+            let rest = Format.clock(Int(planned))
+            readout.line = (long: waiting >= 0 ? "\(label) · Over the \(rest) rest" : "\(label) · Rest \(rest) planned", short: label)
         } else {
             readout.line = (long: label, short: label)
         }
@@ -428,17 +430,17 @@ struct CoachBar: View {
         return readout
     }
 
-    /// The wait against the planned rest: what's left of it (accent), then how far over – accent
-    /// within today's slack, orange past it, red 90 s on (the spoken nudges' steps).
+    /// The wait against the planned rest: what's left of it (teal, like every rest), then how far
+    /// over – accent within today's slack, orange past it, red 90 s on (the spoken nudges' steps).
     private func lateness(_ waiting: Double, into readout: inout Readout) {
         let planned = live.plannedRestBeforeCurrent
         if waiting < 0 {
             let left = LiveSeconds.left(-waiting)
             readout.number = Format.clock(left)
-            readout.numberTint = .accentColor
+            readout.numberTint = Tone.rest
             readout.countsDown = true
             readout.progress = planned > 0 ? Double(left) / planned : nil
-            readout.ringTint = .accentColor
+            readout.ringTint = Tone.rest
         } else {
             let lateness = live.lateness(waiting: waiting)
             readout.number = "+" + Format.clock(LiveSeconds.gone(waiting))
@@ -562,13 +564,18 @@ struct PhaseRing: View {
     var body: some View {
         let state = ringState
         ZStack {
+            // The big ring eases from second to second; small ones step (they redraw once a
+            // second). Only the ring: the number steps cleanly instead of crossfading.
             ProgressRing(progress: state.progress, tint: state.tint, lineWidth: lineWidth)
+                .animation(large && !reduceMotion ? .easeInOut(duration: 0.3) : nil, value: state.progress)
             VStack(spacing: 0) {
                 Text(state.text)
-                    .font(large ? .glanceNumber : .subheadline.weight(.bold))
+                    .font(large ? .glanceNumber : .system(.title2, design: .rounded, weight: .bold))
                     .monospacedDigit()
                     .minimumScaleFactor(0.6)
                     .lineLimit(1)
+                    // A small ring keeps its size: past xxxLarge "+1:38" would no longer fit it.
+                    .dynamicTypeSize(...(large ? DynamicTypeSize.accessibility5 : DynamicTypeSize.xxxLarge))
                 if large {
                     Text(state.caption)
                         .font(.headline)
@@ -577,8 +584,6 @@ struct PhaseRing: View {
             }
             .padding(lineWidth + 4)
         }
-        // The big ring eases from second to second; small ones step (they redraw once a second).
-        .animation(large && !reduceMotion ? .easeInOut(duration: 0.3) : nil, value: state.progress)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(state.text) \(state.caption)")
     }
@@ -627,7 +632,7 @@ struct PhaseRing: View {
                 if waiting <= 0 {
                     // Still within the planned rest: keep counting down.
                     let left = LiveSeconds.left(-waiting)
-                    return RingState(progress: Double(left) / planned, text: Format.clock(left), caption: "rest left", tint: .accentColor)
+                    return RingState(progress: Double(left) / planned, text: Format.clock(left), caption: "rest left", tint: Tone.rest)
                 }
                 // Over the planned rest: one number – how much over, coloured by today's slack.
                 return RingState(progress: 1, text: "+" + Format.clock(LiveSeconds.gone(waiting)), caption: "over rest",
@@ -1348,7 +1353,7 @@ struct OffPlanCard: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "arrow.triangle.branch")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.secondary)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Off plan: \(notice.itemName)")
                         .font(.subheadline.weight(.bold))
@@ -1386,7 +1391,7 @@ struct OffPlanCard: View {
             }
         }
         .padding(14)
-        .floatingGlass(cornerRadius: 24, tint: .orange)
+        .floatingGlass(cornerRadius: 24)
     }
 
     private var detail: String {

@@ -68,12 +68,13 @@ private struct GlanceCard<Content: View>: View {
 /// The one line under a card's figure.
 private struct GlanceMeta: View {
     let text: String
+    var lines = 2
 
     var body: some View {
         Text(text)
             .font(.meta)
             .foregroundStyle(.secondary)
-            .lineLimit(2)
+            .lineLimit(lines)
             .fixedSize(horizontal: false, vertical: true)
             .multilineTextAlignment(.leading)
     }
@@ -108,7 +109,9 @@ private struct MusclesGlanceCard: View {
                     } else {
                         let average = trained.map(\.freshness).reduce(0, +) / Double(trained.count)
                         StatFigure(caption: "Freshness", value: "\(Int((average * 100).rounded()))", unit: "%")
-                        GlanceMeta(text: line(recovering: recovering, now: now))
+                        // Two lines, and room for a third when "Ready later today" wraps in the
+                        // narrow column beside the figures.
+                        GlanceMeta(text: line(recovering: recovering, now: now), lines: 3)
                     }
                 }
                 .redacted(reason: engine == nil ? .placeholder : [])
@@ -120,7 +123,8 @@ private struct MusclesGlanceCard: View {
         }
     }
 
-    /// "3 recovering · ready by Thu", or "All recovered".
+    /// "3 recovering" over "Ready by Thu" (two lines, so a narrow column never leaves a "·" hanging),
+    /// or "All recovered".
     private func line(recovering: [MuscleFreshness], now: Date) -> String {
         guard let slowest = recovering.map(\.hoursUntilRecovered).max(), slowest > 0.5 else { return "All recovered" }
         let calendar = store.calendar
@@ -128,12 +132,12 @@ private struct MusclesGlanceCard: View {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: ready)).day ?? 0
         let when: String
         switch days {
-        case ...0: when = "ready later today"
-        case 1: when = "ready tomorrow"
-        case 2...6: when = "ready by \(RowFormat.date(ready, calendar: calendar, now: now))"
-        default: when = "ready in \(days) days"
+        case ...0: when = "Ready later today"
+        case 1: when = "Ready tomorrow"
+        case 2...6: when = "Ready by \(RowFormat.date(ready, calendar: calendar, now: now))"
+        default: when = "Ready in \(days) days"
         }
-        return "\(recovering.count) recovering · \(when)"
+        return "\(recovering.count) recovering\n\(when)"
     }
 }
 

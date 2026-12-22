@@ -33,10 +33,11 @@ struct SmartTrainerView: View {
             Section {
                 Toggle(isOn: Binding(get: { extras.smartTrainerEnabled },
                                      set: { value in store.updateSettings { $0.extras.smartTrainerEnabled = value } })) {
-                    Label("Smart Trainer", systemImage: "sparkles")
+                    // One short word beside the switch: "where" is the footer's first words.
+                    Label { Text("Recommendations") } icon: { Image(systemName: "sparkles").foregroundStyle(.secondary) }
                 }
             } footer: {
-                Text("In a live workout, every exercise starts with a recommendation: the weight, reps, number of sets and set type that make the most of today – from your history, today's energy and how much your muscles already carry this week. Apply it with one tap or keep the plan. Deload and test weeks follow the plan.")
+                Text("In a live workout, each exercise starts with a suggested weight, reps and sets for today – from your history, energy and muscular load. Apply it with one tap or keep the plan.")
             }
 
             Section {
@@ -48,7 +49,7 @@ struct SmartTrainerView: View {
             } header: {
                 Text("1 · Brief your AI")
             } footer: {
-                Text("The brief holds the instructions for the AI, your active program, the last \(SmartTrainerBriefMaker.logWeeks) weeks of sets (without your workout notes), today's energy and muscular load, and the current rules. Paste it into the chat with the AI that wrote your program. It leaves George only when you copy or share it.")
+                Text("Paste it into the chat with the AI that wrote your program. It holds the program, the last \(SmartTrainerBriefMaker.logWeeks) weeks of sets (no notes), today's energy and load, and the current rules – and leaves George only when you copy or share it.")
             }
 
             Section {
@@ -77,7 +78,7 @@ struct SmartTrainerView: View {
             } header: {
                 Text("2 · Import its answer")
             } footer: {
-                Text("The AI answers with a George coach CSV v1: per exercise its role, rep range, reps in reserve, how it progresses, how many sets, a set type for good days, and what to do after a stall, on a low-energy day or in a heavy week. Importing replaces the rules and turns the Smart Trainer on.")
+                Text("The AI answers with a coach CSV of rules per exercise. Importing replaces the rules and turns recommendations on.")
             }
 
             if !rules.isEmpty {

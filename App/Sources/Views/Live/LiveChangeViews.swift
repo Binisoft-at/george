@@ -48,6 +48,8 @@ struct DropWeightSheet: View {
                                 .font(.headline)
                             HStack(spacing: 8) {
                                 ForEach(options, id: \.kg) { option in
+                                    // Chosen like the reps above: inverted, on a plain card – no glass on content.
+                                    let isChosen = (newWeight ?? options.dropFirst().first?.kg ?? options.first?.kg) == option.kg
                                     Button {
                                         Haptics.tap()
                                         newWeight = option.kg
@@ -56,11 +58,14 @@ struct DropWeightSheet: View {
                                             Text(Format.weight(option.kg, unit: live.unit)).font(.headline).monospacedDigit()
                                             Text(option.caption).font(.caption2).foregroundStyle(.secondary)
                                         }
+                                        .foregroundStyle(isChosen ? Tone.selectedLabel : Color.primary)
                                         .frame(maxWidth: .infinity, minHeight: 52)
-                                        .background((newWeight ?? options.dropFirst().first?.kg ?? options.first?.kg) == option.kg ? Color.accentColor.opacity(0.22) : Color.clear,
-                                                    in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .background(isChosen ? Tone.selected : Ground.card,
+                                                    in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                                        .contentShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                                     }
-                                    .buttonStyle(.glass)
+                                    .buttonStyle(.plain)
+                                    .accessibilityAddTraits(isChosen ? .isSelected : [])
                                 }
                             }
                         }
@@ -143,6 +148,9 @@ struct LiveSwapSheet: View {
                         if alternatives.isEmpty {
                             Text("No close matches – search the library below.")
                                 .foregroundStyle(.secondary)
+                                #if os(iOS)
+                                .listRowBackground(Ground.card)
+                                #endif
                         }
                         ForEach(alternatives) { exercise in
                             Button {
@@ -151,20 +159,26 @@ struct LiveSwapSheet: View {
                             } label: {
                                 HStack(spacing: 12) {
                                     ExerciseThumb(urls: library.imageURLs(for: exercise), symbol: exercise.displaySymbol, size: 44)
+                                    // Plain colours: inside a list's button the hierarchical styles
+                                    // would take the accent tint, and every row would read as a link.
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(exercise.name)
                                             .font(.subheadline.weight(.semibold))
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(Color.primary)
                                         Text([exercise.equipment?.capitalized, exercise.primary.prefix(2).joined(separator: ", ")]
                                                 .compactMap { $0 }.joined(separator: " · "))
                                             .font(.caption)
-                                            .foregroundStyle(.secondary)
+                                            .foregroundStyle(Color.secondary)
                                     }
                                     Spacer(minLength: 0)
                                     Image(systemName: "arrow.triangle.swap")
-                                        .foregroundStyle(Color.accentColor)
+                                        .foregroundStyle(Color.secondary)
                                 }
                             }
+                            #if os(iOS)
+                            // Opaque in light mode too: the live page doesn't show through the rows.
+                            .listRowBackground(Ground.card)
+                            #endif
                         }
                     } header: {
                         Text("Same muscles")
@@ -179,6 +193,9 @@ struct LiveSwapSheet: View {
                         } label: {
                             Label("Search the Whole Library…", systemImage: "magnifyingglass")
                         }
+                        #if os(iOS)
+                        .listRowBackground(Ground.card)
+                        #endif
                     }
                 }
                 .groupedList()

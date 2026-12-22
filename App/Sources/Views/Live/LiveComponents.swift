@@ -67,7 +67,8 @@ struct ProgressBar: View {
                     .fill(hot
                           ? AnyShapeStyle(LinearGradient(colors: [.yellow, .orange], startPoint: .leading, endPoint: .trailing))
                           : AnyShapeStyle((tint ?? Color.accentColor).gradient))
-                    .frame(width: max(height, proxy.size.width * min(1, max(0, progress))))
+                    // Empty at 0 (no stray dot); at least a round cap once there is progress.
+                    .frame(width: progress > 0 ? max(height, proxy.size.width * min(1, max(0, progress))) : 0)
                     .shadow(color: hot ? .orange.opacity(0.6) : .clear, radius: 6)
             }
         }

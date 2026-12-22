@@ -30,8 +30,9 @@ struct LoadGauge: View {
                         .frame(width: max(height, high - low))
                         .offset(x: low)
                 }
+                // The card's own ground: a hole in pure black would look cold on the warm dark card.
                 Circle()
-                    .fill(.background)
+                    .fill(Ground.card)
                     .overlay(Circle().stroke(point.status.color, lineWidth: 3))
                     .frame(width: height, height: height)
                     .offset(x: max(0, min(width - height, marker - height / 2)))

@@ -139,6 +139,8 @@ struct MusclesView: View {
             metricPicker
             BodyMapPair(fill: { colors[$0] ?? MusclePalette.empty }, onTap: { router.open(.muscle($0.rawValue)) })
                 .frame(height: wide ? 420 : 300)
+                // Centred in its row: a wide window doesn't pin the figures to the leading edge.
+                .frame(maxWidth: .infinity)
                 .padding(.vertical, Space.xs)
             bucketChips
             periodControl

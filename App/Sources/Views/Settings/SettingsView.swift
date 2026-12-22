@@ -78,7 +78,7 @@ struct SettingsView: View {
                 }
                 #endif
                 NavigationLink { backupsPage } label: {
-                    SettingsIndexRow(title: "iCloud & Backups", symbol: "icloud", value: sync.state.mode.title)
+                    SettingsIndexRow(title: "iCloud & Backups", symbol: "icloud", value: syncShortStatus)
                 }
             }
 
@@ -391,6 +391,16 @@ struct SettingsView: View {
         return health.isAuthorizedToShare ? "Connected" : "Not connected"
     }
 
+    /// Where the data lives, short enough for the index row (the full mode is on the backups page).
+    private var syncShortStatus: String {
+        switch sync.state.mode {
+        case .iCloud: return "iCloud"
+        case .local: return "This device"
+        case .memory: return "Not saved"
+        case .demo: return "Demo data"
+        }
+    }
+
     private var watchShortStatus: String {
         #if os(iOS)
         if !watch.isPaired { return "Not paired" }
@@ -493,6 +503,7 @@ private struct SettingsIndexRow: View {
         HStack(spacing: Space.s) {
             IconTile(symbol: symbol, tint: tint, size: 30)
             Text(title)
+                .layoutPriority(1)
             Spacer(minLength: Space.xs)
             if let value, !value.isEmpty {
                 Text(value)
@@ -563,7 +574,7 @@ struct ProgramEditorSheet: View {
                 }
             } footer: {
                 if program == nil {
-                    Text("Today's Up next and Plan This Week follow the active program.")
+                    Text("Today's Up next and Plan Week follow the active program.")
                 }
             }
             Section("Default type") {

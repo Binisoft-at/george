@@ -387,6 +387,8 @@ struct DayCell: View {
     let action: () -> Void
 
     @ScaledMetric(relativeTo: .callout) private var markSize: CGFloat = 24
+    /// The selection pill's widest: slim in wide columns (Mac, iPad), growing with the date's text.
+    @ScaledMetric(relativeTo: .callout) private var selectionWidth: CGFloat = 48
 
     var body: some View {
         Button(action: action) {
@@ -416,11 +418,14 @@ struct DayCell: View {
             .frame(minWidth: 44, maxWidth: .infinity, minHeight: 64)
             .background {
                 if model.isSelected {
+                    // A slim pill, centred: wide columns (Mac) don't turn it into a disc.
                     if let selectionNamespace {
                         Capsule().fill(Ground.raised)
+                            .frame(maxWidth: selectionWidth)
                             .matchedGeometryEffect(id: "selectedDay", in: selectionNamespace)
                     } else {
                         Capsule().fill(Ground.raised)
+                            .frame(maxWidth: selectionWidth)
                     }
                 }
             }

@@ -43,10 +43,15 @@ struct RoutineRow: View {
             IconTile(symbol: routine.symbol, tint: routine.kind.color, size: 40)
             VStack(alignment: .leading, spacing: 2) {
                 Text(routine.name).font(.headline)
-                Text("\(routine.subtitle) · \(content.allItems.count) moves · \(Format.minutes(Double(content.estimatedSeconds())))")
+                // What it is, then its size: every row keeps the same three-line rhythm.
+                Text(routine.subtitle)
                     .font(.caption)
                     .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                    .lineLimit(1)
+                Text("\(content.allItems.count) moves · \(Format.minutes(Double(content.estimatedSeconds())))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
         .padding(.vertical, Space.xxs)

@@ -213,8 +213,15 @@ struct FinishCelebrationView: View {
                     .padding(.bottom, 8)
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
-                    // A calm band behind the buttons, so the cards scrolling underneath don't show through.
-                    .background(.ultraThinMaterial)
+                    // A soft fade behind the buttons: the cards scrolling underneath darken away
+                    // instead of meeting a hard grey band across the gradient.
+                    .background {
+                        LinearGradient(colors: [.clear, Color.black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
+                            .padding(.top, -24)
+                            .ignoresSafeArea(edges: .bottom)
+                            // Reaches above the band: taps there still go to the cards underneath.
+                            .allowsHitTesting(false)
+                    }
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
@@ -256,7 +263,7 @@ struct FinishCelebrationView: View {
                     .rotationEffect(.degrees(-90))
                     .shadow(color: glow.opacity(0.6), radius: 12)
                 Circle()
-                    .fill(RadialGradient(colors: [BrandPalette.blue.opacity(0.55), .clear], center: .center, startRadius: 4, endRadius: 90))
+                    .fill(RadialGradient(colors: [(warm ? BrandPalette.ember : BrandPalette.blue).opacity(0.55), .clear], center: .center, startRadius: 4, endRadius: 90))
                     .scaleEffect(stage >= 1 ? 1 : 0.4)
                     .opacity(stage >= 1 ? 1 : 0)
                 Image(systemName: recap.records.isEmpty ? "checkmark" : "trophy.fill")

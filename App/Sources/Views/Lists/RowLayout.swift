@@ -117,12 +117,7 @@ struct RowLines<Marks: View>: View {
             if let secondary, !secondary.isEmpty {
                 Text(secondary)
                     .font(.footnote)
-                    #if os(macOS)
-                    // Tertiary is too faint on the Mac's list background.
                     .foregroundStyle(.secondary)
-                    #else
-                    .foregroundStyle(.tertiary)
-                    #endif
                     .lineLimit(1)
             }
         }

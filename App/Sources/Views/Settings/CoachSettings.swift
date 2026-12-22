@@ -151,7 +151,9 @@ struct VoiceSettingsView: View {
     var body: some View {
         GroundedForm {
             Section {
-                Toggle(isOn: $voice) { Label("Voice coach", systemImage: "waveform") }
+                Toggle(isOn: $voice) {
+                    Label { Text("Voice coach") } icon: { Image(systemName: "waveform").foregroundStyle(.secondary) }
+                }
                 if voice {
                     Picker("Voice", selection: $engineRaw) {
                         ForEach(VoiceEngineKind.allCases) { Text($0.title).tag($0.rawValue) }
@@ -168,15 +170,10 @@ struct VoiceSettingsView: View {
 
             if voice {
                 Section {
-                    // Stacked: the value ("Headphones & speaker") gets the whole width instead of
-                    // squeezing next to the label.
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Speak through", systemImage: "headphones")
-                        Picker("Speak through", selection: $routeRaw) {
-                            ForEach(VoiceRoute.allCases) { Text($0.title).tag($0.rawValue) }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
+                    // A plain row like Voice and Installed voice: without an icon, "Headphones & speaker"
+                    // stays on one line beside the label on a 6.1" iPhone.
+                    Picker("Speak through", selection: $routeRaw) {
+                        ForEach(VoiceRoute.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                 } footer: {
                     Text((VoiceRoute(rawValue: routeRaw) ?? .everywhere).detail)
@@ -212,13 +209,13 @@ struct VoiceSettingsView: View {
                     Picker(selection: $musicRaw) {
                         ForEach(MusicMode.allCases) { Text($0.title).tag($0.rawValue) }
                     } label: {
-                        Label("Music", systemImage: "music.note")
+                        Label { Text("Music") } icon: { Image(systemName: "music.note").foregroundStyle(.secondary) }
                     }
                     VStack(alignment: .leading) {
                         LabeledContent {
                             Text("\(Int((volume * 100).rounded())) %").monospacedDigit()
                         } label: {
-                            Label("Voice volume", systemImage: "speaker.wave.2")
+                            Label { Text("Voice volume") } icon: { Image(systemName: "speaker.wave.2").foregroundStyle(.secondary) }
                         }
                         Slider(value: $volume, in: 0.3...1, onEditingChanged: { editing in
                             if !editing { VoiceCoach.shared.preview(sample) }
@@ -228,7 +225,7 @@ struct VoiceSettingsView: View {
                         LabeledContent {
                             Text(String(format: "%.2f×", rate)).monospacedDigit()
                         } label: {
-                            Label("Speed", systemImage: "hare")
+                            Label { Text("Speed") } icon: { Image(systemName: "hare").foregroundStyle(.secondary) }
                         }
                         Slider(value: $rate, in: 0.85...1.25, onEditingChanged: { editing in
                             if !editing { VoiceCoach.shared.preview(sample) }
@@ -241,7 +238,9 @@ struct VoiceSettingsView: View {
                 }
 
                 Section {
-                    Toggle(isOn: $background) { Label("Keep coaching when the phone is locked", systemImage: "lock.iphone") }
+                    Toggle(isOn: $background) {
+                        Label { Text("Keep coaching when the phone is locked") } icon: { Image(systemName: "lock.iphone").foregroundStyle(.secondary) }
+                    }
                 } footer: {
                     Text("With the screen locked, George keeps the workout running on the iPhone (an Apple Health workout session – nothing extra is saved), so the voice keeps coming. If iOS still pauses George, the end of a rest is spoken by the notification instead.")
                 }

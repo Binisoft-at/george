@@ -35,7 +35,7 @@ struct WorkoutCreateSheet: View {
                             path.append(.plan)
                         }
                         CreateDivider()
-                        CreateRow(title: "Plan This Week", subtitle: "Your templates on the coming days", symbol: "calendar") {
+                        CreateRow(title: "Plan Week", subtitle: "Your templates on the coming days", symbol: "calendar") {
                             showPlanWeek = true
                         }
                     }

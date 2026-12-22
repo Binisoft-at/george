@@ -46,9 +46,12 @@ struct WeekAgendaCard: View {
                 allDays(agenda)
             } else if agenda.days.indices.contains(selected) {
                 let day = agenda.days[selected]
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    Eyebrow(text: dayTitle(day))
-                    dayRows(day, agenda: agenda)
+                // Today with nothing on it is said by the hero above; the strip doesn't repeat it.
+                if !(day.isToday && day.entries.isEmpty && agenda.scheduled[store.calendar.startOfDay(for: day.date)] == nil) {
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Eyebrow(text: dayTitle(day))
+                        dayRows(day, agenda: agenda)
+                    }
                 }
             }
             footer(week)

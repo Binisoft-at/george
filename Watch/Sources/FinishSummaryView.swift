@@ -29,8 +29,7 @@ struct FinishSummaryView: View {
                         .lineLimit(2)
 
                     Text(Format.clock(Int(summary.durationSeconds.rounded())))
-                        .font(.system(size: 34, weight: .bold, design: .rounded))
-                        .monospacedDigit()
+                        .watchFont(.rest)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                         .accessibilityLabel(Text("Time \(Format.clock(Int(summary.durationSeconds.rounded())))"))
@@ -81,6 +80,8 @@ struct FinishSummaryView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             .navigationTitle("Summary")
+            // Opaque: Home's Start and glow don't shine through the summary.
+            .containerBackground(Color.black, for: .navigation)
         }
     }
 
@@ -96,7 +97,8 @@ struct FinishSummaryView: View {
             Label {
                 Text("Saved to Apple Health")
             } icon: {
-                Image(systemName: "checkmark").foregroundStyle(.green)
+                // Red is the heart; green stays the running work clock.
+                Image(systemName: "heart.fill").foregroundStyle(.red)
             }
             .font(.caption2)
         case .notSaved, nil:

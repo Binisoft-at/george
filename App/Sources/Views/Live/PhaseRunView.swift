@@ -4,9 +4,10 @@ import GeorgeCore
 
 /// A run of cardio phases as one live page (`LiveSegment.phases`): the phase now – its round and
 /// title, the device, load, guide and cue on one line – the heart rate against its guide, one big
-/// countdown with Pause and Skip right under it, the time so far against the planned total and
-/// what's next, then every phase with its clock time. Phases chain by themselves; the first one
-/// starts with the coach bar's primary. Skip phase and End cardio never mark anything done.
+/// countdown with Pause and Skip right under it, the time so far against the planned total (and
+/// what's next when the coach bar doesn't say it), then every phase with its clock time. Phases
+/// chain by themselves; the first one starts with the coach bar's primary. Skip phase and End
+/// cardio never mark anything done.
 struct PhaseRunView: View {
     let segment: LiveSegment
     @Environment(LiveWorkoutController.self) private var live
@@ -43,7 +44,7 @@ struct PhaseRunView: View {
                             .frame(width: size, height: size)
                         }
                         controls(isHere: isHere, shown: shown)
-                        progressLine(steps, open: open, shown: shown, at: context.date)
+                        progressLine(steps, open: open, shown: shown, isHere: isHere, at: context.date)
                     }
                 }
             } else {
@@ -149,10 +150,11 @@ struct PhaseRunView: View {
     }
 
     /// "12:03 of 35:00 · Next: Active recovery 3:00" – the time so far against the planned total,
-    /// and what follows the phase on screen.
-    private func progressLine(_ steps: [PhaseStep], open: [PhaseStep], shown: PhaseStep, at date: Date) -> some View {
+    /// and what follows the phase on screen. While the page runs the phase (`isHere`) the coach bar
+    /// already says what's next, so the line keeps only the time.
+    private func progressLine(_ steps: [PhaseStep], open: [PhaseStep], shown: PhaseStep, isHere: Bool, at date: Date) -> some View {
         var parts = ["\(Format.clock(elapsed(steps, at: date))) of \(Format.clock(steps.reduce(0) { $0 + $1.seconds }))"]
-        if let next = open.first(where: { $0.offset > shown.offset }) {
+        if !isHere, let next = open.first(where: { $0.offset > shown.offset }) {
             parts.append("Next: \(next.title) \(Format.clock(next.seconds))")
         }
         return Text(parts.joined(separator: " · "))

@@ -320,15 +320,7 @@ struct RoutineShareSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
-                    if let preview {
-                        Image(decorative: preview, scale: 2)
-                            .resizable()
-                            .scaledToFit()
-                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                            .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
-                    } else {
-                        ProgressView().frame(height: 200)
-                    }
+                    // The actions first, above the fold; the PDF's preview below them.
                     VStack(spacing: 10) {
                         if let pdf {
                             ShareLink(item: pdf, preview: SharePreview("\(template.name).pdf")) {
@@ -338,25 +330,33 @@ struct RoutineShareSheet: View {
                             }
                             .buttonStyle(.glassProminent)
                         }
+                        // Plain bars on the content, not glass: the PDF stays the one primary.
                         ShareLink(item: CSVDocument(text: store.exportCSV(for: template), name: template.name),
                                   preview: SharePreview("\(template.name).csv")) {
                             Label("Share as George File", systemImage: "square.and.arrow.up")
-                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.georgeSecondary(.rounded))
                         Button {
                             Clipboard.copy(data.text)
                             copied = true
                         } label: {
                             Label(copied ? "Copied" : "Copy as Text", systemImage: copied ? "checkmark" : "doc.on.doc")
-                                .frame(maxWidth: .infinity, minHeight: 44)
                         }
-                        .buttonStyle(.glass)
+                        .buttonStyle(.georgeSecondary(.rounded))
                     }
                     Text("The PDF works for anyone. The George file opens straight in George (iPhone, iPad, Mac) as a template.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
+                    if let preview {
+                        Image(decorative: preview, scale: 2)
+                            .resizable()
+                            .scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
+                    } else {
+                        ProgressView().frame(height: 200)
+                    }
                 }
                 .padding()
             }

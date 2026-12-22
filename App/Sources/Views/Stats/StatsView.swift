@@ -41,6 +41,15 @@ struct StatsView: View {
             case .year: return "1Y"
             }
         }
+        /// The range in words, for sentences and headers ("12 weeks"); `title` stays for the picker.
+        var spokenTitle: String {
+            switch self {
+            case .fourWeeks: return "4 weeks"
+            case .twelveWeeks: return "12 weeks"
+            case .sixMonths: return "6 months"
+            case .year: return "12 months"
+            }
+        }
     }
 
     private struct ModelKey: Hashable {
@@ -201,11 +210,11 @@ struct StatsView: View {
         } footer: {
             switch coverage {
             case .noHistory:
-                Text("First \(range.title) – comparisons start next period.")
+                Text("First \(range.spokenTitle) – comparisons start next period.")
             case .partial:
-                Text("Compared with the \(range.title) before, which is only partly logged. Working sets leave out warm-ups.")
+                Text("Compared with the \(range.spokenTitle) before, which is only partly logged. Working sets leave out warm-ups.")
             case .complete:
-                Text("Compared with the \(range.title) before. Working sets leave out warm-ups.")
+                Text("Compared with the \(range.spokenTitle) before. Working sets leave out warm-ups.")
             }
         }
     }
@@ -227,7 +236,7 @@ struct StatsView: View {
                 .buttonStyle(.plain)
             }
         } header: {
-            Text("Lifts · \(range.title)")
+            Text("Lifts · \(range.spokenTitle)")
         } footer: {
             if !model.lifts.isEmpty {
                 Text("Your most-done exercises, first session of the range against the last: estimated one-rep max for lifts with weight, total reps without, the longest hold for timed moves.")
@@ -238,7 +247,7 @@ struct StatsView: View {
     @ViewBuilder
     private func recordsSection(_ model: ProgressModel, unit: WeightUnit) -> some View {
         if !model.records.isEmpty {
-            Section("Records · \(range.title)") {
+            Section("Records · \(range.spokenTitle)") {
                 ForEach(Array(model.records.prefix(15))) { record in
                     Button {
                         if !record.exerciseKey.hasPrefix("name:") {
@@ -390,16 +399,29 @@ struct LiftTrendRow: View {
                     .monospacedDigit()
                     .lineLimit(1)
             }
+            // The name and the change share the room before the spacer gets any: one line where it
+            // fits, and the change is never cut to make it.
+            .layoutPriority(1)
             Spacer(minLength: 8)
             Sparkline(points: trend.points)
                 .frame(width: sparkWidth, height: sparkHeight)
-            Label(change.text, systemImage: change.sign > 0 ? "arrow.up.right" : (change.sign < 0 ? "arrow.down.right" : "equal"))
-                .font(.subheadline.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(change.sign > 0 ? Tone.goodText : Color.secondary)
-                .lineLimit(1)
-                .frame(minWidth: 56, alignment: .trailing)
+            // "Same" says it in words: no "=" glyph next to it.
+            Group {
+                if change.sign == 0 {
+                    Text(change.text)
+                } else {
+                    Label(change.text, systemImage: change.sign > 0 ? "arrow.up.right" : "arrow.down.right")
+                }
+            }
+            .font(.subheadline.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(change.sign > 0 ? Tone.goodText : Color.secondary)
+            .lineLimit(1)
+            .frame(minWidth: 56, alignment: .trailing)
+            .layoutPriority(1)
         }
+        // The separator runs from the row's leading edge, not from the first text the list finds.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(trend.exerciseName): \(measureTitle) \(format(trend.last)), \(change.sign == 0 ? "about the same" : change.text) over \(trend.sessions) sessions")
@@ -455,13 +477,13 @@ struct Sparkline: View {
         Chart {
             ForEach(points) { point in
                 LineMark(x: .value("Date", point.date), y: .value("Value", point.value))
-                    .foregroundStyle(Tone.accent)
+                    .foregroundStyle(Color.secondary)
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
                     .interpolationMethod(.monotone)
             }
             if let last = points.last {
                 PointMark(x: .value("Date", last.date), y: .value("Value", last.value))
-                    .foregroundStyle(Tone.accent)
+                    .foregroundStyle(Color.secondary)
                     .symbolSize(24)
             }
         }

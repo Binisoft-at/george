@@ -199,7 +199,8 @@ struct UpNextCard: View {
         let next = store.nextUpCached()
         HStack(spacing: Space.xs) {
             IconTile(symbol: "moon.zzz.fill", tint: Tone.rest, size: 20)
-            Eyebrow(text: GlanceCopy.restDay)
+            // The title says "Rest day"; the eyebrow says when, as on the other states.
+            Eyebrow(text: "Today")
         }
         titleBlock("Rest day", facts: next.map(nextText) ?? "Next: \(suggestion.name)")
         Label {
@@ -207,7 +208,7 @@ struct UpNextCard: View {
                 .foregroundStyle(.primary)
         } icon: {
             Image(systemName: "leaf.fill")
-                .foregroundStyle(Tone.calmText)
+                .foregroundStyle(Tone.rest)
         }
         .font(.coach)
         .lineLimit(2)
@@ -218,7 +219,9 @@ struct UpNextCard: View {
                     let template = store.templateForRoutine(routine, catalog: library.catalog).template
                     live.requestStart(.template(template))
                 } label: {
+                    // 30 + the style's 2 × 10 = 50 pt, the ⋯ circle's height.
                     Label(stretchTitle(routine), systemImage: "figure.flexibility")
+                        .frame(minHeight: 30)
                 }
                 .buttonStyle(.georgeSecondary(.rounded))
             } else {
@@ -431,7 +434,7 @@ struct UpNextCard: View {
                 Button {
                     showPlanWeek = true
                 } label: {
-                    Label("Plan This Week…", systemImage: "calendar.badge.plus")
+                    Label("Plan Week…", systemImage: "calendar.badge.plus")
                 }
             }
         } label: {
@@ -571,12 +574,13 @@ private enum DoneSealMemory {
 struct SavesBadge: View {
     let credits: Int
     let max: Int
+    var font: Font = .caption
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(0..<Swift.max(max, 1), id: \.self) { index in
                 Image(systemName: index < credits ? "shield.fill" : "shield")
-                    .font(.caption)
+                    .font(font)
                     .foregroundStyle(index < credits ? Color.cyan : Color.secondary.opacity(0.5))
             }
         }
@@ -586,7 +590,8 @@ struct SavesBadge: View {
 
 struct WeekDotsView: View {
     let week: CurrentWeek
-    /// Coming days: the initial of the planned workout (accent) or of the template scheduled that day.
+    /// Coming days: the initial of the planned workout (primary) or of the template scheduled that day
+    /// (secondary) – not the accent, which stays the action.
     var marks: [Date: GeorgeStore.DayMark] = [:]
     /// Tapping a scheduled (not yet planned) day plans its template.
     var onPlan: ((Date, UUID) -> Void)? = nil
@@ -614,7 +619,7 @@ struct WeekDotsView: View {
                                 if let mark {
                                     Text(mark.initial)
                                         .font(.system(size: 12, weight: .heavy, design: .rounded))
-                                        .foregroundStyle(Color.accentColor.opacity(mark.isPlanned ? 1 : 0.55))
+                                        .foregroundStyle(mark.isPlanned ? Color.primary : Color.secondary)
                                 }
                             }
                         }
@@ -660,7 +665,7 @@ struct WeekDotsView: View {
 
     private func fill(for dot: DayDot, mark: GeorgeStore.DayMark?) -> Color {
         if dot.didWorkout { return .orange }
-        if mark?.isPlanned == true { return Color.accentColor.opacity(0.16) }
+        if mark?.isPlanned == true { return Color.secondary.opacity(0.18) }
         return Color.secondary.opacity(dot.isFuture ? 0.08 : 0.18)
     }
 

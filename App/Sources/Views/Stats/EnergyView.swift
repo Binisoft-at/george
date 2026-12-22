@@ -153,13 +153,20 @@ struct EnergyView: View {
                 }
                 .padding(.vertical, Space.xxs)
             } else {
-                Label("No repeating rhythm so far – your energy doesn't follow a fixed cycle.", systemImage: "checkmark.circle")
-                    .font(.subheadline)
+                Label {
+                    Text("No repeating rhythm so far – your energy doesn't follow a fixed cycle.")
+                } icon: {
+                    Image(systemName: "waveform.path").foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
             }
         } header: {
             Text("Rhythm")
         } footer: {
+            // Wraps on the Mac too, where a footer otherwise stops at one line.
             Text("George compares your daily energy with itself shifted by 5–40 days. Only a clear match over at least two full cycles counts as a rhythm.")
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -171,12 +178,12 @@ struct EnergyView: View {
                 LabeledContent {
                     Text(symbols[best - 1])
                 } label: {
-                    Label("Best day", systemImage: "sun.max.fill")
+                    Label { Text("Best day") } icon: { Image(systemName: "sun.max.fill").foregroundStyle(.secondary) }
                 }
                 LabeledContent {
                     Text(symbols[lowest - 1])
                 } label: {
-                    Label("Lowest day", systemImage: "moon.zzz.fill")
+                    Label { Text("Lowest day") } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(.secondary) }
                 }
                 WeekdayEnergyChart(averages: insights.weekdayAverages, firstWeekday: store.calendar.firstWeekday)
                     .frame(height: 110)
@@ -202,7 +209,7 @@ struct EnergyView: View {
     private func healthSection(entries: [EnergyEntry]) -> some View {
         Section {
             Toggle(isOn: $healthSignals) {
-                Label("Use Health signals", systemImage: "heart.text.square.fill")
+                Label { Text("Use Health signals") } icon: { Image(systemName: "heart.text.square.fill").foregroundStyle(.secondary) }
             }
             .onChange(of: healthSignals) { _, on in
                 Task { await health.loadSignals() }
@@ -232,7 +239,11 @@ struct EnergyView: View {
                 }
                 if health.isAvailable {
                     Toggle(isOn: $useStateOfMind) {
-                        Label(isLoadingMoods ? "Reading moods…" : "Include moods from Health (State of Mind)", systemImage: "face.smiling")
+                        Label {
+                            Text(isLoadingMoods ? "Reading moods…" : "Include moods from Health (State of Mind)")
+                        } icon: {
+                            Image(systemName: "face.smiling").foregroundStyle(.secondary)
+                        }
                     }
                     .onChange(of: useStateOfMind) { _, on in
                         if on { Task { await loadMoods() } } else { moods = []; moodMessage = nil }
@@ -254,6 +265,8 @@ struct EnergyView: View {
             Text("Apple Health")
         } footer: {
             Text("HRV, resting heart rate and sleep from your Apple Watch say how recovered you are – George shows it in the check-in and compares it with your answers. Moods you logged in the Health app (State of Mind) can fill in days without a check-in – read when you open this page, never stored. Health data never goes to iCloud.")
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 

@@ -231,7 +231,7 @@ struct ProgramRow: View {
 }
 
 /// The active program: its whole rotation in order with the next one marked, a ▶︎ on each, and
-/// "Plan This Week".
+/// "Plan Week".
 struct ActiveProgramCard: View {
     let program: Program
     @Environment(GeorgeStore.self) private var store
@@ -287,7 +287,7 @@ struct ActiveProgramCard: View {
                 Button {
                     showPlanWeek = true
                 } label: {
-                    Label("Plan This Week", systemImage: "calendar.badge.plus")
+                    Label("Plan Week", systemImage: "calendar.badge.plus")
                 }
                 .buttonStyle(.georgeSecondary(.rounded))
             }
@@ -365,8 +365,8 @@ private struct RotationRow: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(ToastCenter.self) private var toasts
 
-    /// Where the name starts (the 28-pt place badge and its gap); the dividers start here too.
-    static let textInset: CGFloat = 40
+    /// Where the name starts (the place badge or the "Next" pill, and its gap); the dividers start here too.
+    static let textInset: CGFloat = 48
 
     var body: some View {
         let name = template.name.isEmpty ? "Untitled" : template.name

@@ -141,6 +141,31 @@ private struct WeekdayChips: View {
     var body: some View {
         // Capped, so seven chips still fit the card at the largest text sizes.
         let side = min(size, 36)
+        // Read-only: named, so the chips read as the usual days rather than a picker. Beside the
+        // chips while they fit the card; above them at large text sizes, never cut to "U…".
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                label.padding(.trailing, 2)
+                chips(side: side)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                label
+                chips(side: side)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Usual training days")
+        .accessibilityValue(spokenDays)
+    }
+
+    private var label: some View {
+        Text("Usually")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+    }
+
+    private func chips(side: CGFloat) -> some View {
         HStack(spacing: 6) {
             ForEach(order, id: \.self) { day in
                 let isOn = days.contains(day)
@@ -152,9 +177,6 @@ private struct WeekdayChips: View {
                     .background(Circle().fill(isOn ? Tone.selected : Color.primary.opacity(0.07)))
             }
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Usual training days")
-        .accessibilityValue(spokenDays)
     }
 
     private var spokenDays: String {
