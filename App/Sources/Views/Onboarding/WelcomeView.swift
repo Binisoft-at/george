@@ -170,7 +170,7 @@ struct WelcomeView: View {
         case .welcome:
             TutorialPageLayout(
                 title: "Meet George",
-                message: "Your gym buddy. Plans like Notes, trains like a coach — on iPhone, Apple Watch and Mac.",
+                message: "Your gym buddy. Plans like Notes, trains like a coach – on iPhone, Apple Watch and Mac.",
                 hint: nil
             ) {
                 WelcomeDemo()
@@ -178,7 +178,7 @@ struct WelcomeView: View {
         case .planTrain:
             TutorialPageLayout(
                 title: "Plan it, then train it",
-                message: "A program is a folder of templates — reusable workouts like UPPER or LOWER. Start one and George names today's workout, then trains with you: big check-offs, last time's weights, a rest timer that starts by itself and a voice coach. Your Apple Watch follows along.",
+                message: "A program is a folder of templates – reusable workouts like UPPER or LOWER. Start one and George names today's workout, then trains with you: big check-offs, last time's weights, a rest timer that starts by itself and a voice coach. Your Apple Watch follows along.",
                 hint: "Try it: tap a template"
             ) {
                 PlanDemo()
@@ -186,7 +186,7 @@ struct WelcomeView: View {
         case .adapt:
             TutorialPageLayout(
                 title: "Change anything, anytime",
-                message: "Machine taken? Swap the exercise. Feeling strong? Add a set. Build supersets, reorder or skip — even mid-workout — and save the changes back to the template.",
+                message: "Machine taken? Swap the exercise. Feeling strong? Add a set. Build supersets, reorder or skip – even mid-workout – and save the changes back to the template.",
                 hint: "Try it: Swap, + Set, Superset"
             ) {
                 AdaptDemo()
@@ -194,7 +194,7 @@ struct WelcomeView: View {
         case .streakAndMuscles:
             TutorialPageLayout(
                 title: "Streaks that forgive",
-                message: "Set a weekly goal, not a daily one — two good weeks earn a save that protects your streak. From the sets you log, George shows how recovered each muscle is and warns you before you train a tired one.",
+                message: "Set a weekly goal, not a daily one – two good weeks earn a save that protects your streak. From the sets you log, George shows how recovered each muscle is and warns you before you train a tired one.",
                 hint: "Try it: tap the days or a muscle"
             ) {
                 VStack(spacing: Space.s) {
@@ -298,7 +298,7 @@ struct WelcomeView: View {
                     .labelsHidden()
                     // These two skip the tour: it would otherwise open by itself at the next launch –
                     // maybe at the gym. It stays in Settings → Help & Tour.
-                    StartOption(title: "Import a plan (CSV)", subtitle: "From a spreadsheet — or ask an AI to write one", symbol: "square.and.arrow.down", isPrimary: false) {
+                    StartOption(title: "Import a plan (CSV)", subtitle: "From a spreadsheet – or ask an AI to write one", symbol: "square.and.arrow.down", isPrimary: false) {
                         TourSchedule().markSeen(GeorgeTour.catalog)
                         finish { router.showImport = true }
                     }
@@ -380,9 +380,9 @@ struct WelcomeView: View {
 
     private var goalHint: String {
         switch goal {
-        case 1: return "A gentle start — one good session a week keeps the streak alive."
+        case 1: return "A gentle start – one good session a week keeps the streak alive."
         case 2...3: return "A solid, sustainable rhythm for most people."
-        case 4...5: return "Ambitious — rest days still count as part of the plan."
+        case 4...5: return "Ambitious – rest days still count as part of the plan."
         default: return "Almost daily. Mix in mobility and easy days."
         }
     }
@@ -679,7 +679,7 @@ private struct StreakDemo: View {
                     Text("\(reached ? 3 : 2) week streak")
                         .font(.title3.weight(.bold))
                         .contentTransition(.numericText())
-                    Text(reached ? "Goal reached — streak extended!" : "\(goal - thisWeek.count) more this week")
+                    Text(reached ? "Goal reached – streak extended!" : "\(goal - thisWeek.count) more this week")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

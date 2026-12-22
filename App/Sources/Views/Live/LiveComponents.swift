@@ -15,8 +15,10 @@ struct MomentumHeader: View {
     var body: some View {
         let done = live.content.completedSets
         let total = max(1, live.content.totalSets)
+        // An interval session counts its phases, as its page and chips do.
+        let noun = live.isFlow ? "holds" : (live.content.allItems.allSatisfy { $0.phase != nil } ? "phases" : "sets")
         HStack(spacing: 10) {
-            Text("\(done) of \(live.content.totalSets) \(live.isFlow ? "holds" : "sets")")
+            Text("\(done) of \(live.content.totalSets) \(noun)")
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
@@ -35,11 +37,15 @@ struct MomentumHeader: View {
             // Stretch, yoga, mobility: no race against the clock.
             Label("Calm flow", systemImage: "leaf.fill")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Tone.rest)
+                // Teal is the rest's: the calm green, like "Easy day".
+                .foregroundStyle(Tone.goodText)
                 .fixedSize()
         } else if motivation == .full {
-            FlameBadge(pace: live.pace, intensity: live.intensity, pulse: live.completionPulse, compact: true)
-                .fixedSize()
+            // Nothing judges the pace before the first set.
+            if live.content.completedSets > 0 {
+                FlameBadge(pace: live.pace, intensity: live.intensity, pulse: live.completionPulse, compact: true)
+                    .fixedSize()
+            }
         } else if live.intensity == .calm {
             Label("Easy day", systemImage: "leaf.fill")
                 .font(.caption.weight(.semibold))
@@ -100,14 +106,16 @@ struct FlameBadge: View {
                 .symbolEffect(.breathe, options: .repeat(.periodic(2)), value: onFireStreakID)
                 .symbolEffect(.bounce, value: reduceMotion ? 0 : pulse)
                 .contentTransition(.symbolEffect(.replace))
+            // Only the flame carries the colour: orange words are the coach bar's "late", and they
+            // can't be read on a tinted pill in light mode.
             Text(text)
                 .font(.caption.weight(.bold))
-                .foregroundStyle(pace.level == .slow ? Color.secondary : Color.orange)
+                .foregroundStyle(pace.level == .slow ? Color.secondary : Color.primary)
                 .monospacedDigit()
         }
         .padding(.horizontal, 8)
         .padding(.vertical, compact ? 2 : 3)
-        .background((pace.level == .onFire ? Color.orange : Color.secondary).opacity(0.14), in: Capsule())
+        .background(Color.secondary.opacity(0.14), in: Capsule())
         .animation(.snappy, value: pace.level)
         .onChange(of: pace.onTimeStreak) {
             if pace.level == .onFire && !reduceMotion { onFireStreakID += 1 }
@@ -381,6 +389,10 @@ struct EnergyPicker: View {
                 .accessibilityAddTraits(selected == level ? .isSelected : [])
             }
         }
+        #if os(macOS)
+        // A wide window doesn't stretch the five choices into big blocks.
+        .frame(maxWidth: 440)
+        #endif
     }
 
     static func color(for level: Int) -> Color {

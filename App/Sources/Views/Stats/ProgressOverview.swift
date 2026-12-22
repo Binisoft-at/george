@@ -98,7 +98,8 @@ private struct MusclesGlanceCard: View {
         let colors = Dictionary(uniqueKeysWithValues: trained.map { ($0.group, $0.status.color) })
         // The card shows freshness, so the screen it opens does too.
         GlanceCard(title: "Muscles", item: .muscles, onOpen: { metric = .freshness }) {
-            HStack(alignment: .center, spacing: Space.m) {
+            // Top-aligned, so the figure starts where the Training card's do.
+            HStack(alignment: .top, spacing: Space.m) {
                 VStack(alignment: .leading, spacing: Space.xs) {
                     if engine == nil {
                         StatFigure(caption: "Freshness", value: "100", unit: "%")
@@ -181,14 +182,17 @@ private struct TrainingGlanceCard: View {
             let workoutsDelta = delta(Double(shown.current.workouts - shown.previous.workouts), shown) { "\(Int($0))" }
             let timeDelta = delta(shown.current.seconds - shown.previous.seconds, shown, threshold: 60) { Format.minutes($0) }
             let volumeDelta = delta(shown.current.volumeKg - shown.previous.volumeKg, shown, threshold: 1) { RowFormat.volume($0, unit: unit) }
+            // Value and unit apart, so the unit is set small like the other figures.
+            let time = DetailHero.durationFigure(seconds: shown.current.seconds, caption: "Active time")
+            let volume = DetailHero.volumeFigure(kilograms: shown.current.volumeKg, unit: unit)
             // Only the numbers wait for the history; the card's title stays readable.
             Group {
                 HStack(alignment: .top, spacing: Space.s) {
                     StatFigure(caption: "Workouts", value: "\(shown.current.workouts)", delta: workoutsDelta, size: .tile)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    StatFigure(caption: "Active time", value: Format.minutes(shown.current.seconds), delta: timeDelta, size: .tile)
+                    StatFigure(caption: time.caption, value: time.value, unit: time.unit, delta: timeDelta, size: .tile)
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    StatFigure(caption: "Volume", value: RowFormat.volume(shown.current.volumeKg, unit: unit), delta: volumeDelta, size: .tile)
+                    StatFigure(caption: volume.caption, value: volume.value, unit: volume.unit, delta: volumeDelta, size: .tile)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 GlanceMeta(text: metaLine(shown))
@@ -197,6 +201,9 @@ private struct TrainingGlanceCard: View {
                     // The card is the button: no week selection here.
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
+                Text("Workout days · last 8 weeks")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
             .redacted(reason: glance == nil ? .placeholder : [])
         }

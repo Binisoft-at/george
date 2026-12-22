@@ -9,7 +9,7 @@ import GeorgeCore
 // * **Space** – a 4-point grid. Screens breathe with `Space.section` between groups.
 // * **Radius** – four corner sizes, always continuous: small controls, tiles, cards, heroes.
 // * **Surface** – content sits on plain cards (BinisoftKit rule: no glass for content). A surface
-//   adds what a plain card lacks on a busy screen: a soft lift in light mode, a hairline in dark mode.
+//   adds what a plain card lacks on a busy screen: a hairline, and in light mode a faint contact shadow.
 // * **Type** – one role per job (`Font.glanceNumber`, `.heroTitle`, `.tileValue`, `.cardTitle`,
 //   `.meta`, `.fact`, `.coach`); numbers are SF Rounded, bold and tabular (`Metric`, `StatFigure`);
 //   small uppercase eyebrows name what a card is about; sections open with a bold title (`SectionHeader`).
@@ -121,8 +121,9 @@ private struct GroundedListBackgroundModifier: ViewModifier {
 // MARK: - Surface
 
 extension View {
-    /// A content card: the card background with continuous corners, a soft lift in light mode and a
-    /// hairline in dark mode, so cards stay distinct on the grouped background and the brand glow.
+    /// A content card: the card background with continuous corners, a contact shadow in light mode
+    /// and a hairline, so cards stay distinct on the grouped background and the brand glow. No wide
+    /// soft shadow: a List row clips it into a grey box around tile grids.
     func surface(_ cornerRadius: CGFloat = Radius.card, padding: CGFloat = 0) -> some View {
         modifier(SurfaceModifier(cornerRadius: cornerRadius, padding: padding))
     }
@@ -146,7 +147,6 @@ private struct SurfaceModifier: ViewModifier {
             .background {
                 shape
                     .fill(Ground.card)
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.06), radius: 16, x: 0, y: 6)
                     .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.03), radius: 2, x: 0, y: 1)
             }
             .overlay {
@@ -176,7 +176,7 @@ private struct HeroSurfaceModifier: ViewModifier {
                     if let symbol {
                         Image(systemName: symbol)
                             .font(.system(size: 150, weight: .bold))
-                            .foregroundStyle(tint.opacity(dark ? 0.045 : 0.06))
+                            .foregroundStyle(tint.opacity(dark ? 0.045 : 0.035))
                             .rotationEffect(.degrees(-12))
                             .offset(x: 34, y: 30)
                             .accessibilityHidden(true)

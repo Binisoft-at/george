@@ -48,19 +48,20 @@ enum LiveSeconds {
 }
 
 extension LiveWorkoutController.Lateness {
-    /// The words' colour: accent on time, orange late, red very late.
+    /// The words' colour: primary on time, orange late, red very late (the accent stays the action's).
     var textTint: Color {
         switch self {
-        case .onTime: return .accentColor
+        case .onTime: return .primary
         case .late: return Tone.cautionText
         case .veryLate: return Tone.badText
         }
     }
 
-    /// The ring's colour (a stroke, so the plain status colours).
+    /// The ring's colour (a stroke, so the plain status colours): neutral on time, never a blue ring
+    /// around the blue Start.
     var ringTint: Color {
         switch self {
-        case .onTime: return .accentColor
+        case .onTime: return Color.secondary
         case .late: return Tone.warning
         case .veryLate: return .red
         }
@@ -151,7 +152,8 @@ struct CoachBar: View {
     /// What the bar shows at one moment.
     private struct Readout {
         var eyebrow: String
-        var eyebrowTint: Color = .accentColor
+        /// Quiet by default: the bar's one accent is its primary.
+        var eyebrowTint: Color = .secondary
         /// "A2" before the name when a superset hands over to its next exercise.
         var letter: String? = nil
         var name: String
@@ -346,8 +348,8 @@ struct CoachBar: View {
     private func readout(at date: Date) -> Readout {
         let name = live.currentItem?.displayName ?? ""
         if live.isPaused {
+            // No number: the top bar holds the frozen clock.
             return Readout(eyebrow: GlanceCopy.paused, eyebrowTint: .secondary, name: name,
-                           number: Format.clock(Int(live.elapsed(at: date))), numberTint: .secondary,
                            line: (long: "Clock and rest stopped", short: "Stopped"))
         }
         if let transition = live.partTransition {
@@ -422,7 +424,8 @@ struct CoachBar: View {
             readout.line = positionLine
         } else if planned > 0 {
             let rest = Format.clock(Int(planned))
-            readout.line = (long: waiting >= 0 ? "\(label) · Over the \(rest) rest" : "\(label) · Rest \(rest) planned", short: label)
+            // Over: the ring and the number say how far – the rest it followed may not be this exercise's.
+            readout.line = (long: waiting >= 0 ? "\(label) · Over the planned rest" : "\(label) · Rest \(rest) planned", short: label)
         } else {
             readout.line = (long: label, short: label)
         }
@@ -431,7 +434,7 @@ struct CoachBar: View {
     }
 
     /// The wait against the planned rest: what's left of it (teal, like every rest), then how far
-    /// over – accent within today's slack, orange past it, red 90 s on (the spoken nudges' steps).
+    /// over – neutral within today's slack, orange past it, red 90 s on (the spoken nudges' steps).
     private func lateness(_ waiting: Double, into readout: inout Readout) {
         let planned = live.plannedRestBeforeCurrent
         if waiting < 0 {
@@ -894,10 +897,15 @@ struct LivePanelSheet: View {
             }
             .frame(width: 72, height: 72)
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.title3.weight(.bold))
-                    .lineLimit(1)
-                workoutClock
+                // "Over rest" names what the ring's "+1:37" counts.
+                TimelineView(live.tickSchedule) { context in
+                    Text(compactTitle(at: context.date))
+                        .font(.title3.weight(.bold))
+                        .lineLimit(1)
+                }
+                // Labelled, so it doesn't read like a 5-second timer. One Text: a timer laid out on its
+                // own reserves the width of its longest value and would leave a gap after the label.
+                Text("Workout \(workoutClock)")
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -906,6 +914,17 @@ struct LivePanelSheet: View {
             Spacer(minLength: 0)
         }
         .padding(.top, 4)
+    }
+
+    /// The title beside the small ring, which has no room for its caption: "Paused" for its "II",
+    /// "Over rest" once the wait runs past the planned rest.
+    private func compactTitle(at date: Date) -> String {
+        if live.isPaused { return "Paused" }
+        if live.phase == .ready, live.currentSet != nil, live.plannedRestBeforeCurrent > 0,
+           let waiting = live.waitingDelta(at: date), waiting > 0 {
+            return "Over rest"
+        }
+        return title
     }
     #endif
 
@@ -1076,7 +1095,7 @@ struct LivePanelSheet: View {
             #endif
             stat("Sets", "\(live.content.completedSets) of \(live.content.totalSets)", "checklist")
             let volume = live.content.workingVolumeKg(workoutKind: live.session?.kind)
-            if volume > 0 { stat("Volume", Format.volume(volume, unit: live.unit), "scalemass") }
+            if volume > 0 { stat("Volume", RowFormat.volume(volume, unit: live.unit), "scalemass") }
             if let reading = live.liveHeartRate(at: date) { stat("Heart rate", "\(reading.whole) bpm", "heart.fill") }
             if live.watchIsRecording, let kcal = live.watchEnergy, kcal >= 1 { stat("Active energy", "\(Int(kcal.rounded())) kcal", "bolt.heart.fill") }
         }
@@ -1153,6 +1172,8 @@ struct LivePanelPresentation: ViewModifier {
                 LivePanelSheet(onFinish: onFinish)
                     .presentationDetents([.medium, .large], selection: $detent)
                     .presentationDragIndicator(.visible)
+                    // Opaque: the page's tiles and the coach bar don't show through behind the controls.
+                    .presentationBackground(Ground.page)
             }
         #endif
     }
@@ -1169,7 +1190,7 @@ struct UpcomingList: View {
                 HStack(spacing: 12) {
                     Text(index == 0 ? "NOW" : (index == 1 ? "NEXT" : "THEN"))
                         .font(.caption2.weight(.heavy))
-                        .foregroundStyle(index == 0 ? Color.accentColor : Color.secondary)
+                        .foregroundStyle(index == 0 ? Color.primary : Color.secondary)
                         .frame(width: 40, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.item.displayName)
@@ -1182,7 +1203,8 @@ struct UpcomingList: View {
                     Spacer(minLength: 0)
                 }
                 .padding(12)
-                .background(index == 0 ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06),
+                // The NOW row a shade stronger, not the accent: that's the panel's Start.
+                .background(index == 0 ? Color.secondary.opacity(0.14) : Color.secondary.opacity(0.06),
                             in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
         }
@@ -1314,16 +1336,9 @@ struct ViewingPill: View {
             HStack(spacing: 8) {
                 Image(systemName: "eye")
                     .foregroundStyle(.secondary)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text("Just looking")
-                        .font(.caption.weight(.bold))
-                    if let item = live.currentItem {
-                        Text("Due now: \(item.name)")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
+                // One line: the coach bar right below names what's due.
+                Text("Just looking")
+                    .font(.caption.weight(.bold))
                 Spacer(minLength: 4)
                 Label("Back", systemImage: "arrow.uturn.backward")
                     .font(.caption.weight(.semibold))
@@ -1331,6 +1346,8 @@ struct ViewingPill: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
+            // One caption line: still a 44-pt target, as tall as the Undo pill.
+            .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1430,7 +1447,8 @@ struct PlanPositionChip: View {
     private var symbol: String {
         switch position {
         case .done: return "checkmark.circle.fill"
-        case .now: return "play.circle.fill"
+        // Not the play glyph: that's the Start button's.
+        case .now: return "smallcircle.filled.circle"
         case .skipped: return "arrow.uturn.backward.circle"
         case .later: return "clock"
         }
@@ -1440,7 +1458,7 @@ struct PlanPositionChip: View {
         switch position {
         // "Done" is the accent, like a done set – no green of its own.
         case .done: return .accentColor
-        case .now: return .accentColor
+        case .now: return .primary
         case .skipped: return .orange
         case .later: return .secondary
         }
@@ -1450,8 +1468,9 @@ struct PlanPositionChip: View {
 /// The set lines the coach bar and the up-next list share.
 @MainActor
 enum LiveLines {
-    /// "set 2 of 4 · 8 × 60 kg"; in a superset, circuit or interval "Round 2 of 4 · 10 × 20 kg"; a
-    /// cardio phase "Round 2 of 4 · 4:00 · Z4 · RPE 7–8" (its guide and load).
+    /// "Set 2 of 4 · 8 × 60 kg" (the final set "Set 4 of 4" – not the spoken "last set", which reads
+    /// like "last time" next to the card's "Last 8 × 60 kg"); in a superset, circuit or interval
+    /// "Round 2 of 4 · 10 × 20 kg"; a cardio phase "Round 2 of 4 · 4:00 · Z4 · RPE 7–8" (its guide and load).
     static func setLine(item: WorkoutItem, set: WorkoutSet, ref: WorkoutContent.SetRef?, live: LiveWorkoutController) -> String {
         let round = ref.flatMap { live.content.roundPosition(of: $0) }.flatMap { CoachScript.roundText($0.round, of: $0.count) }
         if item.phase != nil {
@@ -1459,7 +1478,12 @@ enum LiveLines {
             return [round, seconds > 0 ? Format.clock(seconds) : nil, live.phaseDetail(setID: set.id)]
                 .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
         }
-        let position = round ?? CoachScript.setPosition(set, in: item)
+        // Counted as the card's eyebrow counts them ("NOW · SET 4 OF 4", "NOW · DROP SET"), so the bar
+        // and the card never give one set two numbers.
+        let working = item.sets.filter { $0.kind != .warmup && $0.kind != .drop }
+        let visual: String = set.kind == .warmup ? "Warm-up set" : set.kind == .drop ? "Drop set"
+            : (working.firstIndex { $0.id == set.id }.map { working.count > 1 ? "Set \($0 + 1) of \(working.count)" : "" } ?? "")
+        let position = round ?? visual
         return [position, set.label(mode: item.mode, unit: live.unit)].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -1490,16 +1514,16 @@ enum LiveLines {
     }
 }
 
-/// "A1" on the accent: an exercise's place in a superset or circuit.
+/// "A1" on the primary colour: an exercise's place in a superset or circuit.
 struct GroupLetterCapsule: View {
     let text: String
 
     var body: some View {
         Text(text)
             .font(.caption2.weight(.heavy))
-            .foregroundStyle(.white)
+            .foregroundStyle(Tone.selectedLabel)
             .padding(.horizontal, 6)
             .padding(.vertical, 2)
-            .background(Color.accentColor, in: Capsule())
+            .background(Tone.selected, in: Capsule())
     }
 }

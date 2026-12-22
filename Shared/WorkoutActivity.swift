@@ -49,7 +49,7 @@ struct WorkoutActivityAttributes: ActivityAttributes {
         var clockStart: Date? = nil
         /// The workout clock while paused, in seconds; nil while it runs.
         var clockSeconds: Int? = nil
-        /// The saved workout ("52 min · 18 sets · 2 PRs"): the card says "Workout saved" and has no
+        /// The saved workout ("52 min · 18 sets · 2 records"): the card says "Workout saved" and has no
         /// buttons. Nil while the workout runs.
         var summary: String? = nil
         /// The state in one short line (`GlanceCopy`): "REST", "SIDE 1 OF 2", "HARD 2/4",
@@ -223,7 +223,7 @@ extension WorkoutActivityAttributes.ContentState {
         var state = allDone
         state.clockStart = nil
         state.eyebrow = nil
-        state.summary = "52 min · 17 sets · 2 PRs"
+        state.summary = "52 min · 17 sets · 2 records"
         return state
     }
 

@@ -44,7 +44,12 @@ struct StreakView: View {
                             .font(.subheadline)
                             .multilineTextAlignment(.center)
                     }
-                    WeekDotsView(week: summary.thisWeek, marks: store.dayMarks(for: summary.thisWeek))
+                    // The headline above already says how the week stands – except where it only says
+                    // what's at stake ("Streak at risk this week"): there the "1/3 days" line stays.
+                    let atStake: [CurrentWeekStatus] = [.rescueAvailable, .creditWillCover, .atRisk]
+                    WeekDotsView(week: summary.thisWeek, marks: store.dayMarks(for: summary.thisWeek),
+                                 showsProgress: atStake.contains(summary.thisWeek.status)
+                                    && MacHealth.headline(summary, store: store) == summary.headline)
                         .padding(.top, Space.xs)
                     MacHealthNote(topic: .streak)
                 }

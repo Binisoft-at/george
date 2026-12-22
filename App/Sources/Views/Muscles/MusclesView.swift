@@ -190,6 +190,11 @@ struct MusclesView: View {
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        #if os(macOS)
+        // Centred over the body map, not pinned to the leading edge of a wide window.
+        .fixedSize()
+        .frame(maxWidth: .infinity)
+        #endif
         .padding(.vertical, Space.xxs)
     }
 

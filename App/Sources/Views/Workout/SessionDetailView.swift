@@ -466,7 +466,8 @@ private struct SessionDocument: View {
             figures.append(DetailHero.volumeFigure(kilograms: volume, unit: store.unit))
         } else if let energy = store.displayEnergy(for: session) {
             // "≈318" marks an estimate, as everywhere else.
-            figures.append(DetailHero.Figure(caption: "Energy", value: energy.number, unit: "kcal"))
+            // "Calories", not "Energy": that's the daily check-in.
+            figures.append(DetailHero.Figure(caption: "Calories", value: energy.number, unit: "kcal"))
         }
         return figures
     }
@@ -900,10 +901,10 @@ private struct StatsTilesSection: View {
             if full || showsEnergy || heartRate > 0 {
                 if full {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 10)], spacing: 10) {
-                        tile("Duration", Format.minutes(session.durationSeconds), "clock")
+                        tile("Time", Format.minutes(session.durationSeconds), "clock")
                         tile("Sets", "\(session.doneSetCount)/\(session.setCount)", "checklist")
-                        if volume > 0 { tile("Volume", Format.volume(volume, unit: store.unit), "scalemass") }
-                        if showsEnergy, let energy { tile("Energy", energy.text, "bolt.heart", note: energy.isMeasured ? nil : "estimated") }
+                        if volume > 0 { tile("Volume", RowFormat.volume(volume, unit: store.unit), "scalemass") }
+                        if showsEnergy, let energy { tile("Calories", energy.text, "bolt.heart", note: energy.isMeasured ? nil : "estimated") }
                         if heartRate > 0 { tile("Avg HR", "\(Int(heartRate)) bpm", "heart") }
                         if session.effort > 0 { tile("Effort", "\(session.effort)/10", "gauge.with.dots.needle.67percent") }
                     }
@@ -915,14 +916,14 @@ private struct StatsTilesSection: View {
                         LabeledContent {
                             Text(energy.text).monospacedDigit()
                         } label: {
-                            Label { Text("Energy") } icon: { Image(systemName: "bolt.heart").foregroundStyle(.secondary) }
+                            Label { Text("Calories") } icon: { Image(systemName: "bolt.heart").foregroundStyle(Color.secondary) }
                         }
                     }
                     if heartRate > 0 {
                         LabeledContent {
                             Text("\(Int(heartRate)) bpm").monospacedDigit()
                         } label: {
-                            Label { Text("Avg heart rate") } icon: { Image(systemName: "heart").foregroundStyle(.secondary) }
+                            Label { Text("Avg heart rate") } icon: { Image(systemName: "heart").foregroundStyle(Color.secondary) }
                         }
                     }
                 }

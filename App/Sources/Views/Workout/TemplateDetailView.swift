@@ -361,10 +361,11 @@ private struct TemplateDocument: View {
         )
     }
 
-    /// Start / Plan / Log, always reachable at the bottom.
+    /// Start, always reachable at the bottom (Plan and Log: long press, or the ⋯ menu).
     private var actionBar: some View {
         GlassEffectContainer(spacing: 10) {
             HStack(spacing: 10) {
+                // ⌘↩ is the Workout menu's item ("Start UPPER" while this is shown).
                 Button {
                     // Start, Plan and Log copy the stored template: what was just typed goes with it.
                     commitEdits()
@@ -386,33 +387,20 @@ private struct TemplateDocument: View {
                             Label("Start Options…", systemImage: "slider.horizontal.3")
                         }
                     }
+                    Button {
+                        commitEdits()
+                        planDate = Date()
+                        showPlan = true
+                    } label: {
+                        Label("Plan for a Day…", systemImage: "calendar.badge.plus")
+                    }
+                    Button {
+                        commitEdits()
+                        logPast = template
+                    } label: {
+                        Label("Log Past Workout…", systemImage: "clock.arrow.circlepath")
+                    }
                 }
-                // ⌘↩ is the Workout menu's item ("Start UPPER" while this is shown).
-                Button {
-                    commitEdits()
-                    planDate = Date()
-                    showPlan = true
-                } label: {
-                    Image(systemName: "calendar.badge.plus")
-                        .font(.headline)
-                        .frame(width: 30, height: 30)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Plan for a day")
-                .help("Plan for a day")
-                Button {
-                    commitEdits()
-                    logPast = template
-                } label: {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .font(.headline)
-                        .frame(width: 30, height: 30)
-                }
-                .buttonStyle(.glass)
-                .buttonBorderShape(.circle)
-                .accessibilityLabel("Log a past workout")
-                .help("Log a past workout")
             }
             // A workout this device can't read (or a newer George wrote) isn't started or copied here.
             .disabled(!readState.isEditable)

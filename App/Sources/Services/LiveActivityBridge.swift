@@ -66,7 +66,7 @@ final class LiveActivityBridge {
         end(state, summary: nil)
     }
 
-    /// Ends the workout's activity. With a summary ("52 min · 18 sets · 2 PRs") it stays on the Lock
+    /// Ends the workout's activity. With a summary ("52 min · 18 sets · 2 records") it stays on the Lock
     /// Screen as a "Workout saved" card for 15 minutes; without one it goes at once.
     func end(_ state: WatchLiveState?, summary: String?) {
         guard isEnabled else { return }

@@ -46,7 +46,7 @@ two taps away. The architecture, the data model and the brand stay as they are.
 - Detail pages (workout, template, program) share `DetailHero`. Under a finished workout's hero there is a single
   recap, never a second hero.
 - Progress is an overview grid that pushes the full screens. Settings is an index of focused pages: Your Training
-  (the profile row on top), Training, Live Workout & Coach, Smart Trainer, Streak, Apple Health, Apple Watch,
+  (the profile row on top), Workouts, Live Workout & Coach, Smart Trainer, Streak, Apple Health, Apple Watch,
   iCloud & Backups, Appearance, Help & Tour, About & Diagnostics.
 
 ## 3. Apple Watch

@@ -101,7 +101,7 @@ struct SmartTrainerCard: View {
         let changes = recommendation.changes(unit: live.unit)
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Eyebrow(text: "Smart Trainer", symbol: "sparkles", tint: Color.accentColor)
+                Eyebrow(text: "Smart Trainer", symbol: "sparkles", tint: Color.secondary)
                 Spacer(minLength: 8)
                 if !fromCoach {
                     Text("General rule")

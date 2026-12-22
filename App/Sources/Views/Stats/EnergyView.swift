@@ -91,7 +91,7 @@ struct EnergyView: View {
                             .foregroundStyle(trend > 0 ? Tone.goodText : Tone.cautionText)
                     }
                 } header: {
-                    Text("Weekly Average")
+                    Text("Weekly average")
                 } footer: {
                     Text("\(insights.daysLogged) days with a check-in in the last 6 months.")
                 }
@@ -156,7 +156,7 @@ struct EnergyView: View {
                 Label {
                     Text("No repeating rhythm so far – your energy doesn't follow a fixed cycle.")
                 } icon: {
-                    Image(systemName: "waveform.path").foregroundStyle(.secondary)
+                    Image(systemName: "waveform.path").foregroundStyle(Color.secondary)
                 }
                 .font(.subheadline)
             }
@@ -178,12 +178,12 @@ struct EnergyView: View {
                 LabeledContent {
                     Text(symbols[best - 1])
                 } label: {
-                    Label { Text("Best day") } icon: { Image(systemName: "sun.max.fill").foregroundStyle(.secondary) }
+                    Label { Text("Best day") } icon: { Image(systemName: "sun.max.fill").foregroundStyle(Color.secondary) }
                 }
                 LabeledContent {
                     Text(symbols[lowest - 1])
                 } label: {
-                    Label { Text("Lowest day") } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(.secondary) }
+                    Label { Text("Lowest day") } icon: { Image(systemName: "moon.zzz.fill").foregroundStyle(Color.secondary) }
                 }
                 WeekdayEnergyChart(averages: insights.weekdayAverages, firstWeekday: store.calendar.firstWeekday)
                     .frame(height: 110)
@@ -209,7 +209,7 @@ struct EnergyView: View {
     private func healthSection(entries: [EnergyEntry]) -> some View {
         Section {
             Toggle(isOn: $healthSignals) {
-                Label { Text("Use Health signals") } icon: { Image(systemName: "heart.text.square.fill").foregroundStyle(.secondary) }
+                Label { Text("Use Health signals") } icon: { Image(systemName: "heart.text.square.fill").foregroundStyle(Color.secondary) }
             }
             .onChange(of: healthSignals) { _, on in
                 Task { await health.loadSignals() }
@@ -242,7 +242,7 @@ struct EnergyView: View {
                         Label {
                             Text(isLoadingMoods ? "Reading moods…" : "Include moods from Health (State of Mind)")
                         } icon: {
-                            Image(systemName: "face.smiling").foregroundStyle(.secondary)
+                            Image(systemName: "face.smiling").foregroundStyle(Color.secondary)
                         }
                     }
                     .onChange(of: useStateOfMind) { _, on in
@@ -283,7 +283,7 @@ struct EnergyView: View {
                 }
             }
         } icon: {
-            Image(systemName: symbol).foregroundStyle(.secondary)
+            Image(systemName: symbol).foregroundStyle(Color.secondary)
         }
     }
 

@@ -183,10 +183,10 @@ extension GeorgeStore {
         if week.neededDays == 0 { return "Goal met · \(week.effectiveDays) of \(week.goal) days" }
         let available = week.remainingDays - (week.workedOutToday ? 1 : 0)
         guard week.neededDays < available else { return nil }
-        let more = "\(week.neededDays) more day\(week.neededDays == 1 ? "" : "s") this week"
-        if isUnscheduledDay(in: cachedActiveProgram()) { return "Nothing scheduled today · \(more)" }
+        // The subtitle and This Week already carry the count; the hero says only why.
+        if isUnscheduledDay(in: cachedActiveProgram()) { return "Nothing scheduled today" }
         if let readiness, readiness.score < 0.7, !readiness.fatigued.isEmpty, readiness.fresher == nil {
-            return "Muscles \(Int((readiness.score * 100).rounded())) % ready · recovery is training too"
+            return "Muscles \(Int((readiness.score * 100).rounded()))% ready · recovery is training too"
         }
         return nil
     }

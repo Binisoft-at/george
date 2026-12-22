@@ -103,10 +103,12 @@ extension WorkoutContent {
     }
 
     /// The 1-based round of a set in a superset, circuit or interval and the block's round count
-    /// ("Round 2 of 4"); nil for straight sets and warm-ups.
+    /// ("Round 2 of 4"); nil for straight sets and warm-ups. A set added to one exercise adds a
+    /// round, as the board shows it, even when the block has a planned number.
     public func roundPosition(of ref: SetRef) -> (round: Int, count: Int)? {
         guard let index = roundIndex(of: ref), index >= 0 else { return nil }
-        return (index + 1, blocks[ref.blockIndex].roundCount)
+        let block = blocks[ref.blockIndex]
+        return (index + 1, max(block.rounds ?? 0, block.workingRoundCount))
     }
 
     /// The strength part was closed during the workout (every counting set done or skipped, one of

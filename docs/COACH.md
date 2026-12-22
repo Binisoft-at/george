@@ -49,7 +49,7 @@ Everything that makes live mode feel like training with a coach. Every extra can
 - **Next time starts where last time ended** (George 1.4): a new workout's sets take the weights you
   really lifted in the same sets last time – in a normal week (or a workout without a plan) they
   replace the plan's weights; a deload or test week keeps its own weights and only fills empty ones.
-  Reps stay as planned (`WorkoutContent.applyPrevious`, Settings → Training → *Start at last time's weights*).
+  Reps stay as planned (`WorkoutContent.applyPrevious`, Settings → Workouts → *Start at last time's weights*).
 - **Your best for these reps**: each working set still to do shows “🏆 Best for 8 reps: 82.5 kg”
   (“× 10” when it was done for more reps) – the heaviest weight ever done for at least the reps the set
   asks for, test weeks included; the keypad has it as a *best × 8* chip (`RepRecordIndex`).
@@ -96,7 +96,7 @@ Each set goes **ready → working → resting**:
   without Start works too: the start is then estimated from the set's typical work time. Off in
   Settings → Live Workout & Coach → *Start button*.
 - **The plan leads, swiping only looks** (v4). Swiping pages or tapping the strip shows another
-  exercise without changing what's due; a "Just looking · Due now: Bench Press · Back" pill takes
+  exercise without changing what's due; a "Just looking · Back" pill (the coach bar right below names what's due) takes
   you back, and each exercise shows where it sits: *Due now*, *Later in the plan*, *Still open –
   skipped earlier* or *Done*. Supersets go round by round (A1 → A2 → A1 …).
 - **Off plan**: tick a set of another exercise and it counts – George says so ("Off plan: Rows. Next
@@ -116,7 +116,7 @@ Each set goes **ready → working → resting**:
   (`ExerciseCatalog.alternatives`), or the whole library. Sets already done stay with the old
   exercise; the open ones move over with their reps (weights cleared). `WorkoutContent.swapRemaining`.
 - Countdowns say “Three – Two – One” one per second, each with a tap.
-- After an exercise's last set: **how fatigued are your chest, triceps?** 25 / 50 / 75 / 100 % (and,
+- After an exercise's last set: **how fatigued are your chest and triceps?** 25 / 50 / 75 / 100 % (and,
   for rep sets, reps left). The fatigue scales that exercise's muscular load (50 % neutral, 100 %
   ×1.4) – so freshness reflects how hard it really was.
 - Apple Watch: the same **Start set** button after a rest, the planned rest with the delta, and the
@@ -328,7 +328,7 @@ mode first and works out the best weights at the first weighted tick. A tick sen
 Screen one update and writes where the workout stands once (`syncLive` runs once per main-actor turn).
 Then **full screen** (v4, `FinishCelebrationView`) – on the iPhone it crossfades in the same cover
 as live mode (v9, `LiveCoverRoot`), so Today never flashes in between; the Lock Screen card turns
-into “Workout saved · 52 min · 18 sets · 2 PRs”. A moving George-blue mesh (in dark mode a warm
+into “Workout saved · 52 min · 18 sets · 2 records”. A moving George-blue mesh (in dark mode a warm
 dusk – espresso, copper, amber – with an amber ring, 1.4),
 the ring fills up, check (or trophy) springs in with confetti, the numbers count up, records light up
 in gold, the muscles worked in a warm heat ramp on a solid body (never an X-ray look), and a line that fits the workout (`FinishQuote` – written for

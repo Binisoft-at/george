@@ -194,7 +194,8 @@ struct FinishCelebrationView: View {
                 .onTapGesture { if stage < 4 { showAll() } }
             }
             .scrollIndicators(.hidden)
-            .safeAreaInset(edge: .bottom) {
+            // A bar, not an inset: the cards scroll under it with the system scroll-edge effect.
+            .safeAreaBar(edge: .bottom) {
                 if let recap, stage >= 1 {
                     // Done is the one accent; Share is clear glass beside it.
                     HStack(spacing: 12) {
@@ -213,11 +214,11 @@ struct FinishCelebrationView: View {
                     .padding(.bottom, 8)
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
-                    // A soft fade behind the buttons: the cards scrolling underneath darken away
-                    // instead of meeting a hard grey band across the gradient.
+                    // The scroll-edge effect plus a fade behind the buttons: the cards scrolling
+                    // underneath blur and darken away instead of showing through the glass.
                     .background {
-                        LinearGradient(colors: [.clear, Color.black.opacity(0.45)], startPoint: .top, endPoint: .bottom)
-                            .padding(.top, -24)
+                        LinearGradient(colors: [.clear, Color.black.opacity(0.7)], startPoint: .top, endPoint: .bottom)
+                            .padding(.top, -48)
                             .ignoresSafeArea(edges: .bottom)
                             // Reaches above the band: taps there still go to the cards underneath.
                             .allowsHitTesting(false)
@@ -327,9 +328,14 @@ struct FinishCelebrationView: View {
         let lines = Array((rising.isEmpty ? comparison.exercises : rising).prefix(3))
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("vs. last time · \(comparison.previousDate.formatted(.dateTime.day().month(.abbreviated)))", systemImage: "arrow.up.right")
-                    .font(.headline)
-                    .foregroundStyle(glow)
+                // White words (readable on the light blue), only the arrow in the glow.
+                Label {
+                    Text("vs. last time · \(comparison.previousDate.formatted(.dateTime.day().month(.abbreviated)))")
+                        .foregroundStyle(.white)
+                } icon: {
+                    Image(systemName: "arrow.up.right").foregroundStyle(glow)
+                }
+                .font(.headline)
                 Spacer()
                 Text(rising.isEmpty ? "Matched last time" : "\(comparison.up) up · \(comparison.same) same")
                     .font(.caption.weight(.semibold))
@@ -347,7 +353,7 @@ struct FinishCelebrationView: View {
                 .font(.subheadline)
             }
             if abs(comparison.volumeDelta) >= 1 {
-                Text("\(comparison.volumeDelta > 0 ? "+" : "−")\(Format.volume(abs(comparison.volumeDelta), unit: store.unit)) lifted vs. last time")
+                Text("\(comparison.volumeDelta > 0 ? "+" : "−")\(RowFormat.volume(abs(comparison.volumeDelta), unit: store.unit)) lifted vs. last time")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.7))
             }
@@ -497,28 +503,43 @@ struct FinishCelebrationView: View {
     private func stats(_ recap: WorkoutRecap) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
             statTile("Time", "clock") { Format.minutes(recap.duration * $0) }
-            statTile("Sets", "checklist") { "\(Int((Double(recap.completedSets) * $0).rounded())) / \(recap.totalSets)" }
+            statTile("Sets", "checklist") { "\(Int((Double(recap.completedSets) * $0).rounded()))/\(recap.totalSets)" }
             if recap.volumeKg > 0 {
-                statTile("Lifted", "scalemass.fill") { Format.volume(recap.volumeKg * $0, unit: recap.unit) }
+                // "2 t", as the workout's row and page say it.
+                statTile("Volume", "scalemass.fill") { countedVolume(recap, share: $0) }
             }
             if let energy = recap.energy {
-                // "≈" marks George's estimate; Watch-measured energy shows as is.
-                statTile(energy.isMeasured ? "Energy" : "Energy (est.)", "bolt.heart.fill") { energy.text(scaled: $0) }
+                // "≈" marks George's estimate; Watch-measured energy shows as is. "Calories", not
+                // "Energy": that's the daily check-in.
+                statTile(energy.isMeasured ? "Calories" : "Calories (est.)", "bolt.heart.fill") { energy.text(scaled: $0) }
             }
             if let hr = recap.averageHeartRate {
                 statTile("Avg heart rate", "heart.fill") { "\(Int(hr * $0)) bpm" }
             }
             if recap.effort > 0 {
-                statTile("Effort", "gauge.with.dots.needle.67percent") { _ in "\(recap.effort) / 10" }
+                statTile("Effort", "gauge.with.dots.needle.67percent") { _ in "\(recap.effort)/10" }
             }
         }
     }
 
+    /// The volume while it counts up, in the unit it ends in ("0.6 t" … "2 t"): never "998 kg" and
+    /// then a smaller-looking "1 t". At the end exactly what `RowFormat.volume` writes.
+    private func countedVolume(_ recap: WorkoutRecap, share: Double) -> String {
+        let total = recap.unit.fromKilograms(recap.volumeKg)
+        guard share < 1, total.isFinite, total >= 1000 else { return RowFormat.volume(recap.volumeKg * share, unit: recap.unit) }
+        let thousands = Format.number((total * max(0, share) / 100).rounded() / 10)
+        return recap.unit == .kg ? "\(thousands) t" : "\(thousands)k \(recap.unit.rawValue)"
+    }
+
     private func statTile(_ title: String, _ symbol: String, format: @escaping (Double) -> String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label(title, systemImage: symbol)
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(glow)
+            // Readable white words; the icon in the glow, the heart red.
+            Label {
+                Text(title).foregroundStyle(.white.opacity(0.85))
+            } icon: {
+                Image(systemName: symbol).foregroundStyle(symbol == "heart.fill" ? Color.red : glow)
+            }
+            .font(.caption.weight(.semibold))
             CountingText(value: counted, format: format)
                 .font(.system(.title, design: .rounded).weight(.bold))
                 .monospacedDigit()

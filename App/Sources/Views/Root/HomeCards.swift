@@ -590,11 +590,13 @@ struct SavesBadge: View {
 
 struct WeekDotsView: View {
     let week: CurrentWeek
-    /// Coming days: the initial of the planned workout (primary) or of the template scheduled that day
-    /// (secondary) – not the accent, which stays the action.
+    /// Coming days: a dot for a planned workout (primary) or a scheduled template (secondary) – not
+    /// the accent, which stays the action.
     var marks: [Date: GeorgeStore.DayMark] = [:]
     /// Tapping a scheduled (not yet planned) day plans its template.
     var onPlan: ((Date, UUID) -> Void)? = nil
+    /// The "2/3 days this week" line with its flame bar (off where a headline says it already).
+    var showsProgress = true
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s) {
@@ -617,9 +619,9 @@ struct WeekDotsView: View {
                                 Circle()
                                     .fill(fill(for: dot, mark: mark))
                                 if let mark {
-                                    Text(mark.initial)
-                                        .font(.system(size: 12, weight: .heavy, design: .rounded))
-                                        .foregroundStyle(mark.isPlanned ? Color.primary : Color.secondary)
+                                    Circle()
+                                        .fill(mark.isPlanned ? Color.primary : Color.secondary)
+                                        .frame(width: 6, height: 6)
                                 }
                             }
                         }
@@ -643,22 +645,24 @@ struct WeekDotsView: View {
                     .accessibilityLabel(accessibilityText(for: dot, mark: mark))
                 }
             }
-            HStack(spacing: Space.s) {
-                Text("\(week.effectiveDays)/\(week.goal) days this week")
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                Spacer(minLength: 0)
-                // The week's goal as a slim flame bar.
-                Capsule()
-                    .fill(Color.secondary.opacity(0.16))
-                    .frame(width: 96, height: 6)
-                    .overlay(alignment: .leading) {
-                        Capsule()
-                            .fill(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .leading, endPoint: .trailing))
-                            .frame(width: 96 * min(1, max(0, week.progress)), height: 6)
-                    }
-                    .accessibilityHidden(true)
+            if showsProgress {
+                HStack(spacing: Space.s) {
+                    Text("\(week.effectiveDays)/\(week.goal) days this week")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    // The week's goal as a slim flame bar.
+                    Capsule()
+                        .fill(Color.secondary.opacity(0.16))
+                        .frame(width: 96, height: 6)
+                        .overlay(alignment: .leading) {
+                            Capsule()
+                                .fill(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .leading, endPoint: .trailing))
+                                .frame(width: 96 * min(1, max(0, week.progress)), height: 6)
+                        }
+                        .accessibilityHidden(true)
+                }
             }
         }
     }

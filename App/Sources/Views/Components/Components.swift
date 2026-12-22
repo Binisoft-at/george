@@ -294,7 +294,8 @@ struct StatFigure: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Eyebrow(text: caption)
-            HStack(alignment: .firstTextBaseline, spacing: 4) {
+            // "89%": a percent sits close to its number, as English writes it.
+            HStack(alignment: .firstTextBaseline, spacing: unit == "%" ? 1 : 4) {
                 Text(value)
                     .font(numeral)
                     // Large numerals (34 pt and up) set a little tighter, as the system's large titles do.
@@ -348,7 +349,7 @@ struct DayCell: View {
         case done
         /// A planned workout: a ring in its colour around its initial.
         case planned(tint: Color, initial: String)
-        /// A template scheduled on that weekday, not planned yet.
+        /// A template scheduled on that weekday, not planned yet: a quiet grey ring around its initial.
         case scheduled(initial: String)
         /// A planned workout that wasn't done.
         case missed
@@ -417,7 +418,8 @@ struct DayCell: View {
             .padding(.vertical, 6)
             .frame(minWidth: 44, maxWidth: .infinity, minHeight: 64)
             .background {
-                if model.isSelected {
+                // Today's inverted date already marks it, so the capsule only shows when another day is picked.
+                if model.isSelected && !model.isToday {
                     // A slim pill, centred: wide columns (Mac) don't turn it into a disc.
                     if let selectionNamespace {
                         Capsule().fill(Ground.raised)
@@ -454,9 +456,13 @@ struct DayCell: View {
                     .foregroundStyle(.primary)
             }
         case .scheduled(let initial):
-            Text(initial)
-                .font(.system(size: markSize * 0.46, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
+            // A quiet solid ring: something here, not planned yet (planned has a coloured ring, missed a dashed one).
+            ZStack {
+                Circle().strokeBorder(Color.secondary.opacity(0.35), lineWidth: 1.5)
+                Text(initial)
+                    .font(.system(size: markSize * 0.46, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
         case .missed:
             ZStack(alignment: .topTrailing) {
                 Circle().strokeBorder(Color.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))

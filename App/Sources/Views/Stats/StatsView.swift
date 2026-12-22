@@ -202,8 +202,8 @@ struct StatsView: View {
                 // Done sets without warm-ups (stretches and holds included) – not the hard sets of Muscles.
                 StatTile(title: "Working sets", value: "\(now.sets)", symbol: "checklist",
                          delta: compares ? StatDelta(Double(now.sets - before.sets), partial: partial, format: { "\(Int($0))" }) : nil)
-                StatTile(title: "Volume", value: Format.volume(now.volumeKg, unit: unit), symbol: "scalemass",
-                         delta: compares ? StatDelta(now.volumeKg - before.volumeKg, partial: partial, threshold: 1, format: { Format.volume($0, unit: unit) }) : nil)
+                StatTile(title: "Volume", value: RowFormat.volume(now.volumeKg, unit: unit), symbol: "scalemass",
+                         delta: compares ? StatDelta(now.volumeKg - before.volumeKg, partial: partial, threshold: 1, format: { RowFormat.volume($0, unit: unit) }) : nil)
             }
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
@@ -517,7 +517,8 @@ struct WorkoutDaysChart: View {
     private func fill(_ state: WeekGoalState) -> Color {
         switch state {
         case .reached: return Tone.accent
-        case .below: return Tone.accent.opacity(0.4)
+        // Light below the goal, but still 3:1 on the warm dark card.
+        case .below: return Color.dynamic(light: "#ABCBFF", dark: "#2F64B5")
         case .onBreak: return Color.gray.opacity(0.5)
         }
     }
@@ -533,6 +534,8 @@ struct WorkoutDaysChart: View {
 
     var body: some View {
         let distinctGoals = Set(weeks.map { goal(of: $0) })
+        // The mini chart scales to its weeks, so the bars fill the card instead of a 7-day scale's empty top.
+        let top = compact ? max(weeks.map(\.effectiveDays).max() ?? 0, distinctGoals.max() ?? 0) + 1 : 7
         Chart {
             ForEach(weeks) { week in
                 // Days as the streak counts them (a rescue workout counts double).
@@ -569,7 +572,7 @@ struct WorkoutDaysChart: View {
                     }
             }
         }
-        .chartYScale(domain: 0...7)
+        .chartYScale(domain: 0...top)
         .chartYAxis {
             AxisMarks(values: [0, 2, 4, 6]) { _ in
                 AxisGridLine().foregroundStyle(Color.secondary.opacity(0.2))

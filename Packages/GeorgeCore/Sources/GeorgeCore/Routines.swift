@@ -79,7 +79,7 @@ public enum RoutineLibrary {
             .init("Frog Pose", hold: 45), .init("Garland Pose", hold: 45), .init("Bound Angle Pose", hold: 45),
             .init("Happy Baby Pose", hold: 45), .init("Reclined Pigeon Pose", hold: 45),
         ]),
-        Routine(id: "sun-salutations", name: "Sun Salutation Flow", subtitle: "Ten minutes of yoga flow", kind: .yoga, symbol: "sun.max", entries: [
+        Routine(id: "sun-salutations", name: "Sun Salutation Flow", subtitle: "Full body, with the breath", kind: .yoga, symbol: "sun.max", entries: [
             .init("Mountain Pose", hold: 30), .init("Sun Salutation A", sets: 3, hold: 60), .init("Sun Salutation B", sets: 2, hold: 90),
             .init("Warrior II", hold: 30), .init("Triangle Pose", hold: 30), .init("Downward-Facing Dog", hold: 45),
             .init("Child's Pose", hold: 45), .init("Corpse Pose", hold: 120),

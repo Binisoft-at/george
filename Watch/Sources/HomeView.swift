@@ -236,9 +236,9 @@ struct HomeView: View {
         }
     }
 
-    /// Black with a faint wash of the accent: the card carries the colour.
+    /// Black with a faint neutral wash: the card carries the colour.
     private var background: LinearGradient {
-        LinearGradient(colors: [Color.accentColor.opacity(0.15), Color.black], startPoint: .top, endPoint: .bottom)
+        LinearGradient(colors: [Color.white.opacity(0.08), Color.black], startPoint: .top, endPoint: .bottom)
     }
 
     /// The 3-2-1 before a start (it replaces the old confirmation); a summary still up closes first.
@@ -362,9 +362,9 @@ private struct NextWorkoutCard: View {
                     .minimumScaleFactor(0.8)
             }
             Text(target.title)
-                .font(.title3.bold())
+                .watchFont(.hero, design: .default)
                 .lineLimit(2)
-                .fixedSize(horizontal: false, vertical: true)
+                .minimumScaleFactor(0.7)
             if !target.detail.isEmpty {
                 Text(target.detail)
                     .font(.footnote)
@@ -443,6 +443,8 @@ private struct StartCountdownView: View {
                     Button("Cancel", systemImage: "xmark", action: onCancel)
                 }
             }
+            // Opaque: Home's Start and glow don't shine through the countdown.
+            .containerBackground(Color.black, for: .navigation)
         }
         .task {
             // Gone (Cancel) mid-count: the sleep ends early and nothing starts.

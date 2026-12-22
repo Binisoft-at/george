@@ -450,6 +450,7 @@ struct ShareCardSheet: View {
                     Text("Only what's on the picture is shared – no account, no link to your data.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
                 }
                 .padding()
             }
@@ -541,25 +542,36 @@ struct RecapOverviewSection: View {
     /// the page's own hero it names what the recap holds instead: the hero already has time, sets
     /// and volume. Share is in the page's toolbar: no accent fill on a finished workout.
     private func compact(_ recap: WorkoutRecap) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: recap.records.isEmpty ? "checkmark.seal.fill" : "trophy.fill")
-                .font(.title3)
-                .foregroundStyle(recap.records.isEmpty ? BrandPalette.blue : BrandPalette.gold)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(belowHero ? detailLine(recap) : summaryLine(recap))
-                    .font(.subheadline.weight(.semibold))
-                    .monospacedDigit()
-                    .lineLimit(2)
-                Button(showsRecap ? "Hide recap" : "Show recap") {
-                    withAnimation(.snappy) { showsRecap.toggle() }
+        Button {
+            withAnimation(.snappy) { showsRecap.toggle() }
+        } label: {
+            HStack(spacing: 12) {
+                // The workout's own colour for the done seal: the one accent stays for actions.
+                Image(systemName: recap.records.isEmpty ? "checkmark.seal.fill" : "trophy.fill")
+                    .font(.title3)
+                    .foregroundStyle(recap.records.isEmpty ? Color(hex: session.displayColorHex) : BrandPalette.gold)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(belowHero ? detailLine(recap) : summaryLine(recap))
+                        .font(.subheadline.weight(.semibold))
+                        .monospacedDigit()
+                        .lineLimit(2)
+                    Text(showsRecap ? "Hide recap" : "Show recap")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
-                .font(.caption)
-                .buttonStyle(.borderless)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(showsRecap ? 0 : -90))
+                    .accessibilityHidden(true)
             }
-            Spacer(minLength: 0)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .padding(.vertical, 2)
+        .buttonStyle(.plain)
+        .accessibilityHint(showsRecap ? "Hides the recap" : "Shows the recap")
     }
 
     /// What the recap adds below the page's own hero: the muscle map and the records.

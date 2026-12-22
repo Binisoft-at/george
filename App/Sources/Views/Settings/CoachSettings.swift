@@ -152,7 +152,7 @@ struct VoiceSettingsView: View {
         GroundedForm {
             Section {
                 Toggle(isOn: $voice) {
-                    Label { Text("Voice coach") } icon: { Image(systemName: "waveform").foregroundStyle(.secondary) }
+                    Label { Text("Voice coach") } icon: { Image(systemName: "waveform").foregroundStyle(Color.secondary) }
                 }
                 if voice {
                     Picker("Voice", selection: $engineRaw) {
@@ -165,12 +165,12 @@ struct VoiceSettingsView: View {
                     }
                 }
             } footer: {
-                Text("Mute it for one workout with the speaker button in live mode (⋯ or the panel).")
+                Text("To mute it for one workout, tap the speaker button in live mode – in the ⋯ menu or the panel.")
             }
 
             if voice {
                 Section {
-                    // A plain row like Voice and Installed voice: without an icon, "Headphones & speaker"
+                    // A plain row like Voice and iPhone voice: without an icon, "Headphones & speaker"
                     // stays on one line beside the label on a 6.1" iPhone.
                     Picker("Speak through", selection: $routeRaw) {
                         ForEach(VoiceRoute.allCases) { Text($0.title).tag($0.rawValue) }
@@ -209,13 +209,13 @@ struct VoiceSettingsView: View {
                     Picker(selection: $musicRaw) {
                         ForEach(MusicMode.allCases) { Text($0.title).tag($0.rawValue) }
                     } label: {
-                        Label { Text("Music") } icon: { Image(systemName: "music.note").foregroundStyle(.secondary) }
+                        Label { Text("Music") } icon: { Image(systemName: "music.note").foregroundStyle(Color.secondary) }
                     }
                     VStack(alignment: .leading) {
                         LabeledContent {
                             Text("\(Int((volume * 100).rounded())) %").monospacedDigit()
                         } label: {
-                            Label { Text("Voice volume") } icon: { Image(systemName: "speaker.wave.2").foregroundStyle(.secondary) }
+                            Label { Text("Voice volume") } icon: { Image(systemName: "speaker.wave.2").foregroundStyle(Color.secondary) }
                         }
                         Slider(value: $volume, in: 0.3...1, onEditingChanged: { editing in
                             if !editing { VoiceCoach.shared.preview(sample) }
@@ -225,7 +225,7 @@ struct VoiceSettingsView: View {
                         LabeledContent {
                             Text(String(format: "%.2f×", rate)).monospacedDigit()
                         } label: {
-                            Label { Text("Speed") } icon: { Image(systemName: "hare").foregroundStyle(.secondary) }
+                            Label { Text("Speed") } icon: { Image(systemName: "hare").foregroundStyle(Color.secondary) }
                         }
                         Slider(value: $rate, in: 0.85...1.25, onEditingChanged: { editing in
                             if !editing { VoiceCoach.shared.preview(sample) }
@@ -239,7 +239,7 @@ struct VoiceSettingsView: View {
 
                 Section {
                     Toggle(isOn: $background) {
-                        Label { Text("Keep coaching when the phone is locked") } icon: { Image(systemName: "lock.iphone").foregroundStyle(.secondary) }
+                        Label { Text("Keep coaching when the phone is locked") } icon: { Image(systemName: "lock.iphone").foregroundStyle(Color.secondary) }
                     }
                 } footer: {
                     Text("With the screen locked, George keeps the workout running on the iPhone (an Apple Health workout session – nothing extra is saved), so the voice keeps coming. If iOS still pauses George, the end of a rest is spoken by the notification instead.")
@@ -255,14 +255,14 @@ struct VoiceSettingsView: View {
     private var systemSection: some View {
         let installed = VoiceSettings.englishVoices()
         Section {
-            Picker("Installed voice", selection: $systemVoiceID) {
+            // Named after the engine picked above ("Voice · iPhone voice"): its detail, not a second
+            // voice. No header: it would only repeat the row's label.
+            Picker("iPhone voice", selection: $systemVoiceID) {
                 Text("Best installed").tag("")
                 ForEach(installed, id: \.identifier) { voice in
                     Text("\(voice.name) · \(VoiceSettings.qualityLabel(voice))\(voice.gender == .male ? " · male" : "")").tag(voice.identifier)
                 }
             }
-        } header: {
-            Text("Voice quality")
         } footer: {
             Text("For a natural voice, download a Premium one: iPhone Settings → Accessibility → Spoken Content → Voices → English – e.g. “Evan (Premium)” or “Nathan (Premium)”. George picks the best installed voice by itself.")
         }

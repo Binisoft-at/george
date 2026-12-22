@@ -82,9 +82,10 @@ struct PhaseRunView: View {
         let item = live.content.item(at: step.ref)
         let set = live.content.set(at: step.ref)
         return VStack(spacing: 4) {
+            // Quiet: the accent is the coach bar's Start/Done.
             Text((CoachScript.roundText(step.round, of: step.roundCount) ?? "Cardio").uppercased())
                 .font(.caption.weight(.heavy))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.secondary)
             Text(step.title)
                 .font(.title.weight(.bold))
                 .multilineTextAlignment(.center)

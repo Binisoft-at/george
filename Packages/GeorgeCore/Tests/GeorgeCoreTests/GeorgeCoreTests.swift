@@ -767,7 +767,7 @@ final class V2Tests: XCTestCase {
         XCTAssertEqual(tired?.score, -3)
         XCTAssertEqual(tired?.suggestedIntensity, .calm)
         XCTAssertEqual(tired?.suggestedEnergy, 1)
-        XCTAssertEqual(tired?.summary, "HRV 20 % below your usual · resting HR +6 · 5.5 h sleep")
+        XCTAssertEqual(tired?.summary, "HRV −20 % · resting HR +6 · 5.5 h sleep")
 
         signals[signals.count - 1] = DailyHealthSignal(day: today, hrvMs: 70, restingHeartRate: 51, sleepHours: 8)
         XCTAssertEqual(BodyReadiness.evaluate(signals, now: today, calendar: calendar)?.suggestedIntensity, .hype)

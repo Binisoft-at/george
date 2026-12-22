@@ -31,20 +31,20 @@ struct WorkoutCreateSheet: View {
                 VStack(alignment: .leading, spacing: Space.l) {
                     startGroup
                     CreateGroup(title: "Plan") {
-                        CreateRow(title: "Plan a Workout…", subtitle: "Put a template on a day", symbol: "calendar.badge.plus", pushes: true) {
+                        CreateRow(title: "Plan a Workout", subtitle: "Put a template on a day", symbol: "calendar.badge.clock", pushes: true) {
                             path.append(.plan)
                         }
                         CreateDivider()
-                        CreateRow(title: "Plan Week", subtitle: "Your templates on the coming days", symbol: "calendar") {
+                        CreateRow(title: "Plan Week", subtitle: "Your templates on the coming days", symbol: "calendar.badge.plus") {
                             showPlanWeek = true
                         }
                     }
                     CreateGroup(title: "Log") {
-                        CreateRow(title: "Past Workout…", subtitle: "Something you already did", symbol: "clock.arrow.circlepath", pushes: true) {
+                        CreateRow(title: "Past Workout", subtitle: "Something you already did", symbol: "clock.arrow.circlepath", pushes: true) {
                             path.append(.logPast)
                         }
                         CreateDivider()
-                        CreateRow(title: "Activity – just the time…", subtitle: "Tennis, a run, a class", symbol: "figure.tennis", pushes: true) {
+                        CreateRow(title: "Activity – just the time", subtitle: "Tennis, a run, a class", symbol: "figure.tennis", pushes: true) {
                             path.append(.logActivity)
                         }
                     }
@@ -160,7 +160,7 @@ struct WorkoutCreateSheet: View {
                 router.afterDismiss { live.requestStart(.empty(program: program, kind: nil, rescue: false)) }
             }
             CreateDivider()
-            CreateRow(title: "From a Template…", subtitle: "Any template, from any program", symbol: "square.stack.3d.up", pushes: true) {
+            CreateRow(title: "From a Template", subtitle: "Any template, from any program", symbol: "square.stack.3d.up", pushes: true) {
                 path.append(.start)
             }
         }

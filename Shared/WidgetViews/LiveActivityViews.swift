@@ -101,7 +101,7 @@ struct WorkoutLockScreenView: View {
                 Spacer(minLength: 8)
                 LiveCountdown(state: state, isStale: isStale, style: .large)
             }
-            LiveProgress(state: state)
+            LiveProgress(state: state, tint: attributes.tint)
             LiveActivityButtons(state: state, isStale: isStale, showsFinish: true)
         }
         .padding(16)
@@ -189,7 +189,7 @@ struct WorkoutSmallView: View {
                 if !countdownRuns {
                     // No countdown to read: how far the workout is.
                     ProgressView(value: state.workoutProgress)
-                        .tint(WidgetStyle.accent)
+                        .tint(attributes.tint)
                         .frame(height: 3)
                         .padding(.top, 3)
                         .accessibilityLabel("\(state.completedSets) of \(state.totalSets) sets done")
@@ -398,14 +398,16 @@ struct LiveCountdown: View {
     }
 }
 
-/// The workout's progress as a bar with "6/17".
+/// The workout's progress as a bar with "6/17", in the workout's own colour (the accent stays for
+/// the button below it).
 struct LiveProgress: View {
     let state: WorkoutActivityAttributes.ContentState
+    let tint: Color
 
     var body: some View {
         HStack(spacing: 8) {
             ProgressView(value: state.workoutProgress)
-                .tint(WidgetStyle.accent)
+                .tint(tint)
             Text("\(state.completedSets)/\(state.totalSets)")
                 .font(.caption.weight(.semibold))
                 .monospacedDigit()

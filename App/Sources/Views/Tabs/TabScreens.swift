@@ -111,7 +111,7 @@ struct PlansView: View {
                     }
                 }
             } footer: {
-                Text("A program is a folder of templates (your reusable workouts). The active program drives “Up next”.")
+                Text("A program is a folder of templates (your reusable workouts). The active program decides what Today suggests next.")
             }
 
             Section("Library") {

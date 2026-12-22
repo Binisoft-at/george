@@ -123,13 +123,15 @@ struct LiveWorkoutView: View {
         }
         .sheet(item: $dropRequest) { request in
             DropWeightSheet(request: request)
-                .presentationDetents([.fraction(0.8), .large])
+                .presentationDetents([.height(560), .large])
                 // Opaque: the page's tiles and the coach bar don't show through behind the choices.
                 .presentationBackground(Ground.page)
         }
         .sheet(item: $swapItem) { wrapper in
             LiveSwapSheet(itemID: wrapper.id)
                 .presentationDetents([.medium, .large])
+                // Opaque: the page's tiles and the coach bar don't show through.
+                .presentationBackground(Ground.page)
         }
         // Pace & Controls: a sheet on iPhone/iPad, a column next to live mode on the Mac.
         .modifier(LivePanelPresentation(onFinish: {
@@ -386,7 +388,7 @@ struct LiveWorkoutView: View {
             Button { showEditor = true } label: { Label("Edit Workout", systemImage: "list.bullet.rectangle") }
             Button { showReorder = true } label: { Label("Reorder Exercises", systemImage: "arrow.up.arrow.down") }
             if let item = live.currentItem, canAddWarmups(item) {
-                Button { live.addWarmups(to: item.id) } label: { Label("Add Warm-up Sets", systemImage: "flame") }
+                Button { live.addWarmups(to: item.id) } label: { Label("Add Warm-up Sets", systemImage: "thermometer.medium") }
             }
             Menu {
                 ForEach([30, 60, 90, 120, 180], id: \.self) { seconds in
@@ -461,11 +463,11 @@ struct LiveWorkoutView: View {
                         ScrollView {
                             LiveSegmentPage(segment: page.segment, letter: groupLetter(for:), onFinish: { live.showFinishSheet = true })
                                 .padding(.horizontal)
-                                // At rest the page starts below the 24-pt top fade (exercise and superset
+                                // At rest the page starts below the 40-pt top fade (exercise and superset
                                 // cards add 10 pt of their own, a cardio run's eyebrow doesn't); at its end
                                 // it clears the bottom one.
-                                .padding(.top, page.segment.isPhases ? 24 : 16)
-                                .padding(.bottom, 24)
+                                .padding(.top, page.segment.isPhases ? 40 : 32)
+                                .padding(.bottom, 40)
                         }
                         .scrollIndicators(.hidden)
                         .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.y + $0.contentInsets.top }) { old, new in
@@ -482,14 +484,21 @@ struct LiveWorkoutView: View {
                         .mask {
                             VStack(spacing: 0) {
                                 LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
-                                    .frame(height: 24)
+                                    .frame(height: 40)
                                 Color.black
                                 LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                    .frame(height: 20)
+                                    .frame(height: 36)
                             }
                         }
                         .onAppear { scrollToCurrent(in: page.segment, proxy: proxy, animated: false) }
                         .onChange(of: live.currentSet?.id) { _, _ in scrollToCurrent(in: page.segment, proxy: proxy, animated: true) }
+                        // A notice that grows the bottom panel after the scroll (feedback, check-in) would
+                        // cover the due set: scroll again, on the shown page and never during the user's drag.
+                        .onChange(of: bottomHeight) { old, new in
+                            if new > old, page.id == focusedID, !scrollTracker.userScrolling {
+                                scrollToCurrent(in: page.segment, proxy: proxy, animated: true)
+                            }
+                        }
                     }
                     .tag(Optional(page.id))
                 }
@@ -549,8 +558,9 @@ struct LiveWorkoutView: View {
     private func sidebarRow(_ item: WorkoutItem) -> some View {
         let isNow = item.id == live.currentItem?.id
         return HStack {
-            Image(systemName: item.isComplete ? "checkmark.circle.fill" : (isNow ? "play.circle.fill" : "circle"))
-                .foregroundStyle(item.isComplete || isNow ? Color.accentColor : Color.secondary)
+            // Done is the accent; the due exercise a quiet filled dot, not the Start button's play glyph.
+            Image(systemName: item.isComplete ? "checkmark.circle.fill" : (isNow ? "smallcircle.filled.circle" : "circle"))
+                .foregroundStyle(item.isComplete ? Color.accentColor : (isNow ? Color.primary : Color.secondary))
             Text(item.displayName).lineLimit(1)
             Spacer()
             Text("\(item.completedSets)/\(item.sets.count)").foregroundStyle(.secondary).monospacedDigit()
@@ -869,7 +879,11 @@ struct LiveExerciseCard: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    PlanPositionChip(position: live.planPosition(of: item))
+                    // The due set's eyebrow and the coach bar already say "now": the chip only marks
+                    // done, skipped or later exercises.
+                    if live.planPosition(of: item) != .now {
+                        PlanPositionChip(position: live.planPosition(of: item))
+                    }
                     Spacer()
                     if !item.isComplete {
                         // A capsule beside the position chip: a full-width bar would push the chip.
@@ -1019,7 +1033,7 @@ struct TutorialRow: View {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text("\(index + 1)")
                                 .font(.caption.weight(.bold))
-                                .foregroundStyle(Color.accentColor)
+                                .foregroundStyle(.secondary)
                                 .frame(minWidth: 18)
                             Text(step)
                                 .font(.callout)
@@ -1029,7 +1043,8 @@ struct TutorialRow: View {
                 }
                 .padding(Space.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                // Quiet like the stretches' HowToCard: the accent is the coach bar's Start.
+                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -1189,11 +1204,13 @@ struct LiveSetRow: View {
                 SetStateBadge(index: item.displayIndex(of: set), isDone: set.isDone, isCurrent: isCurrent)
                 VStack(alignment: .leading, spacing: 2) {
                     if isDue {
-                        // The due set's numbers are the tiles below – said once, not here too.
-                        Text(LiveLines.nowEyebrow(item: item, set: set))
+                        // The due set's numbers are the tiles below – said once, not here too. During the
+                        // rest it is what's up next, as the coach bar says, not "now".
+                        let eyebrow = LiveLines.nowEyebrow(item: item, set: set)
+                        Text(live.phase == .resting ? eyebrow.replacingOccurrences(of: "NOW", with: GlanceCopy.upNext) : eyebrow)
                             .font(.caption2.weight(.heavy))
                             .tracking(1)
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(live.phase == .resting ? Color.secondary : Color.primary)
                         dueMeta
                     } else {
                         Text(set.label(mode: item.mode, unit: live.unit))
@@ -1231,7 +1248,10 @@ struct LiveSetRow: View {
                 if item.mode == .time {
                     TimedSetDial(item: item, set: set)
                 }
-                ValueTiles(item: item, set: set)
+                // While a hold runs its dial is the hero: the target tile steps back until it ends.
+                if !(item.mode == .time && live.phase == .working && live.timedSetEndsAt != nil) {
+                    ValueTiles(item: item, set: set)
+                }
                 if let plates = plateText {
                     // Orange when the plates at hand can't make up the weight ("≈ 60 kg").
                     Label(plates, systemImage: "circle.grid.2x1")
@@ -1254,15 +1274,16 @@ struct LiveSetRow: View {
         .padding(.vertical, set.isDone ? 0 : 12)
         .frame(minHeight: set.isDone ? 44 : nil)
         .background {
-            // The set that's due is lifted off the page: the card colour, an accent ring and a soft
-            // accent glow; done sets keep a light accent wash, open ones stay quiet.
+            // The set that's due is lifted off the page: the card colour, a quiet outline and a soft
+            // shadow (the accent stays the Start button's); done sets keep a light accent wash, open ones
+            // stay quiet.
             RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
                 .fill(isCurrent && !set.isDone ? AnyShapeStyle(Ground.card) : AnyShapeStyle(rowFill))
-                .shadow(color: isCurrent && !set.isDone ? Color.accentColor.opacity(0.22) : .clear, radius: 14, x: 0, y: 6)
+                .shadow(color: isCurrent && !set.isDone ? Color.black.opacity(0.12) : .clear, radius: 14, x: 0, y: 6)
         }
         .overlay(
             RoundedRectangle(cornerRadius: Radius.tile, style: .continuous)
-                .strokeBorder(isCurrent && !set.isDone ? Color.accentColor.opacity(0.85) : Color.clear, lineWidth: 2)
+                .strokeBorder(isCurrent && !set.isDone ? Color.primary.opacity(0.25) : Color.clear, lineWidth: 1.5)
         )
         .contentShape(Rectangle())
         .contextMenu {
@@ -1383,19 +1404,15 @@ struct SetStateBadge: View {
 
     var body: some View {
         ZStack {
+            // Done is the accent; the due set is the inverted disc, like the strip's due chip.
             Circle()
-                .fill(isDone ? Color.accentColor.opacity(0.14) : (isCurrent ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.12)))
+                .fill(isDone ? Color.accentColor.opacity(0.14) : (isCurrent ? Tone.selected : Color.secondary.opacity(0.12)))
             Text(index)
                 .font(.headline)
                 .monospacedDigit()
-                .foregroundStyle(isDone || isCurrent ? Color.accentColor : Color.secondary)
+                .foregroundStyle(isDone ? Color.accentColor : (isCurrent ? Tone.selectedLabel : Color.secondary))
         }
         .frame(width: 34, height: 34)
-        .overlay {
-            if isCurrent && !isDone {
-                Circle().strokeBorder(Color.accentColor, lineWidth: 2).padding(-3)
-            }
-        }
         .accessibilityHidden(true)
     }
 }
@@ -1706,7 +1723,8 @@ struct ValueTile: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Color.accentColor)
+        // The steppers are quiet: the accent is the Start/Done button's.
+        .foregroundStyle(Color.primary)
         .buttonRepeatBehavior(.enabled)
     }
 }
@@ -2103,10 +2121,11 @@ struct SupersetCell: View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 0) {
                 if isCurrent && !set.isDone {
-                    Text("NOW")
+                    // During the rest it's what's up next, as on a straight set's card and the coach bar.
+                    Text(live.phase == .resting ? GlanceCopy.upNext : "NOW")
                         .font(.caption2.weight(.heavy))
                         .tracking(1)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(live.phase == .resting ? Color.secondary : Color.primary)
                 }
                 Text(set.label(mode: item.mode, unit: live.unit))
                     .font(.subheadline.weight(isCurrent ? .bold : .medium))
@@ -2145,13 +2164,15 @@ struct SupersetCell: View {
         }
         .padding(.horizontal, 10)
         .frame(maxWidth: .infinity, minHeight: 56)
+        // The due cell is the card colour with a quiet outline, like a straight set's: the accent is
+        // Start's and the done ticks'.
         .background(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .fill(set.isDone ? Color.accentColor.opacity(0.1) : (isCurrent ? Color.accentColor.opacity(0.18) : Color.secondary.opacity(0.06)))
+                .fill(set.isDone ? Color.accentColor.opacity(0.1) : (isCurrent ? Ground.card : Color.secondary.opacity(0.06)))
         )
         .overlay(
             RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(isCurrent && !set.isDone ? Color.accentColor : Color.clear, lineWidth: 2)
+                .strokeBorder(isCurrent && !set.isDone ? Color.primary.opacity(0.25) : Color.clear, lineWidth: 1.5)
         )
         .onLongPressGesture(minimumDuration: 0.35) {
             actions.editSet(set.id, item.id)
@@ -2203,8 +2224,9 @@ struct ExerciseStrip: View {
                             }
                             .padding(.horizontal, 10)
                             .frame(minHeight: 44)
-                            // The chip being looked at and the due one keep their whole name.
-                            .frame(maxWidth: isFocused || isDue ? 280 : 200)
+                            // Chips keep their whole name up to 280 pt; the width doesn't change with focus,
+                            // so scrolling to the focused chip never aims at a moving layout.
+                            .frame(maxWidth: 280)
                             .background(Capsule().fill(isFocused ? Color.primary.opacity(0.1) : Color.secondary.opacity(0.08)))
                             // One outline: the chip being looked at.
                             .overlay(Capsule().strokeBorder(isFocused ? Color.primary.opacity(0.3) : Color.clear, lineWidth: 1))
@@ -2220,12 +2242,13 @@ struct ExerciseStrip: View {
             // The strip runs to the screen's edges; its first and last chips line up with the page margin.
             .contentMargins(.horizontal, 16, for: .scrollContent)
             // Shown again (or for the first time): the exercise on the page is in view.
+            // One runloop later, once the chips are laid out.
             .onAppear {
-                if let focused { proxy.scrollTo(focused, anchor: .center) }
+                if let focused { DispatchQueue.main.async { proxy.scrollTo(focused, anchor: .center) } }
             }
             .onChange(of: focused) { _, id in
                 guard let id else { return }
-                withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) }
+                DispatchQueue.main.async { withAnimation(.snappy) { proxy.scrollTo(id, anchor: .center) } }
             }
         }
     }
@@ -2264,7 +2287,7 @@ struct HowToCard: View {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text("\(index + 1)")
                             .font(.caption.weight(.bold))
-                            .foregroundStyle(Color.accentColor)
+                            .foregroundStyle(.secondary)
                             .frame(minWidth: 18)
                         Text(step)
                             .font(.callout)
@@ -2311,7 +2334,7 @@ struct HowToCard: View {
             }
         }
         .padding(12)
-        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 }
@@ -2333,8 +2356,9 @@ struct StationChips: View {
                     Button {
                         live.addWarmups(to: item.id)
                     } label: {
-                        Label("Add warm-up sets", systemImage: "flame")
-                            .font(.caption.weight(.semibold))
+                        // Not the flame: that's the streak's and the momentum's.
+                        Label("Add warm-up sets", systemImage: "thermometer.medium")
+                            .font(.subheadline.weight(.semibold))
                     }
                     .buttonStyle(.georgeSecondary(.rounded))
                     .accessibilityHint("Empty bar, then 50, 70 and 85 percent of your top weight")
@@ -2357,7 +2381,7 @@ struct StationChips: View {
                         // button style.
                         let corners = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
                         Label("Band: \(currentBand.map { BandLevel.parse($0)?.label ?? $0 } ?? "choose")", systemImage: "circle.dashed")
-                            .font(.caption.weight(.semibold))
+                            .font(.subheadline.weight(.semibold))
                             .foregroundStyle(Color.primary)
                             .lineLimit(1)
                             .padding(.horizontal, 12)
@@ -2524,10 +2548,7 @@ struct EmptyLiveWorkout: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("What are you doing today?")
                     .font(.title2.weight(.bold))
-                Button(action: onAdd) {
-                    row("plus.circle.fill", "Add exercises", "From the library or your own")
-                }
-                .buttonStyle(.plain)
+                // Adding exercises is the bottom bar's Add Exercise – one way, not a card that repeats it.
                 Menu {
                     ForEach(RoutineLibrary.all) { routine in
                         Button {
@@ -2541,7 +2562,7 @@ struct EmptyLiveWorkout: View {
                     row("figure.yoga", "Use a stretch or yoga routine", "Its moves come into this workout")
                 }
                 .buttonStyle(.plain)
-                // A note, not a third card: there's nothing to tap – the clock runs already.
+                // A note, not another card: there's nothing to tap – the clock runs already.
                 Label("Just tracking the time? Tennis, a run, a class: the clock runs – tap Finish when you're done.", systemImage: "stopwatch")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -2556,7 +2577,7 @@ struct EmptyLiveWorkout: View {
         HStack(spacing: 14) {
             Image(systemName: symbol)
                 .font(.title2)
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(.secondary)
                 .frame(width: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.headline).foregroundStyle(.primary)
@@ -2565,6 +2586,6 @@ struct EmptyLiveWorkout: View {
             Spacer(minLength: 0)
         }
         .padding(14)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Ground.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 }

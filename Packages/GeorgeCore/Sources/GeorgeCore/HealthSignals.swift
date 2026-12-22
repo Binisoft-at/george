@@ -39,16 +39,16 @@ public struct BodyReadiness: Equatable, Sendable {
     /// Energy level (1–5) the signals suggest, for prefilling the check-in.
     public var suggestedEnergy: Int { min(5, max(1, 3 + score)) }
 
-    /// "HRV 15 % below your usual · resting HR +6 · 5.8 h sleep"
+    /// "HRV −15 % · resting HR +6 · 5.8 h sleep" – each against the usual, signed (U+2212), shown after `headline`.
     public var summary: String {
         var parts: [String] = []
         if let hrvChange {
             let percent = Int((abs(hrvChange) * 100).rounded())
-            parts.append(percent < 5 ? "HRV as usual" : "HRV \(percent) % \(hrvChange < 0 ? "below" : "above") your usual")
+            parts.append(percent < 5 ? "HRV as usual" : "HRV \(hrvChange < 0 ? "−" : "+")\(percent) %")
         }
         if let change = restingHeartRateChange {
             let bpm = Int(change.rounded())
-            parts.append(abs(bpm) < 2 ? "resting HR as usual" : "resting HR \(bpm > 0 ? "+" : "")\(bpm)")
+            parts.append(abs(bpm) < 2 ? "resting HR as usual" : "resting HR \(bpm > 0 ? "+" : "−")\(abs(bpm))")
         }
         if let sleepHours {
             parts.append("\(Format.number((sleepHours * 10).rounded() / 10)) h sleep")

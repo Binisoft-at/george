@@ -172,7 +172,7 @@ private struct WeekdayChips: View {
                 Text(letters[day])
                     .font(.caption2.weight(.bold))
                     .minimumScaleFactor(0.6)
-                    .foregroundStyle(isOn ? Tone.selectedLabel : Color.secondary)
+                    .foregroundStyle(isOn ? Tone.selectedLabel : Color.primary.opacity(0.62))
                     .frame(width: side, height: side)
                     .background(Circle().fill(isOn ? Tone.selected : Color.primary.opacity(0.07)))
             }

@@ -55,7 +55,7 @@ struct SettingsView: View {
 
             Section {
                 NavigationLink { trainingPage } label: {
-                    SettingsIndexRow(title: "Training", symbol: "dumbbell", value: "Bar \(Format.weight(barKg, unit: settings.unit))")
+                    SettingsIndexRow(title: "Workouts", symbol: "dumbbell")
                 }
                 NavigationLink { coachPage } label: {
                     SettingsIndexRow(title: "Live Workout & Coach", symbol: "waveform", value: voiceCoach ? "Voice on" : "Voice off")
@@ -140,7 +140,7 @@ struct SettingsView: View {
 
     private var trainingPage: some View {
         let settings = store.settings
-        return page("Training") {
+        return page("Workouts") {
             Section {
                 Toggle("Start at last time's weights", isOn: Binding(get: { settings.prefillFromLastTime }, set: { value in store.updateSettings { $0.prefillFromLastTime = value } }))
                 Toggle("Offer to update templates after edits", isOn: Binding(get: { settings.askToUpdateTemplate }, set: { value in store.updateSettings { $0.askToUpdateTemplate = value } }))
@@ -371,9 +371,9 @@ struct SettingsView: View {
 
     // MARK: Pieces
 
-    /// "3 days a week · kg · Build muscle" – the goal only once one is picked.
+    /// "3 days a week · Kilograms · Build muscle" – the goal only once one is picked.
     private func trainingSummary(_ settings: SyncedSettings) -> String {
-        var parts = ["\(settings.weeklyGoal) day\(settings.weeklyGoal == 1 ? "" : "s") a week", settings.unit.rawValue]
+        var parts = ["\(settings.weeklyGoal) day\(settings.weeklyGoal == 1 ? "" : "s") a week", settings.unit == .kg ? "Kilograms" : "Pounds"]
         if let goal = TrainingGoal(rawValue: settings.goalRaw) { parts.append(goal.title) }
         return parts.joined(separator: " · ")
     }
@@ -514,7 +514,7 @@ private struct SettingsIndexRow: View {
     }
 }
 
-/// The plates at hand, for "per side" plate maths (Settings → Training).
+/// The plates at hand, for "per side" plate maths (Settings → Workouts).
 enum PlateSet: String, CaseIterable, Identifiable {
     case standard, noSmall, pounds
     var id: String { rawValue }

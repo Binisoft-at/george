@@ -247,7 +247,7 @@ name, focus, kind, program, priority, colour, days and tags are edited in `Templ
 
 Settings (a sheet on iPhone/iPad, its own window on the Mac) opens from the gear on every tab root
 (`SettingsToolbarItem`) and from the foot of the iPad sidebar (`SettingsSidebarFooter`). It is an
-index – Your Training first, then Training, Live Workout & Coach,
+index – Your Training first, then Workouts, Live Workout & Coach,
 Smart Trainer, Streak, Apple Health, Apple Watch, iCloud & Backups, Appearance, Help & Tour, About &
 Diagnostics – each row with its state at a glance and a page of the existing sections behind it.
 

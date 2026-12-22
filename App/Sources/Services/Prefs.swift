@@ -62,7 +62,7 @@ enum Prefs {
     static let reminderMinutes = "reminderMinutes"
     /// Barbell weight for plate maths and warm-ups (kg).
     static let barKg = "barKg"
-    /// The plates at hand for plate maths (`PlateSet` raw value, Settings → Training).
+    /// The plates at hand for plate maths (`PlateSet` raw value, Settings → Workouts).
     static let plateSet = "plateSet"
     /// The running workout started on this device (only this device attaches to it on launch).
     static let liveSessionID = "george.liveSessionID"

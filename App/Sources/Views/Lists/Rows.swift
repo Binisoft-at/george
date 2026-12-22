@@ -110,7 +110,7 @@ struct TemplateRow: View {
         HStack(alignment: .center, spacing: Space.s) {
             HStack(alignment: .center, spacing: Space.s) {
                 RowIcon(kind: template.kind, colorHex: template.colorHex)
-                RowLines(title: title, meta: meta, secondary: RowFormat.join([last, secondaryExtra])) {
+                RowLines(title: title, meta: meta, secondary: RowFormat.join([secondaryExtra, last])) {
                     if template.priority != .none {
                         Image(systemName: template.priority.symbol).foregroundStyle(template.priority.color)
                     }
@@ -158,17 +158,25 @@ struct TemplateRow: View {
 
     private var title: String { template.name.isEmpty ? "Untitled" : template.name }
 
-    /// "6 exercises · ~55 min · Mon Thu". A template of a plan shows the week a Start runs instead:
-    /// "W9 · FULL BODY C · ~110 min" (its planned session's week when Start picks that one up).
+    /// "6 exercises · ~55 min · Usually Mon Thu" (iPhone and iPad: "· Mon Thu"). A template of a plan
+    /// shows the week a Start runs instead: "W9 · FULL BODY C · ~110 min" (its planned session's week
+    /// when Start picks that one up).
     private var metaLine: String {
         let days = RowFormat.weekdays(template.scheduleDays)
+        #if os(macOS)
+        let usually = days.isEmpty ? nil : "Usually \(days)"
+        #else
+        // Next to the ▶︎ the line has about 200 pt on an iPhone: "Usually" would cut the days to
+        // "Usu…". The hero names them ("Usually M T W …").
+        let usually = RowFormat.nonEmpty(days)
+        #endif
         if let line = store.startLine(for: template)?.text {
-            return RowFormat.join([line, days])
+            return RowFormat.join([line, usually])
         }
         return RowFormat.nonEmpty(RowFormat.join([
             template.exerciseCount > 0 ? RowFormat.count(template.exerciseCount, "exercise") : nil,
             template.estimatedMinutes > 0 ? "~\(template.estimatedMinutes) min" : nil,
-            days,
+            usually,
         ])) ?? "Empty"
     }
 

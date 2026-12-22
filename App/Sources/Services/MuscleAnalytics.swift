@@ -43,7 +43,7 @@ final class MuscleAnalytics {
     /// The build `engineIfReady()` started off the main thread, and its key: one build per key.
     @ObservationIgnored private var building: Task<Void, Never>?
     @ObservationIgnored private var buildingKey: EngineKey?
-    /// Settings → Training → "Count other sports in muscle recovery", mirrored so views refresh when it's switched.
+    /// Settings → Workouts → "Count other sports in muscle recovery", mirrored so views refresh when it's switched.
     private(set) var countsOtherSports = CoachPrefs.countOtherSports
     @ObservationIgnored private var defaultsObserver: NSObjectProtocol?
     /// Set once the launch's history build (`SessionHistory.prewarm`) ended: observed, so cards that
@@ -578,7 +578,7 @@ enum MusclePalette {
         switch status {
         case .calibrating: return .secondary
         case .detraining: return Tone.cautionText
-        case .peaking: return Tone.infoText
+        case .peaking: return .primary
         case .maintaining: return Tone.calmText
         case .productive: return Tone.goodText
         case .fatigued: return Tone.cautionText

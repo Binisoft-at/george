@@ -71,9 +71,17 @@ struct PlanWeekSheet: View {
                         ForEach(upcoming) { session in
                             HStack(spacing: 12) {
                                 DayBadge(date: store.plannedDay(of: session))
-                                // From a plan: "W9 · FULL BODY C · ~110 min".
-                                Text(store.plannedLine(for: session) ?? store.displayName(of: session))
-                                    .font(.subheadline.weight(.semibold))
+                                // The same two-line rhythm as the proposals above.
+                                VStack(alignment: .leading, spacing: 2) {
+                                    // From a plan: "W9 · FULL BODY C · ~110 min".
+                                    Text(store.plannedLine(for: session) ?? store.displayName(of: session))
+                                        .font(.headline)
+                                        .lineLimit(1)
+                                    Text(session.subtitle.isEmpty ? session.summaryLine : session.subtitle)
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(1)
+                                }
                                 Spacer()
                             }
                         }

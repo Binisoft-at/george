@@ -349,10 +349,22 @@ struct RoutineShareSheet: View {
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                     if let preview {
+                        // The top of the page as a preview, fading out where the cap cuts it – not the
+                        // whole long document. A short page that fits shows whole, without the fade.
                         Image(decorative: preview, scale: 2)
                             .resizable()
                             .scaledToFit()
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxHeight: 420, alignment: .top)
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.primary.opacity(0.12)))
+                            .mask {
+                                GeometryReader { geo in
+                                    LinearGradient(stops: [.init(color: .black, location: 0.7),
+                                                           .init(color: geo.size.height < 419 ? Color.black : Color.clear, location: 1)],
+                                                   startPoint: .top, endPoint: .bottom)
+                                }
+                            }
                             .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
                     } else {
                         ProgressView().frame(height: 200)

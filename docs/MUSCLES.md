@@ -34,7 +34,7 @@ Every completed set becomes "hard-set equivalents" per muscle:
 Stretching, yoga, mobility and cardio add this (small) load but **no hard sets** – a stretch-only week
 doesn't fill your weekly set targets (`MuscleEngine.countsAsHardSets`).
 
-**Other sports** (v6, Settings → Training → *Count other sports in muscle recovery*): Apple Health
+**Other sports** (v6, Settings → Workouts → *Count other sports in muscle recovery*): Apple Health
 workouts such as tennis, runs, rides, hikes, HIIT, swimming or climbing add load to the muscles that
 sport uses – scaled by duration (per hour) and effort (5 = neutral) – but never sets
 (`GeorgeCore/SportLoad.swift`). So freshness is honest on the day after two hours of tennis.

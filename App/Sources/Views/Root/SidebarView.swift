@@ -67,10 +67,10 @@ struct SidebarView: View {
 
             Section("Progress") {
                 row(.library, title: "Exercise Library", symbol: "books.vertical", count: nil)
-                row(.muscles, title: "Muscles", symbol: "figure.strengthtraining.traditional", count: nil, tint: .red)
+                row(.muscles, title: "Muscles", symbol: "figure.strengthtraining.traditional", count: nil)
                 row(.stats, title: "Stats & Records", symbol: "chart.xyaxis.line", count: nil)
-                row(.energy, title: "Energy", symbol: "battery.75percent", count: nil, tint: .green)
-                row(.streak, title: "Streak", symbol: "flame", count: nil, tint: .orange)
+                row(.energy, title: "Energy", symbol: "battery.75percent", count: nil)
+                row(.streak, title: "Streak", symbol: "flame.fill", count: nil, tint: Tone.flame)
             }
         }
         .navigationTitle("George")
@@ -164,8 +164,7 @@ struct SidebarView: View {
                 Label {
                     Text(title)
                 } icon: {
-                    Image(systemName: symbol)
-                        .foregroundStyle(tint ?? Color.accentColor)
+                    SidebarSymbol(symbol: symbol, tint: tint)
                 }
                 Spacer()
                 if let count, count > 0 {
@@ -261,6 +260,21 @@ struct SidebarView: View {
         }
         if moved { Haptics.success() }
         return moved
+    }
+}
+
+/// A sidebar row's symbol in its tint (the accent when none) – in the selected row like its title
+/// (white on the Mac's blue selection), where a fixed accent nearly vanished.
+private struct SidebarSymbol: View {
+    let symbol: String
+    let tint: Color?
+    @Environment(\.backgroundProminence) private var prominence
+
+    var body: some View {
+        Image(systemName: symbol)
+            .foregroundStyle(prominence == .increased
+                             ? AnyShapeStyle(HierarchicalShapeStyle.primary)
+                             : AnyShapeStyle(tint ?? Color.accentColor))
     }
 }
 

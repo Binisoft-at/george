@@ -178,7 +178,7 @@ final class LiveWorkoutController {
         var setID: UUID
         var itemID: UUID
         var itemName: String
-        /// "chest, triceps"
+        /// "chest and triceps"
         var muscles: String
         var asksReps: Bool
         var asksFatigue: Bool
@@ -1762,7 +1762,7 @@ final class LiveWorkoutController {
 
     private func analyticsMuscles(_ item: WorkoutItem) -> String {
         let names = item.muscles.isEmpty ? library.muscles(for: item) : item.muscles
-        return names.prefix(2).joined(separator: ", ")
+        return names.prefix(2).joined(separator: " and ")
     }
 
     /// A done set heavier than any before for its exercise. Cardio phases are no exercises (no "New
@@ -2704,10 +2704,10 @@ final class LiveWorkoutController {
         }
     }
 
-    /// "52 min · 18 sets · 2 PRs" – the "Workout saved" card on the Lock Screen.
+    /// "52 min · 18 sets · 2 records" – the "Workout saved" card on the Lock Screen.
     private static func savedCardLine(_ finished: WatchFinishSummary) -> String {
         var parts = [Format.minutes(finished.durationSeconds), "\(finished.completedSets) set\(finished.completedSets == 1 ? "" : "s")"]
-        if finished.records > 0 { parts.append("\(finished.records) PR\(finished.records == 1 ? "" : "s")") }
+        if finished.records > 0 { parts.append("\(finished.records) record\(finished.records == 1 ? "" : "s")") }
         return parts.joined(separator: " · ")
     }
 
@@ -2834,7 +2834,7 @@ final class LiveWorkoutController {
         return undo
     }
 
-    /// Lets go of the workout. `activitySummary` ("52 min · 18 sets · 2 PRs", Finish only) keeps the
+    /// Lets go of the workout. `activitySummary` ("52 min · 18 sets · 2 records", Finish only) keeps the
     /// Live Activity as a "Workout saved" card; without it (Discard, handed over) it goes at once.
     private func detach(activitySummary: String? = nil) {
         if let id = attachedID { LiveResume.clear(for: id) }

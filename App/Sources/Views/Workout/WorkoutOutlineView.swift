@@ -106,7 +106,7 @@ enum OutlineSymbol {
         switch row.part {
         case .cardio: return "heart.fill"
         case .strength: return "dumbbell.fill"
-        case nil: return "square.stack"
+        case nil: return "rectangle.stack"
         }
     }
 }
