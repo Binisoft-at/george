@@ -358,22 +358,27 @@ struct RoutineShareSheet: View {
                         .foregroundStyle(Ink.secondary)
                         .multilineTextAlignment(.center)
                     if let preview {
-                        // The top of the page as a preview, fading out where the cap cuts it – not the
-                        // whole long document. A short page that fits shows whole, without the fade.
+                        // The top of the page as a preview, not the whole long document. A short page
+                        // that fits shows whole, without the fade.
                         Image(decorative: preview, scale: 2)
                             .resizable()
                             .scaledToFit()
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxHeight: 420, alignment: .top)
+                            // Where the cap cuts a long page, it fades into its own white paper – never
+                            // into the ground behind (a grey smear on navy), so the card's edge stays crisp.
+                            .overlay {
+                                GeometryReader { geo in
+                                    if geo.size.height >= 419 {
+                                        LinearGradient(colors: [Color.white.opacity(0), Color.white], startPoint: .top, endPoint: .bottom)
+                                            .frame(height: geo.size.height * 0.3)
+                                            .frame(maxHeight: .infinity, alignment: .bottom)
+                                    }
+                                }
+                                .allowsHitTesting(false)
+                            }
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Ink.primary.opacity(0.12)))
-                            .mask {
-                                GeometryReader { geo in
-                                    LinearGradient(stops: [.init(color: .black, location: 0.7),
-                                                           .init(color: geo.size.height < 419 ? Color.black : Color.clear, location: 1)],
-                                                   startPoint: .top, endPoint: .bottom)
-                                }
-                            }
                             .shadow(color: .black.opacity(0.15), radius: 12, y: 6)
                     } else {
                         ProgressView().frame(height: 200)

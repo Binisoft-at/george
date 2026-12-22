@@ -18,7 +18,7 @@ import BinisoftKit
 
 // MARK: - Presence
 
-/// How present George is. Chosen in Settings → Appearance → George and kept on this device
+/// How present George is. Chosen in Settings → Appearance & George and kept on this device
 /// (`Prefs.buddyPresence`). In a view read it with
 /// `@AppStorage(Prefs.buddyPresence) private var presence: BuddyPresence = .standard`;
 /// in other code with `BuddyPresence.current`.

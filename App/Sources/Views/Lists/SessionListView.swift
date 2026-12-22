@@ -234,6 +234,7 @@ struct SessionListView: View {
             } header: {
                 if !group.title.isEmpty {
                     Text(group.title)
+                        .foregroundStyle(Ink.secondary)
                 }
             }
         }

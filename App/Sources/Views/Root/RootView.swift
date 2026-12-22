@@ -1567,7 +1567,7 @@ struct NowPlayingAccessory: View {
                             if let restEndsAt = live.restEndsAt {
                                 NowPlayingRestText(endsAt: restEndsAt)
                                     .font(.caption.weight(.semibold))
-                                    .foregroundStyle(Tone.rest)
+                                    .foregroundStyle(Tone.restText)
                             }
                         }
                         if placement != .inline, let undo = live.undoableTick {
@@ -1645,7 +1645,7 @@ struct MiniPlayerBar: View {
                             .monospacedDigit()
                         if let restEndsAt = live.restEndsAt {
                             NowPlayingRestText(endsAt: restEndsAt, prefix: "· Rest ")
-                                .foregroundStyle(Tone.rest)
+                                .foregroundStyle(Tone.restText)
                         } else if let item = live.currentItem {
                             Text("· \(item.displayName)").lineLimit(1)
                         }

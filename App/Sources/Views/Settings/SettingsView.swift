@@ -85,8 +85,10 @@ struct SettingsView: View {
             }
 
             Section {
+                // George's presence is on this page too: his name in the title, so it's found from here.
+                // The value stays the light/dark choice ("System · Compact" would truncate on an iPhone).
                 NavigationLink { appearancePage } label: {
-                    SettingsIndexRow(title: "Appearance", symbol: "circle.lefthalf.filled", value: (Appearance(rawValue: appearanceRaw) ?? .system).title)
+                    SettingsIndexRow(title: "Appearance & George", symbol: "circle.lefthalf.filled", value: (Appearance(rawValue: appearanceRaw) ?? .system).title)
                 }
                 NavigationLink { helpPage } label: {
                     SettingsIndexRow(title: "Help & Tour", symbol: "questionmark.circle")
@@ -304,7 +306,7 @@ struct SettingsView: View {
 
     /// Light or dark, the exercise images, and how present George is (Full, Compact, Quiet).
     private var appearancePage: some View {
-        page("Appearance") {
+        page("Appearance & George") {
             Section {
                 AppearancePicker()
                 Toggle("Show exercise images", isOn: $showImages)

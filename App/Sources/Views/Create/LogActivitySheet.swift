@@ -94,7 +94,7 @@ struct LogActivitySheet: View {
                             .frame(minHeight: 52)
                             // Selected: the inverted selection fill, so the accent stays the action.
                             .foregroundStyle(preset == option ? Tone.selectedLabel : Ink.primary)
-                            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(preset == option ? Tone.selected : Color.secondary.opacity(0.12)))
+                            .background(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).fill(preset == option ? Tone.selected : Ground.raised))
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(preset == option ? .isSelected : [])

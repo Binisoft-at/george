@@ -13,8 +13,10 @@ import AppKit
 /// * `onAccent` – the label on anything filled with the accent (white light, navy dark).
 /// * George's body orange (the buddy figure, `BuddyAvatar`) is character, never a button or text.
 /// * A workout's own colour – identity (hero wash, icon, ring around a planned day). Never an action.
-/// * `rest` – teal: resting and recovering, on every device.
-/// * `work` – green: a running set clock (rings and clocks only, never buttons).
+/// * `rest` – teal: resting and recovering, on every device (rings only; words and clocks use
+///   `restText`).
+/// * `work` – green: a running set clock (rings only, never buttons; words and clocks use
+///   `workText`).
 /// * `warning`, then red – late (amber past the slack, red well past it). Amber, never orange, so
 ///   it can't be mistaken for an action. Never decoration.
 /// * `flame` / `flameGlow` – the streak only: the flame, the streak dots, a done day.
@@ -40,7 +42,7 @@ enum Tone {
     /// Words use `cautionText`.
     static let warning = Color.dynamic(light: "#B7791F", dark: "#F1CD79")
     static let rest = Color.dynamic(light: "#16968D", dark: "#4FD1C5")
-    /// The running work clock (a set or hold in progress). Rings and clocks only, never a button.
+    /// The running work clock (a set or hold in progress) as a ring, never a button.
     static let work = Color.dynamic(light: "#1E9E4A", dark: "#4CD964")
     /// A selected chip or day: the ink as the fill, so the accent stays the action.
     static let selected = Ink.primary
@@ -52,6 +54,10 @@ enum Tone {
 
     // MARK: Status words (contrast-safe)
 
+    /// Rest words and the rest clock (teal); the bright `rest` stays for rings and bars.
+    static let restText = Color.dynamic(light: "#0F6E68", dark: "#4FD1C5")
+    /// The running work clock and its words (green); the bright `work` stays for rings.
+    static let workText = Color.dynamic(light: "#17653F", dark: "#4CD964")
     /// "Recovered", "In target", "Productive".
     static let goodText = Color.dynamic(light: "#17653F", dark: "#8DDAB0")
     /// "Recovering", "Fatigued", "Detraining", late – take it a bit easier. Amber, never orange.

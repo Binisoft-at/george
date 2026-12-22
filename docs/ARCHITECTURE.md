@@ -279,8 +279,8 @@ decorative companion.
 6. **One continuous object**: Today's hero zooms into live mode, live mode crossfades into the
    celebration in the same cover, one haptic per event.
 
-- **Tokens**: `Space` (4-point grid) and `Radius` (small 14, tile 20, card 24, hero 30 – always
-  continuous corners). Card padding `Space.l`, compact cards `Space.m`, rows `Space.s`; Today's blocks
+- **Tokens**: `Space` (4-point grid) and `Radius` (small and tile 16, card and hero 24 – the
+  handbook's two surfaces, always continuous corners). Card padding `Space.l`, compact cards `Space.m`, rows `Space.s`; Today's blocks
   `Space.l` apart, `Space.section` between the groups of other screens.
 - **Grounds** (1.6, the handbook's tokens): light mode on warm paper (`Ground.page` #F8F7F4,
   `Ground.card` #FFFFFF, `Ground.raised` #EFEEE9), dark mode on navy (`Ground.page` #111727,
@@ -292,8 +292,9 @@ decorative companion.
   look.
 - **Surfaces**: `.surface(radius)` is the content card – the card ground plus a soft
   lift in light mode and a hairline in dark mode. `.heroSurface(tint:symbol:)` is the one hero of a
-  screen: the workout's (or program's) colour washed in from the top and its symbol as a quiet
-  watermark (Today's hero, the active program, the streak).
+  screen (Today's hero, the active program, the streak): since 1.6.1 a plain card like the others,
+  no colour wash or watermark – the handbook keeps gradients to George's illustrations. A workout's
+  kind colour shows only in its small symbol (e.g. in front of `DetailHero`'s eyebrow).
 - **Type roles** (`Font`):
 
   | Role | Font | For |
@@ -335,7 +336,7 @@ decorative companion.
     shrinks at accessibility text sizes), `BuddyCard` (one or two sentences, at most one primary and
     one secondary action), `BuddyEmptyState` (wrapped by `ListEmptyState` for the empty lists) and
     `completionFeedback(trigger:)` (one lift of at most 0.9 s after a confirmed save; none with Reduce
-    Motion). His words are GeorgeCore's `BuddyCopy`. **Presence** (Settings → Appearance → George,
+    Motion). His words are GeorgeCore's `BuddyCopy`. **Presence** (Settings → Appearance & George,
     `BuddyPresence`): Full, Compact (the default) or Quiet – Quiet removes the figure and George's
     lines everywhere (the watch and the widgets too, through `WatchSnapshot.buddyQuiet`) and keeps
     the plain facts. Never on the live set entry, the rest timer, the keyboard, the watch live pages,

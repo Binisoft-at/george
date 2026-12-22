@@ -77,7 +77,7 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   He stays small and still and keeps to a short line: on Today's hero, the welcome pages, the empty
   lists, the finish ("Your workout is saved."), Settings → About, the watch's Home and finish, and
   the Up Next widget's done and rest days. Never during your sets or rests.
-- **Presence** (Settings → Appearance → George): Full, Compact (the default) or Quiet. Quiet takes
+- **Presence** (Settings → Appearance & George): Full, Compact (the default) or Quiet. Quiet takes
   the figure and George's lines away everywhere, the watch and widgets included, and keeps the facts.
 - **New look**: the action orange replaces the blue, dark mode is navy, late is amber, and the app
   icon is George.

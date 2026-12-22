@@ -546,9 +546,10 @@ private struct SessionDocument: View {
         return figures
     }
 
-    /// "Tue 12 Nov · 18:04 · Effort 8/10" (the energy has its own card below).
+    /// "Tue, Nov 12 · 6:04 PM · Effort 8/10", the date in the locale's order as on Today and Finish
+    /// (the energy has its own card below).
     private var heroFactLine: String {
-        var parts = [PlanText.day(session.date, calendar: store.calendar)]
+        var parts = [session.date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))]
         if let started = session.startedAt { parts.append(started.formatted(date: .omitted, time: .shortened)) }
         if session.effort > 0 { parts.append("Effort \(session.effort)/10") }
         return parts.joined(separator: " · ")

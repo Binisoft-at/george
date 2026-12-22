@@ -52,7 +52,16 @@ struct DetailHero: View {
         VStack(alignment: .leading, spacing: Space.s) {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 if let eyebrow, !eyebrow.isEmpty {
-                    Eyebrow(text: eyebrow)
+                    // The kind's colour lives in its small symbol only: the card itself stays plain.
+                    HStack(spacing: 5) {
+                        if let symbol {
+                            Image(systemName: symbol)
+                                .font(.caption2.weight(.bold))
+                                .foregroundStyle(tint)
+                                .accessibilityHidden(true)
+                        }
+                        Eyebrow(text: eyebrow)
+                    }
                 }
                 titleView
                 if let focus, !focus.isEmpty {
@@ -201,22 +210,23 @@ extension DetailHero {
         return parts.joined(separator: " · ")
     }
 
-    /// A duration as a figure: "52 min", from an hour on "1:05 h"; `approximate` marks a plan's
-    /// estimate ("~55 min").
+    /// A duration as a figure: "52 min", from an hour on "1h 5m" like every other screen
+    /// (`Format.minutes`); `approximate` marks a plan's estimate ("~55 min", "~1h 5m").
     static func durationFigure(seconds: Double, caption: String = "Time", approximate: Bool = false) -> Figure {
         let minutes = max(0, Int((seconds / 60).rounded()))
         let mark = approximate ? "~" : ""
         if minutes < 60 { return Figure(caption: caption, value: "\(mark)\(minutes)", unit: "min") }
-        return Figure(caption: caption, value: "\(mark)\(minutes / 60):" + String(format: "%02d", minutes % 60), unit: "h")
+        return Figure(caption: caption, value: mark + Format.minutes(seconds), unit: nil)
     }
 
-    /// Working volume as a figure: "4.2 t" from a tonne on, "850 kg" below; pounds as "12.5k lb".
+    /// Working volume as a figure: "4.2 t" from a tonne on, "850 kg" below; pounds as "9.3k lb" from
+    /// a thousand on – like the lists (`RowFormat.volume`).
     static func volumeFigure(kilograms: Double, unit: WeightUnit) -> Figure {
         let value = unit.fromKilograms(kilograms)
         if unit == .kg, value >= 1000 {
             return Figure(caption: "Volume", value: Format.number((value / 100).rounded() / 10), unit: "t")
         }
-        if value >= 10_000 {
+        if value >= 1000 {
             return Figure(caption: "Volume", value: Format.number((value / 100).rounded() / 10) + "k", unit: unit.rawValue)
         }
         return Figure(caption: "Volume", value: "\(Int(value.rounded()))", unit: unit.rawValue)

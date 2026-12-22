@@ -101,9 +101,9 @@ struct StatsView: View {
                         .frame(height: 200)
                         .padding(.vertical, Space.xs)
                 } header: {
-                    Text("Workout days per week")
+                    Text("Workout days per week").foregroundStyle(Ink.secondary)
                 } footer: {
-                    daysFooter(model)
+                    daysFooter(model).foregroundStyle(Ink.secondary)
                 }
 
                 Section {
@@ -111,9 +111,9 @@ struct StatsView: View {
                         .frame(height: 180)
                         .padding(.vertical, Space.xs)
                 } header: {
-                    Text("Active minutes per week")
+                    Text("Active minutes per week").foregroundStyle(Ink.secondary)
                 } footer: {
-                    Text("George workouts only – Apple Health time is in Time by type.")
+                    Text("George workouts only – Apple Health time is in Time by type.").foregroundStyle(Ink.secondary)
                 }
 
                 if !model.muscles.isEmpty {
@@ -123,9 +123,10 @@ struct StatsView: View {
                             .frame(height: CGFloat(rows.count) * 28 + 20)
                             .padding(.vertical, Space.xs)
                     } header: {
-                        Text("Hard sets per muscle and week")
+                        Text("Hard sets per muscle and week").foregroundStyle(Ink.secondary)
                     } footer: {
                         Text("\(model.muscleAverageText). Dashed lines: your target \(target.lowerBound)–\(target.upperBound) (\(store.profile.headline)) – ↓ below, ✓ in target, ↑ above. Secondary muscles count half a set; stretching, yoga and other sports don't count.")
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
 
@@ -135,10 +136,11 @@ struct StatsView: View {
                             .frame(height: CGFloat(model.types.count) * 30 + 20)
                             .padding(.vertical, Space.xs)
                     } header: {
-                        Text("Time by type")
+                        Text("Time by type").foregroundStyle(Ink.secondary)
                     } footer: {
                         if model.types.contains(where: \.includesHealth) {
                             Label("Includes workouts from Apple Health (other apps and devices).", systemImage: "heart.fill")
+                                .foregroundStyle(Ink.secondary)
                         }
                     }
                 }
@@ -208,14 +210,17 @@ struct StatsView: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets())
         } footer: {
-            switch coverage {
-            case .noHistory:
-                Text("First \(range.spokenTitle) – comparisons start next period.")
-            case .partial:
-                Text("Compared with the \(range.spokenTitle) before, which is only partly logged. Working sets leave out warm-ups.")
-            case .complete:
-                Text("Compared with the \(range.spokenTitle) before. Working sets leave out warm-ups.")
+            Group {
+                switch coverage {
+                case .noHistory:
+                    Text("First \(range.spokenTitle) – comparisons start next period.")
+                case .partial:
+                    Text("Compared with the \(range.spokenTitle) before, which is only partly logged. Working sets leave out warm-ups.")
+                case .complete:
+                    Text("Compared with the \(range.spokenTitle) before. Working sets leave out warm-ups.")
+                }
             }
+            .foregroundStyle(Ink.secondary)
         }
     }
 
@@ -236,10 +241,11 @@ struct StatsView: View {
                 .buttonStyle(.plain)
             }
         } header: {
-            Text("Lifts · \(range.spokenTitle)")
+            Text("Lifts · \(range.spokenTitle)").foregroundStyle(Ink.secondary)
         } footer: {
             if !model.lifts.isEmpty {
                 Text("Your most-done exercises, first session of the range against the last: estimated one-rep max for lifts with weight, total reps without, the longest hold for timed moves.")
+                    .foregroundStyle(Ink.secondary)
             }
         }
     }
@@ -247,7 +253,7 @@ struct StatsView: View {
     @ViewBuilder
     private func recordsSection(_ model: ProgressModel, unit: WeightUnit) -> some View {
         if !model.records.isEmpty {
-            Section("Records · \(range.spokenTitle)") {
+            Section {
                 ForEach(Array(model.records.prefix(15))) { record in
                     Button {
                         if !record.exerciseKey.hasPrefix("name:") {
@@ -274,6 +280,8 @@ struct StatsView: View {
                     }
                     .buttonStyle(.plain)
                 }
+            } header: {
+                Text("Records · \(range.spokenTitle)").foregroundStyle(Ink.secondary)
             }
         }
     }

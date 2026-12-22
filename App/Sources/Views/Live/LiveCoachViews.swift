@@ -366,8 +366,8 @@ struct CoachBar: View {
         switch live.phase {
         case .resting:
             let left = LiveSeconds.left(live.restEndsAt.map { $0.timeIntervalSince(date) } ?? 0)
-            return Readout(eyebrow: GlanceCopy.restUpNext, eyebrowTint: Tone.rest, name: name,
-                           number: Format.clock(left), numberTint: Tone.rest, countsDown: true, line: positionLine,
+            return Readout(eyebrow: GlanceCopy.restUpNext, eyebrowTint: Tone.restText, name: name,
+                           number: Format.clock(left), numberTint: Tone.restText, countsDown: true, line: positionLine,
                            progress: Double(left) / Double(max(1, live.restTotal)), ringTint: Tone.rest, resting: true)
         case .working:
             return workingReadout(name: name, at: date)
@@ -383,23 +383,25 @@ struct CoachBar: View {
                 // Per side: the number and the ring show the side that's running.
                 let perSide = Double(total) / 2
                 let sideLeft = max(0, left - (side == 1 ? perSide : 0))
-                return Readout(eyebrow: GlanceCopy.side(side, of: 2), eyebrowTint: Tone.work, name: name,
-                               number: Format.clock(LiveSeconds.left(sideLeft)), numberTint: Tone.work, countsDown: true,
-                               line: (long: "George says when to switch", short: "Switch at zero"),
+                return Readout(eyebrow: GlanceCopy.side(side, of: 2), eyebrowTint: Tone.workText, name: name,
+                               number: Format.clock(LiveSeconds.left(sideLeft)), numberTint: Tone.workText, countsDown: true,
+                               // Side 2's zero ends the hold: it ticks itself off, no switch.
+                               line: side == 1 ? (long: "Switch sides at zero", short: "Switch at zero")
+                                               : (long: "Ticks itself off at zero", short: "Ticks off at zero"),
                                progress: sideLeft / max(1, perSide), ringTint: Tone.work)
             }
             let isPhase = item.phase != nil
-            return Readout(eyebrow: isPhase ? phaseEyebrow : GlanceCopy.hold, eyebrowTint: Tone.work, name: name,
-                           number: Format.clock(LiveSeconds.left(left)), numberTint: Tone.work, countsDown: true,
+            return Readout(eyebrow: isPhase ? phaseEyebrow : GlanceCopy.hold, eyebrowTint: Tone.workText, name: name,
+                           number: Format.clock(LiveSeconds.left(left)), numberTint: Tone.workText, countsDown: true,
                            line: isPhase ? (long: "Next: " + nextLine, short: nextLine) : (long: "Ticks itself off at zero", short: "Ticks off at zero"),
                            progress: max(0, left) / Double(max(1, total)), ringTint: Tone.work)
         }
         let working = live.pace.workingSeconds(at: date)
         let expected = live.currentItem.flatMap { item in live.currentSet.map { PaceTracker.workSeconds(for: $0, item: item) } } ?? 45
         let label = setLabel
-        return Readout(eyebrow: GlanceCopy.setInProgress, eyebrowTint: Tone.work, name: name,
-                       number: Format.clock(LiveSeconds.gone(working)), numberTint: Tone.work,
-                       line: label.isEmpty ? (long: "Tap Done when finished", short: "Tap Done") : (long: "\(label) · Tap Done when finished", short: label),
+        return Readout(eyebrow: GlanceCopy.setInProgress, eyebrowTint: Tone.workText, name: name,
+                       number: Format.clock(LiveSeconds.gone(working)), numberTint: Tone.workText,
+                       line: label.isEmpty ? (long: "Tick it off when finished", short: "Tick it off") : (long: "\(label) · Tick it off when finished", short: label),
                        progress: min(1, working / max(1, expected)), ringTint: Tone.work)
     }
 
@@ -442,7 +444,7 @@ struct CoachBar: View {
         if waiting < 0 {
             let left = LiveSeconds.left(-waiting)
             readout.number = Format.clock(left)
-            readout.numberTint = Tone.rest
+            readout.numberTint = Tone.restText
             readout.countsDown = true
             readout.progress = planned > 0 ? Double(left) / planned : nil
             readout.ringTint = Tone.rest
@@ -669,7 +671,8 @@ struct TimedSetDial: View {
                         if let side = live.timedSide {
                             Text(side == 1 ? "Side 1 of 2" : "Side 2 of 2 – switched")
                                 .font(.title3.weight(.bold))
-                            Text("George says when to switch")
+                            // Side 2's zero ends the hold: it ticks itself off, no switch.
+                            Text(side == 1 ? "Switch sides at zero" : "Ticks itself off at zero")
                                 .font(.caption)
                                 .foregroundStyle(Ink.secondary)
                         } else {
@@ -696,7 +699,7 @@ struct TimedSetDial: View {
     /// Where its timer starts: the coach bar's primary below.
     private var caption: String {
         if live.isPaused { return "Paused – Resume below" }
-        return live.primaryIsStart ? "Start below" : "Tap Done below when held"
+        return live.primaryIsStart ? "Start below" : "Tick it off below when held"
     }
 }
 
@@ -719,9 +722,9 @@ struct FeedbackCard: View {
         let caption: String?
     }
 
-    /// Fatigue in quarters (id 1…4 → 25…100 %).
-    private let fatigueChoices = [Choice(id: 1, title: "25 %", caption: "Fresh"), Choice(id: 2, title: "50 %", caption: "Worked"),
-                                  Choice(id: 3, title: "75 %", caption: "Tired"), Choice(id: 4, title: "100 %", caption: "Spent")]
+    /// Fatigue in quarters (id 1…4 → 25…100 %), named in words: a bare number next to "Fresh" read as freshness.
+    private let fatigueChoices = [Choice(id: 1, title: "Fresh", caption: nil), Choice(id: 2, title: "Worked", caption: nil),
+                                  Choice(id: 3, title: "Tired", caption: nil), Choice(id: 4, title: "Spent", caption: nil)]
     private let repChoices = [Choice(id: 0, title: "0", caption: nil), Choice(id: 1, title: "1", caption: nil),
                               Choice(id: 2, title: "2", caption: nil), Choice(id: 3, title: "3+", caption: nil)]
 
@@ -742,28 +745,29 @@ struct FeedbackCard: View {
                 if let onUndo {
                     LiveUndoButton(text: undoText, action: onUndo)
                 }
+                // One control for "don't answer": a tap or click closes the question, holding it offers the rest.
                 Menu {
                     Button { live.skipFeedbackForThisWorkout() } label: { Label("Not in This Workout", systemImage: "moon.zzz") }
                     Button { live.stopAskingFeedback() } label: { Label("Stop Asking (Settings → Live Workout & Coach)", systemImage: "bell.slash") }
                 } label: {
                     // Drawn like `.georgeIcon` (a menu's label doesn't take every button style).
-                    Image(systemName: "ellipsis")
+                    Image(systemName: "xmark")
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(Ink.secondary)
                         .frame(width: 44, height: 44)
                         .background(Circle().fill(Ground.raised))
+                        .overlay(Circle().strokeBorder(Ink.primary.opacity(0.07), lineWidth: 1))
                         .contentShape(Circle())
+                } primaryAction: {
+                    live.closeFeedback()
                 }
                 .menuStyle(.button)
                 .buttonStyle(.plain)
                 .menuIndicator(.hidden)
-                .accessibilityLabel("Question options")
-                Button {
-                    live.closeFeedback()
-                } label: {
-                    Label("Close", systemImage: "xmark")
-                }
-                .buttonStyle(.georgeIcon)
+                .accessibilityLabel("Close")
+                // The held menu's choices as actions too: VoiceOver can't be expected to find a long press.
+                .accessibilityAction(named: "Not in This Workout") { live.skipFeedbackForThisWorkout() }
+                .accessibilityAction(named: "Stop Asking") { live.stopAskingFeedback() }
             }
             HStack(spacing: 6) {
                 if showsFatigue {
@@ -1402,15 +1406,15 @@ struct OffPlanCard: View {
                     }
                     .buttonStyle(.georgeSecondary(.rounded))
                 }
-                // Short label (the exercise is named in the title above), the accent for the choice
-                // that follows what you did.
+                // Short label (the exercise is named in the title above). Both choices are neutral:
+                // the coach bar's Start below stays the one accent.
                 Button {
                     live.continueOffPlan()
                 } label: {
                     Text("Continue here")
                         .font(.subheadline.weight(.semibold))
                 }
-                .buttonStyle(.georgeSecondary(.rounded, prominent: true))
+                .buttonStyle(.georgeSecondary(.rounded))
                 .accessibilityLabel("Continue with \(notice.itemName)")
             }
         }
@@ -1418,15 +1422,8 @@ struct OffPlanCard: View {
         .floatingGlass(cornerRadius: 24)
     }
 
-    private var detail: String {
-        var text = "\(notice.setText) counted."
-        if let planned = notice.plannedName {
-            text += " Next on plan: \(planned)"
-            if let position = notice.plannedSetText, !position.isEmpty { text += ", \(position)" }
-            text += "."
-        }
-        return text
-    }
+    /// Only the count: the coach bar right below names what's next on plan.
+    private var detail: String { "\(notice.setText) counted." }
 }
 
 /// Where an exercise sits in the plan: done, due now, still open from earlier, or later.

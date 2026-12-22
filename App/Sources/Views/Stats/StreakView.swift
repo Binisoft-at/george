@@ -171,7 +171,7 @@ struct StreakHeatmap: View {
                         Text("\(week.workoutDays)")
                             .font(.caption2.weight(.bold))
                             .minimumScaleFactor(0.6)
-                            .foregroundStyle(.white.opacity(week.workoutDays > 0 ? 0.9 : 0))
+                            .foregroundStyle(numberColor(for: week).opacity(week.workoutDays > 0 ? 1 : 0))
                     }
                     // One element per week, also for a week without workouts (its number is hidden).
                     .accessibilityElement(children: .ignore)
@@ -199,6 +199,15 @@ struct StreakHeatmap: View {
         case .excused: return .gray.opacity(0.5)
         case .missed: return week.workoutDays > 0 ? .red.opacity(0.45) : .red.opacity(0.25)
         case .inProgress: return .secondary
+        }
+    }
+
+    /// The week's number: navy on the bright flame and cyan (white wouldn't read there), the ink on
+    /// the pale missed, excused and in-progress fills.
+    private func numberColor(for week: WeekRecord) -> Color {
+        switch week.outcome {
+        case .met, .saved: return Color(hex: "#17213B")
+        default: return Ink.primary
         }
     }
 }

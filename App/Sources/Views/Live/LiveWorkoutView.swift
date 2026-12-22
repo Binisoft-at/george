@@ -265,6 +265,7 @@ struct LiveWorkoutView: View {
                 VStack(spacing: 1) {
                     Text(session.title)
                         .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Ink.primary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                         .multilineTextAlignment(.center)
@@ -495,8 +496,16 @@ struct LiveWorkoutView: View {
                         // A notice that grows the bottom panel after the scroll (feedback, check-in) would
                         // cover the due set: scroll again, on the shown page and never during the user's drag.
                         .onChange(of: bottomHeight) { old, new in
-                            if new > old, page.id == focusedID, !scrollTracker.userScrolling {
+                            if new > old, page.id == focusedPage?.id, !scrollTracker.userScrolling {
                                 scrollToCurrent(in: page.segment, proxy: proxy, animated: true)
+                            }
+                        }
+                        // The question after an exercise arrives in the same tick as the page switch: scroll
+                        // again once the pager and the panel have settled, so the next set's tiles clear the card.
+                        .onChange(of: live.effortRequest?.id) { _, new in
+                            guard new != nil, page.id == focusedPage?.id else { return }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                                if !scrollTracker.userScrolling { scrollToCurrent(in: page.segment, proxy: proxy, animated: true) }
                             }
                         }
                     }
@@ -925,27 +934,32 @@ struct LiveExerciseCard: View {
 
             StationChips(item: item)
 
-            if item.isExerciseItem {
-                ExerciseAdvice(item: item)
-                    .id("advice-\(item.id)")
-            }
-
-            if isDue {
-                TipView(tips?.currentTip as? GeorgeTips.LiveSetTip)
-            }
-
-            VStack(spacing: 8) {
-                ForEach(item.sets) { set in
-                    LiveSetRow(item: item, set: set, previous: previous(for: set), best: best(for: set), isCurrent: set.id == live.currentSet?.id)
-                        .id(set.id)
+            VStack(alignment: .leading, spacing: 0) {
+                // The advice and the tip bring their own 14-pt gap only when shown; an empty slot would
+                // double the gap above the sets.
+                if item.isExerciseItem {
+                    ExerciseAdvice(item: item)
+                        .id("advice-\(item.id)")
                 }
-                Button {
-                    live.edit { $0.addSet(to: item.id) }
-                } label: {
-                    Label("Add Set", systemImage: "plus")
-                        .font(.subheadline.weight(.semibold))
+
+                if isDue, let tip = tips?.currentTip as? GeorgeTips.LiveSetTip {
+                    TipView(tip)
+                        .padding(.bottom, 14)
                 }
-                .buttonStyle(.georgeSecondary(.rounded))
+
+                VStack(spacing: 8) {
+                    ForEach(item.sets) { set in
+                        LiveSetRow(item: item, set: set, previous: previous(for: set), best: best(for: set), isCurrent: set.id == live.currentSet?.id)
+                            .id(set.id)
+                    }
+                    Button {
+                        live.edit { $0.addSet(to: item.id) }
+                    } label: {
+                        Label("Add Set", systemImage: "plus")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .buttonStyle(.georgeSecondary(.rounded))
+                }
             }
 
             // Guided moves have their photos and video in the How-to card above.
@@ -1044,8 +1058,8 @@ struct TutorialRow: View {
                 }
                 .padding(Space.s)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                // Quiet like the stretches' HowToCard: the accent is the coach bar's Start.
-                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                // A plain card like the stretches' HowToCard: the accent is the coach bar's Start.
+                .background(Ground.card, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
@@ -1096,6 +1110,7 @@ struct ProgressionChip: View {
                 .background(Color.accentColor.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             }
             .buttonStyle(.plain)
+            .padding(.bottom, 14)
         }
     }
 
@@ -1255,7 +1270,7 @@ struct LiveSetRow: View {
                 }
                 if let plates = plateText {
                     // Amber when the plates at hand can't make up the weight ("≈ 60 kg").
-                    Label(plates, systemImage: "circle.grid.2x1")
+                    Label("Plates: \(plates)", systemImage: "scalemass")
                         .font(.caption.weight(.medium))
                         .foregroundStyle(platesExact ? Ink.secondary : Tone.cautionText)
                         .accessibilityLabel("Plates: \(plates)")
@@ -1396,8 +1411,9 @@ struct LiveSetRow: View {
     }
 }
 
-/// Number circle: ringed when current, a soft accent when done, plain when open. The row's tick on
-/// the right is its one "done" mark, so the number stays – no second checkmark.
+/// Number circle: ringed when current, the accent number on a card disc when done (readable on the
+/// done row's tint), plain when open. The row's tick on the right is its one "done" mark, so the
+/// number stays – no second checkmark.
 struct SetStateBadge: View {
     let index: String
     let isDone: Bool
@@ -1405,9 +1421,10 @@ struct SetStateBadge: View {
 
     var body: some View {
         ZStack {
-            // Done is the accent; the due set is the inverted disc, like the strip's due chip.
+            // Done is the accent number on a card disc; the due set is the inverted disc, like the
+            // strip's due chip.
             Circle()
-                .fill(isDone ? Color.accentColor.opacity(0.14) : (isCurrent ? Tone.selected : Color.secondary.opacity(0.12)))
+                .fill(isDone ? Ground.card : (isCurrent ? Tone.selected : Color.secondary.opacity(0.12)))
             Text(index)
                 .font(.headline)
                 .monospacedDigit()
@@ -1800,8 +1817,9 @@ struct SupersetCard: View {
 
     /// The rounds. With a set of this block due: the rounds done fold into one line, the due round
     /// shows in full (arrows in the order they're done, NOW on the due cell, its numbers under it),
-    /// the next one is dimmed and the rest fold into "+2 more rounds" – the due round is on screen
-    /// without scrolling. Otherwise every round shows.
+    /// the next one in its quiet open cells (not dimmed: its targets and best stay readable) and the
+    /// rest fold into "+2 more rounds" – the due round is on screen without scrolling. Otherwise
+    /// every round shows.
     @ViewBuilder
     private var roundsBoard: some View {
         let rows = rounds
@@ -1822,14 +1840,12 @@ struct SupersetCard: View {
             roundView(rows[due], isDue: true)
             if rows.indices.contains(due + 1) {
                 roundView(rows[due + 1], isDue: false)
-                    .opacity(0.6)
             }
             let later = Array(rows.indices.filter { $0 > due + 1 })
             if !later.isEmpty {
                 if showsLaterRounds {
                     ForEach(later, id: \.self) { index in
                         roundView(rows[index], isDue: false)
-                            .opacity(0.6)
                     }
                 } else {
                     Button {
@@ -2336,7 +2352,7 @@ struct HowToCard: View {
             }
         }
         .padding(12)
-        .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(Ground.card, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 }
@@ -2564,6 +2580,8 @@ struct EmptyLiveWorkout: View {
                     row("figure.yoga", "Use a stretch or yoga routine", "Its moves come into this workout")
                 }
                 .buttonStyle(.plain)
+                // The row's own chevron is the one indicator (the Mac would add its pop-up arrow).
+                .menuIndicator(.hidden)
                 // A note, not another card: there's nothing to tap – the clock runs already.
                 Label("Just tracking the time? Tennis, a run, a class: the clock runs – tap Finish when you're done.", systemImage: "stopwatch")
                     .font(.subheadline)
@@ -2586,8 +2604,13 @@ struct EmptyLiveWorkout: View {
                 Text(detail).font(.subheadline).foregroundStyle(Ink.secondary)
             }
             Spacer(minLength: 0)
+            // The row is a menu: it opens a choice of routines.
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Ink.secondary)
+                .accessibilityHidden(true)
         }
         .padding(14)
-        .background(Ground.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .background(Ground.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 }

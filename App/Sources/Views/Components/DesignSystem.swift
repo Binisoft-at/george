@@ -10,7 +10,8 @@ import UIKit
 // One system for every screen, so George reads like one product:
 //
 // * **Space** – a 4-point grid. Screens breathe with `Space.section` between groups.
-// * **Radius** – four corner sizes, always continuous: small controls, tiles, cards, heroes.
+// * **Radius** – the handbook's two corner sizes, always continuous: small controls and tiles share
+//   the small surface's 16, cards and heroes the card's 24.
 // * **Surface** – content sits on plain cards (BinisoftKit rule: no glass for content). A surface
 //   adds what a plain card lacks on a busy screen: a hairline, and in light mode a faint contact shadow.
 // * **Type** – one role per job (`Font.glanceNumber`, `.heroTitle`, `.tileValue`, `.cardTitle`,
@@ -22,13 +23,13 @@ import UIKit
 //   finger (`.pressable`), counts roll (`.rolls`), a ticked set draws its check (`CheckGlyph`).
 //   Reduce Motion turns movement into a plain fade or nothing.
 // * **Colour** – the action orange (the accent) is the action and "done", with `Tone.onAccent` on
-//   its fills; a workout's own colour is its identity (hero wash, icon); status colours keep their
+//   its fills; a workout's own colour is its identity (its icon); status colours keep their
 //   meaning (see `Tone`). George's body orange is character only – never a button or text.
 // * **Ink** – text in navy on light grounds and near-white on dark ones (`Ink`), the navigation
 //   titles too. Secondary text is `Ink.secondary` (4.5 : 1 and up on every ground).
 // * **Grounds** – the Unison Buddy grounds (docs/PLAN-1.6.md §2): a warm off-white page with white
-//   cards in light mode, George's navy in dark mode (`Ground`). Calm, large surfaces; gradients stay
-//   with a workout's identity and the buddy. Lists and forms take them through
+//   cards in light mode, George's navy in dark mode (`Ground`). Calm, large surfaces; background
+//   gradients only on George's illustration. Lists and forms take them through
 //   `GroundedList`/`GroundedForm`.
 // * **Buddy** – George himself (`Buddy.swift`): a small figure and at most a short line, at about
 //   5–12 % of a data page, never on live set entry, the rest timer or the keyboard. Quiet removes him.
@@ -47,12 +48,12 @@ enum Space {
 enum Radius {
     /// Small controls, buttons, chips with corners, inner tiles (the handbook's small surface: 16).
     static let small: CGFloat = 16
-    /// Tiles in a grid (stats, quick actions).
-    static let tile: CGFloat = 20
+    /// Tiles in a grid (stats, quick actions): the handbook's small surface.
+    static let tile: CGFloat = 16
     /// Content cards.
     static let card: CGFloat = 24
-    /// The one hero of a screen.
-    static let hero: CGFloat = 30
+    /// The one hero of a screen: a card like the others (the handbook's 24).
+    static let hero: CGFloat = 24
 }
 
 // MARK: - Ink
@@ -168,10 +169,12 @@ extension View {
         modifier(SurfaceModifier(cornerRadius: cornerRadius, padding: padding))
     }
 
-    /// The hero card of a screen: a surface with the workout's colour washed in from the top and its
-    /// symbol as a large, quiet watermark.
+    /// The hero card of a screen: a plain card like the others – text on one uniform surface, no
+    /// wash, watermark or glow (the handbook keeps background gradients to George's illustration).
+    /// `tint` and `symbol` are unused here; they stay so the call sites keep compiling. A hero that
+    /// shows a workout's identity does it in its own icon.
     func heroSurface(tint: Color, symbol: String? = nil, cornerRadius: CGFloat = Radius.hero) -> some View {
-        modifier(HeroSurfaceModifier(tint: tint, symbol: symbol, cornerRadius: cornerRadius))
+        modifier(SurfaceModifier(cornerRadius: cornerRadius, padding: 0))
     }
 }
 
@@ -191,47 +194,6 @@ private struct SurfaceModifier: ViewModifier {
             }
             .overlay {
                 shape.strokeBorder(Ink.primary.opacity(colorScheme == .dark ? 0.10 : 0.07), lineWidth: 0.75)
-            }
-    }
-}
-
-private struct HeroSurfaceModifier: ViewModifier {
-    let tint: Color
-    let symbol: String?
-    let cornerRadius: CGFloat
-    @Environment(\.colorScheme) private var colorScheme
-
-    func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let dark = colorScheme == .dark
-        content
-            .background {
-                ZStack(alignment: .bottomTrailing) {
-                    Ground.card
-                    LinearGradient(
-                        colors: [tint.opacity(dark ? 0.20 : 0.16), tint.opacity(dark ? 0.05 : 0.04), .clear],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    if let symbol {
-                        Image(systemName: symbol)
-                            .font(.system(size: 150, weight: .bold))
-                            .foregroundStyle(tint.opacity(dark ? 0.045 : 0.035))
-                            .rotationEffect(.degrees(-12))
-                            .offset(x: 34, y: 30)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .clipShape(shape)
-                .shadow(color: tint.opacity(dark ? 0 : 0.14), radius: 22, x: 0, y: 10)
-                .shadow(color: .black.opacity(dark ? 0 : 0.04), radius: 2, x: 0, y: 1)
-            }
-            .overlay {
-                shape.strokeBorder(
-                    LinearGradient(colors: [tint.opacity(dark ? 0.32 : 0.25), Ink.primary.opacity(dark ? 0.10 : 0.05)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 1
-                )
             }
     }
 }
@@ -626,25 +588,17 @@ struct CheckGlyph: View {
 
 // MARK: - Backdrops
 
-/// Live mode's background: the page ground with the workout's colour washed in from the top (its
-/// identity) – calm, so the set, the numbers and the rest timer stay what stands out. No brand glow:
-/// the handbook keeps gradients to identity and the buddy, and the accent to actions.
+/// Live mode's background: the plain page ground (warm off-white or navy), one uniform surface
+/// behind the title, the clock and the set – calm, so the set, the numbers and the rest timer stay
+/// what stands out. No wash or glow: the handbook keeps background gradients to George's
+/// illustration, and the accent to actions. `tint` is unused, kept for the call site.
 struct LiveBackdrop: View {
     let tint: Color
-    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let dark = colorScheme == .dark
-        ZStack {
-            Ground.page
-            LinearGradient(
-                colors: [tint.opacity(dark ? 0.18 : 0.16), tint.opacity(dark ? 0.05 : 0.04), .clear],
-                startPoint: .top,
-                endPoint: UnitPoint(x: 0.5, y: 0.55)
-            )
-        }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .animation(.easeInOut(duration: 0.6), value: dark)
+        // One uniform ground behind live mode's text (the handbook keeps gradients to buddy art).
+        Ground.page
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
     }
 }

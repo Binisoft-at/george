@@ -244,7 +244,7 @@ struct WorkoutStatusCardView: View {
                         .monospacedDigit()
                         .multilineTextAlignment(.trailing)
                         .frame(width: 84, alignment: .trailing)
-                        .foregroundStyle(countdown.isRest ? Tone.rest : Tone.work)
+                        .foregroundStyle(countdown.isRest ? Tone.restText : Tone.workText)
                 }
             }
             if let progress = card.progress, progress.total > 0 {

@@ -42,7 +42,17 @@ struct HomeView: View {
             countdown = nil
             if newValue != oldValue || !didAutoOpen {
                 didAutoOpen = true
-                showingLive = true
+                if newValue == oldValue {
+                    // Restored at launch (the initial pass): push once Home is on screen, as a phone update would.
+                    // A destination pushed in the first frame keeps the hidden bar's inset, and the pages start ~60 pt low.
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(300))
+                        guard connector.live?.sessionID == newValue else { return }
+                        showingLive = true
+                    }
+                } else {
+                    showingLive = true
+                }
             }
         }
         // The summary of a just-finished workout, once the live pages are gone.
@@ -235,7 +245,7 @@ struct HomeView: View {
                 Label {
                     Text("Open George on your iPhone")
                 } icon: {
-                    WatchBuddy(height: 44)
+                    WatchBuddy(height: 48)
                 }
             } description: {
                 Text("Your workouts, plan and streak will show up here.")
@@ -368,8 +378,8 @@ private struct NextWorkoutCard: View {
         let startLabel: String = resting ? "Start \(target.title) anyway" : "Start \(target.title)"
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                WatchBuddy(height: 26)
-                Text(resting ? GlanceCopy.restDay : (target.isPlannedToday ? "TODAY · PLANNED" : GlanceCopy.upNext))
+                WatchBuddy(height: 24)
+                Text(resting ? GlanceCopy.restDay : (target.isPlannedToday ? GlanceCopy.plannedToday : GlanceCopy.upNext))
                     .font(.caption2.weight(.bold))
                     .foregroundStyle(resting ? Color.rest : target.kind.tint)
                     .lineLimit(1)

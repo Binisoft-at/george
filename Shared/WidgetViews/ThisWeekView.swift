@@ -174,7 +174,7 @@ struct ThisWeekView: View {
         HStack(alignment: .top, spacing: 8) {
             WeekFigure(caption: "Workouts", value: "\(week.workouts)", delta: week.workoutsDelta.map { Self.delta($0) })
             WeekFigure(caption: "Sets", value: "\(week.sets)", delta: week.setsDelta.map { Self.delta($0) })
-            WeekFigure(caption: "Volume", value: Format.volume(week.volumeKg, unit: week.unit),
+            WeekFigure(caption: "Volume", value: Self.volumeText(week.volumeKg, unit: week.unit),
                        delta: week.volumeDeltaKg.map { Self.volumeDelta($0, unit: week.unit) })
         }
     }
@@ -204,10 +204,20 @@ struct ThisWeekView: View {
     }
 
     private static func volumeDelta(_ kilograms: Double, unit: WeightUnit) -> WeekFigure.Delta {
-        let text = Format.volume(abs(kilograms), unit: unit)
+        let text = volumeText(abs(kilograms), unit: unit)
         if kilograms >= 0.5 { return WeekFigure.Delta(text: "+\(text)", symbol: "arrow.up", isUp: true) }
         if kilograms <= -0.5 { return WeekFigure.Delta(text: "−\(text)", symbol: "arrow.down", isUp: false) }
         return WeekFigure.Delta(text: "±0", symbol: "equal", isUp: false)
+    }
+
+    /// "850 kg", "3.2 t", "9.3k lb" – the volume as the app's lists write it (`RowFormat.volume`).
+    private static func volumeText(_ kilograms: Double, unit: WeightUnit) -> String {
+        let value = unit.fromKilograms(kilograms)
+        // Int(_:) traps on NaN and infinity (bad stored data): such a total reads as nothing lifted.
+        guard value.isFinite else { return "0 \(unit.rawValue)" }
+        guard value >= 1000 else { return "\(Int(value.rounded())) \(unit.rawValue)" }
+        let thousands = Format.number((value / 100).rounded() / 10)
+        return unit == .kg ? "\(thousands) t" : "\(thousands)k \(unit.rawValue)"
     }
 }
 

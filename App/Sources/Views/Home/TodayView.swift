@@ -58,7 +58,7 @@ struct TodayView: View {
         .navigationTitle("Today")
         #if os(iOS)
         .navigationSubtitle(subtitle)
-        #endif
+        // The Mac sidebar has its own Create menu.
         .toolbar {
             ToolbarItem(placement: .georgeTrailing) {
                 Button {
@@ -71,6 +71,7 @@ struct TodayView: View {
                 .popoverTip(GeorgeTips.CreateTip())
             }
         }
+        #endif
         .refreshable {
             await health.refresh()
             await health.loadSignals()
@@ -208,7 +209,7 @@ struct DayBadge: View {
 
 /// The page behind Today, Progress, Create and Welcome: George's calm page ground (`Ground.page`,
 /// warm off-white or navy). No brand glow any more – the Unison Buddy handbook keeps large surfaces
-/// calm and gradients to a workout's identity (the hero's wash) and the buddy.
+/// calm and background gradients to George's illustration.
 struct BrandBackdrop: View {
     var body: some View {
         Ground.page

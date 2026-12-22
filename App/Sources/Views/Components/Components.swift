@@ -223,8 +223,8 @@ struct FilterChip: View {
             .background(Capsule().fill(isSelected ? Tone.selected : Ground.raised))
             // A hairline keeps an unselected chip visible on the page (the raised ground is close to the page's tone in light mode).
             .overlay(Capsule().strokeBorder(Ink.primary.opacity(isSelected ? 0 : 0.08), lineWidth: 1))
-            // The capsule stays compact; the hit area is a full 44 pt.
-            .frame(minHeight: 44)
+            // The capsule stays compact; the hit area is a full 44 × 44 pt, a one-digit chip too.
+            .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -249,8 +249,13 @@ struct GlanceTile: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: Space.xxs) {
                 Group {
+                    // Not a `Label`: inside a List row it takes the list's wide icon column.
                     if let symbol {
-                        Label(title, systemImage: symbol)
+                        HStack(spacing: 6) {
+                            Image(systemName: symbol)
+                                .accessibilityHidden(true)
+                            Text(title)
+                        }
                     } else {
                         Text(title)
                     }
@@ -282,11 +287,16 @@ struct GlanceTile: View {
                     .minimumScaleFactor(0.8)
             }
             if let delta {
-                Label(delta.text, systemImage: delta.symbol)
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(delta.tone)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
+                // On the first line's baseline when the words wrap to a second.
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Image(systemName: delta.symbol)
+                        .accessibilityHidden(true)
+                    Text(delta.text)
+                }
+                .font(.caption.weight(.medium))
+                .foregroundStyle(delta.tone)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
             }
         }
         .padding(Space.m)

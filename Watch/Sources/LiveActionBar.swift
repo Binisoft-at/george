@@ -15,12 +15,13 @@ struct LiveActionBar: ToolbarContent {
     /// Opens the end sheet (Finish once every set is done).
     let onFinish: () -> Void
 
-    /// Bottom padding for a page's scrolling content, so its last line scrolls clear of the bar.
-    static let clearance: CGFloat = 40
+    /// Bottom padding for a page's scrolling content: the bar's footprint (about 62 pt) plus a
+    /// little, so a page whose content reaches under the bar scrolls and its last line clears it.
+    static let clearance: CGFloat = 64
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .bottomBar) {
-            LiveEditButton(isEnabled: live.due != nil, action: onEdit)
+            LiveEditButton(isEnabled: live.due?.set.editsRepsOrWeight == true, action: onEdit)
             LivePrimaryButton(live: live, usesDoubleTap: usesDoubleTap, onFinish: onFinish)
             LiveTrailingButton(live: live, date: date)
         }

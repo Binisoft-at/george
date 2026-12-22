@@ -156,8 +156,10 @@ struct VoiceSettingsView: View {
                     Label { Text("Voice coach") } icon: { Image(systemName: "waveform").foregroundStyle(Ink.secondary) }
                 }
                 if voice {
-                    Picker("Voice", selection: $engineRaw) {
+                    Picker(selection: $engineRaw) {
                         ForEach(VoiceEngineKind.allCases) { Text($0.title).tag($0.rawValue) }
+                    } label: {
+                        Label { Text("Voice") } icon: { Image(systemName: "person.wave.2").foregroundStyle(Ink.secondary) }
                     }
                     Button {
                         VoiceCoach.shared.preview(sample)
@@ -170,22 +172,21 @@ struct VoiceSettingsView: View {
             }
 
             if voice {
+                // The engine's own choice right under the engine it refines.
+                if engineRaw == VoiceEngineKind.natural.rawValue {
+                    naturalSection
+                } else {
+                    systemSection
+                }
+
                 Section {
-                    // A plain row like Voice and iPhone voice: without an icon, "Headphones & speaker"
-                    // stays on one line beside the label on a 6.1" iPhone.
+                    // A plain row like iPhone voice: without an icon, "Headphones & speaker" stays on
+                    // one line beside the label on a 6.1" iPhone.
                     Picker("Speak through", selection: $routeRaw) {
                         ForEach(VoiceRoute.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                 } footer: {
                     Text((VoiceRoute(rawValue: routeRaw) ?? .everywhere).detail)
-                }
-            }
-
-            if voice {
-                if engineRaw == VoiceEngineKind.natural.rawValue {
-                    naturalSection
-                } else {
-                    systemSection
                 }
 
                 Section {

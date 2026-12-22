@@ -261,9 +261,10 @@ struct DayMarkView: View {
                 if renderingMode == .fullColor {
                     ZStack {
                         Circle().fill(WidgetStyle.flameGradient)
+                        // Navy, as white wouldn't read on the flame's light glow.
                         Image(systemName: "checkmark")
                             .font(.system(size: size * 0.45, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(Color(red: 0x17 / 255.0, green: 0x21 / 255.0, blue: 0x3B / 255.0))
                     }
                 } else {
                     // One tinted shape with the check cut out, so it reads in a single colour.

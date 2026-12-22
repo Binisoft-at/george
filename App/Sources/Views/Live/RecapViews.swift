@@ -364,7 +364,7 @@ struct ShareCardView: View {
             }
             if recap.volumeKg > 0 {
                 divider
-                stat(Format.volume(recap.volumeKg, unit: recap.unit), "LIFTED")
+                stat(RowFormat.volume(recap.volumeKg, unit: recap.unit), "LIFTED")
             } else if let energy = recap.energy {
                 divider
                 stat(energy.number, "KCAL")

@@ -359,7 +359,9 @@ struct FinishCelebrationView: View {
                     Text("vs. last time · \(comparison.previousDate.formatted(.dateTime.day().month(.abbreviated)))")
                         .foregroundStyle(Ink.primary)
                 } icon: {
-                    Image(systemName: "arrow.up.right").foregroundStyle(Tone.goodText)
+                    // Up only when something went up: a match is level, not progress.
+                    Image(systemName: rising.isEmpty ? "equal" : "arrow.up.right")
+                        .foregroundStyle(rising.isEmpty ? Ink.secondary : Tone.goodText)
                 }
                 .font(.headline)
                 Spacer(minLength: 8)
@@ -566,12 +568,12 @@ struct FinishCelebrationView: View {
             statTile("Sets", "checklist", "\(recap.completedSets)/\(recap.totalSets)")
             if recap.volumeKg > 0 {
                 // "2 t", as the workout's row and page say it.
-                statTile("Volume", "scalemass.fill", RowFormat.volume(recap.volumeKg, unit: recap.unit))
+                statTile("Volume", "scalemass", RowFormat.volume(recap.volumeKg, unit: recap.unit))
             }
             if let energy = recap.energy {
                 // "≈" marks George's estimate; Watch-measured energy shows as is. "Calories", not
                 // "Energy": that's the daily check-in.
-                statTile(energy.isMeasured ? "Calories" : "Calories (est.)", "bolt.heart.fill", energy.text)
+                statTile(energy.isMeasured ? "Calories" : "Calories (est.)", "bolt.heart", energy.text)
             }
             if let hr = recap.averageHeartRate {
                 statTile("Avg heart rate", "heart.fill", "\(Int(hr)) bpm")

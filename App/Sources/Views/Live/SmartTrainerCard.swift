@@ -92,6 +92,7 @@ struct SmartTrainerCard: View {
         if SmartTrainerRules.shared.showsCard(for: item, live: live, store: store),
            let recommendation = makeRecommendation(rule: resolved.rule) {
             card(recommendation, fromCoach: resolved.fromCoach)
+                .padding(.bottom, 14)
                 .task(id: item.id) { loadStatus = analytics.highestLoadStatus(for: item) }
         }
     }

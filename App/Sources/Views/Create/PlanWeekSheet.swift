@@ -61,13 +61,15 @@ struct PlanWeekSheet: View {
                         }
                     } header: {
                         Text(store.activeProgram.map { "Next 7 days · \($0.name)" } ?? "Next 7 days")
+                            .foregroundStyle(Ink.secondary)
                     } footer: {
                         Text("Templates go on their usual weekdays. Days with a workout stay as they are.")
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
                 let upcoming = store.upcomingSessions(limit: 7)
                 if !upcoming.isEmpty {
-                    Section("Already planned") {
+                    Section {
                         ForEach(upcoming) { session in
                             HStack(spacing: 12) {
                                 DayBadge(date: store.plannedDay(of: session))
@@ -85,6 +87,9 @@ struct PlanWeekSheet: View {
                                 Spacer()
                             }
                         }
+                    } header: {
+                        Text("Already planned")
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
             }

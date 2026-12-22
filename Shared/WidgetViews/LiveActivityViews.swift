@@ -20,8 +20,14 @@ extension WorkoutActivityAttributes {
 
 /// Colours of the countdowns: teal for a rest, green for a running hold or cardio phase.
 enum LiveColors {
+    /// The bright fill, for rings and tints.
     static func countdown(_ kind: LiveGlance.Countdown.Kind?) -> Color {
         kind == .rest ? WidgetPalette.rest : WidgetPalette.work
+    }
+
+    /// The countdown's words and numbers: the darker text tones, readable on the light Lock Screen.
+    static func countdownText(_ kind: LiveGlance.Countdown.Kind?) -> Color {
+        kind == .rest ? WidgetPalette.restText : WidgetPalette.workText
     }
 }
 
@@ -275,8 +281,8 @@ private struct SmallCountdown: View {
     private var restIsOver: Bool { isStale && state.restEndsAt != nil && !state.isPaused }
 
     private var color: Color {
-        if runs { return LiveColors.countdown(state.countdownType) }
-        return restIsOver ? WidgetPalette.rest : .secondary
+        if runs { return LiveColors.countdownText(state.countdownType) }
+        return restIsOver ? WidgetPalette.restText : .secondary
     }
 
     @ViewBuilder
@@ -320,7 +326,7 @@ struct LiveCountdown: View {
                     .foregroundStyle(.secondary)
             }
         } else if let countdown = state.countdown, !isStale, !state.isPaused {
-            let color = LiveColors.countdown(state.countdownType)
+            let color = LiveColors.countdownText(state.countdownType)
             switch style {
             case .compact:
                 Text(timerInterval: countdown.interval, countsDown: true)
@@ -351,12 +357,12 @@ struct LiveCountdown: View {
             case .compact:
                 Text("Go")
                     .font(.headline)
-                    .foregroundStyle(WidgetPalette.rest)
+                    .foregroundStyle(WidgetPalette.restText)
             case .large, .expanded:
                 VStack(alignment: .trailing, spacing: 0) {
                     Text("REST OVER")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(WidgetPalette.rest)
+                        .foregroundStyle(WidgetPalette.restText)
                     Text("Go")
                         .font(.system(size: style == .large ? 40 : 28, weight: .bold, design: .rounded))
                         .lineLimit(1)

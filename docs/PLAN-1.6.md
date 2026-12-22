@@ -84,3 +84,25 @@ the 1.5 "glance first" layout all stay; only the look, the buddy and the voice c
 1. Run the core tests (Linux), including new `BuddyCopy` tests.
 2. Push to main. CI builds macOS and iOS (watch and widgets included) and takes the screenshots.
 3. Visual check of light, dark, large text and Quiet. Then version 1.6.0, and TestFlight once CI is green.
+
+## 6. 1.6.1 – visual check against the handbook
+
+A review of every 1.6.0 screenshot (iPhone light and dark, Mac, watch) against the handbook found 118 possible
+issues. 57 held up against the code and are fixed:
+
+- **Surfaces**: hero cards are plain cards (radius 24, no colour wash, watermark or coloured glow); tiles and small
+  surfaces 16. A workout's kind colour stays in its small symbol.
+- **Contrast**: section headers and footers in the slate secondary ink; rest and work words in the text-safe
+  teal and green (`Tone.restText`, `Tone.workText`); the tour's first button gets the navy label on peach in dark
+  mode (the tour card is George's own copy, so BinisoftKit stays untouched).
+- **Orange only for actions**: the Mac sidebar icons are neutral; the momentum bar and the progress bar lose the
+  hot glow; done set numbers sit on a plain card circle.
+- **Live screens**: the feedback card no longer covers the set it asks about; one close control; fatigue named in
+  words; "Plates: 20 per side"; calmer off-plan choice; shorter coach lines.
+- **Watch**: buttons at least 44 pt; Home after a restart opens the live pages once it is on screen (no offset
+  pages); the action bar keeps the last row clear; WCAG-based label colour on kind fills; Previous/Next spelled
+  out on the controls page; the paused workout dims only its numbers.
+- **Copy and formats**: Today without the repeated "Today"; volume, durations and dates in one format across
+  finish, history, details and the share picture; "Appearance & George" in Settings.
+- **CI**: the first iPhone screenshot launch (Today, light) is taken twice, as the first launch after install is
+  still starting.

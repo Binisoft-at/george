@@ -652,9 +652,10 @@ struct WeekDotsView: View {
                                 Circle()
                                     .fill(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .top, endPoint: .bottom))
                                     .shadow(color: Tone.flame.opacity(0.35), radius: 4, y: 2)
+                                // Navy, as white wouldn't read on the flame's light glow.
                                 Image(systemName: "checkmark")
                                     .font(.system(size: 12, weight: .heavy))
-                                    .foregroundStyle(.white)
+                                    .foregroundStyle(Color(hex: "#17213B"))
                             } else {
                                 Circle()
                                     .fill(fill(for: dot, mark: mark))

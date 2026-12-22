@@ -153,12 +153,10 @@ extension RowLines where Marks == EmptyView {
 enum RowFormat {
     private static let shortWeekdays = ["", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     private static let longWeekdays = ["", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"]
-    private static let shortMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-    private static let longMonths = ["January", "February", "March", "April", "May", "June", "July",
-                                     "August", "September", "October", "November", "December"]
 
-    /// "Today", "Yesterday", "Tomorrow", the weekday within a week ("Mon"), else "12 Dec", with the
-    /// year when it isn't this one ("12 Dec 25"). `spoken` spells names out for VoiceOver.
+    /// "Today", "Yesterday", "Tomorrow", the weekday within a week ("Mon"), else the day and month in
+    /// the locale's order ("Dec 12" / "12 Dec"), with the year when it isn't this one ("Dec 12, 25").
+    /// `spoken` spells names out for VoiceOver.
     static func date(_ date: Date, calendar: Calendar, now: Date = Date(), spoken: Bool = false) -> String {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
         switch days {
@@ -171,11 +169,13 @@ enum RowFormat {
             let weekday = calendar.component(.weekday, from: date)
             return (spoken ? longWeekdays : shortWeekdays)[min(7, max(1, weekday))]
         }
-        let day = calendar.component(.day, from: date)
-        let month = (spoken ? longMonths : shortMonths)[min(12, max(1, calendar.component(.month, from: date))) - 1]
-        let year = calendar.component(.year, from: date)
-        guard year != calendar.component(.year, from: now) else { return "\(day) \(month)" }
-        return spoken ? "\(day) \(month) \(year)" : "\(day) \(month) \(String(format: "%02d", year % 100))"
+        // As the other dates on screen say it (FormatStyle): the locale picks the order.
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        var style = Date.FormatStyle.dateTime.day().month(spoken ? .wide : .abbreviated)
+        if !sameYear { style = spoken ? style.year() : style.year(.twoDigits) }
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return date.formatted(style)
     }
 
     /// Weekdays (1 = Sunday) as "Mon Thu".

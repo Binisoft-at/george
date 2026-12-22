@@ -52,10 +52,11 @@ enum GeorgeHex {
         )
     }
 
-    /// Rough perceived brightness (0...1), good enough to pick black or white text on top of a color.
+    /// Relative luminance (0...1, WCAG), to pick black or white text on top of a color.
     static func brightness(of hex: String) -> Double {
         let c = components(of: hex) ?? fallback
-        return 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue
+        func linear(_ v: Double) -> Double { v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * linear(c.red) + 0.7152 * linear(c.green) + 0.0722 * linear(c.blue)
     }
 }
 
@@ -63,8 +64,8 @@ extension WorkoutKind {
     /// Accent color for workouts of this kind.
     var tint: Color { Color(georgeHex: colorHex) }
 
-    /// Readable foreground on top of `tint`.
-    var onTint: Color { GeorgeHex.brightness(of: colorHex) > 0.6 ? .black : .white }
+    /// Readable foreground on top of `tint`: black above 0.179, where black and white have equal contrast.
+    var onTint: Color { GeorgeHex.brightness(of: colorHex) > 0.179 ? .black : .white }
 
     /// Background for the live workout pages.
     var pageBackground: LinearGradient {
@@ -95,7 +96,7 @@ struct KindIcon: View {
 /// Nothing when the owner chose Quiet on the iPhone (`WatchSnapshot.buddyQuiet`); a third smaller at
 /// accessibility text sizes, so the words keep the room.
 struct WatchBuddy: View {
-    var height: CGFloat = 28
+    var height: CGFloat = 32
 
     @Environment(WatchConnector.self) private var connector
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -188,6 +189,8 @@ struct CapsuleButtonStyle: ButtonStyle {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 9)
             .padding(.horizontal, 6)
+            // The handbook's 44 pt touch target: max(44, label + 18), never 44 + 18.
+            .frame(minHeight: 44)
             .foregroundStyle(fill == .brand ? Color.onBrand : foreground)
             .background(Capsule().fill(fill.opacity(configuration.isPressed ? 0.7 : 1)))
             .scaleEffect(configuration.isPressed ? 0.97 : 1)

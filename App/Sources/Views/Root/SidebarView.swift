@@ -263,8 +263,9 @@ struct SidebarView: View {
     }
 }
 
-/// A sidebar row's symbol in its tint (the accent when none) – in the selected row like its title
-/// (white on the Mac's selection), where a fixed accent nearly vanished.
+/// A sidebar row's symbol in its tint (Ink.secondary when none; the accent stays for the selection)
+/// – in the selected row like its title (white on the Mac's selection), where a fixed accent nearly
+/// vanished.
 private struct SidebarSymbol: View {
     let symbol: String
     let tint: Color?
@@ -274,7 +275,7 @@ private struct SidebarSymbol: View {
         Image(systemName: symbol)
             .foregroundStyle(prominence == .increased
                              ? AnyShapeStyle(HierarchicalShapeStyle.primary)
-                             : AnyShapeStyle(tint ?? Color.accentColor))
+                             : AnyShapeStyle(tint ?? Ink.secondary))
     }
 }
 

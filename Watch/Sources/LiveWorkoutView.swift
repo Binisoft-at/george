@@ -200,7 +200,7 @@ private extension WatchLiveState {
     }
 }
 
-private extension WatchSet {
+extension WatchSet {
     /// Reps or a weight to change (holds and distances have nothing to edit here).
     var editsRepsOrWeight: Bool {
         isTimed != true && (reps != nil || targetReps != nil || weightKg != nil)
@@ -355,6 +355,7 @@ private struct WorkingHero: View {
                         .font(.headline)
                         .lineLimit(2)
                         .accessibilityHidden(true)
+                        .opacity(live.isPaused ? 0.6 : 1)
                     Button {
                         if let target = live.dueTarget { onLog(target) }
                     } label: {
@@ -368,6 +369,7 @@ private struct WorkingHero: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(Text(SpokenSet.line(exercise: due.exercise.name, number: due.number, of: due.of, label: due.set.label)))
                     .accessibilityHint(Text("Log the reps and weight you did"))
+                    .opacity(live.isPaused ? 0.6 : 1)
                     Text(SpokenSet.setLine(number: due.number, of: due.of, lastTime: live.dueLastTime))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -377,7 +379,6 @@ private struct WorkingHero: View {
                         .accessibilityLabel(Text(SpokenSet.spoken(live.dueLastTime ?? "")))
                         .accessibilityHidden(live.dueLastTime?.isEmpty ?? true)
                 }
-                .opacity(live.isPaused ? 0.6 : 1)
             } else {
                 Label("All sets done", systemImage: "checkmark.circle.fill")
                     .font(.headline)
@@ -389,7 +390,8 @@ private struct WorkingHero: View {
     }
 }
 
-/// "REST OVER +0:23": waiting longer than the planned rest – orange, red after a minute.
+/// "REST OVER +0:23": waiting longer than the planned rest – amber (late is attention, never an
+/// error).
 private struct RestOverEyebrow: View {
     let live: WatchLiveState
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
@@ -400,15 +402,15 @@ private struct RestOverEyebrow: View {
             // Ticks on the moment the rest ran over: a fixed anchor, never "now".
             TimelineView(.periodic(from: overAt, by: 1)) { context in
                 let over = max(0, context.date.timeIntervalSince(overAt))
-                Eyebrow(text: GlanceCopy.restOver(seconds: Int(over)), tint: (over > 60 ? Color.red : Color.attention).alwaysOn(isLuminanceReduced))
+                Eyebrow(text: GlanceCopy.restOver(seconds: Int(over)), tint: Color.attention.alwaysOn(isLuminanceReduced))
             }
             .accessibilityAddTraits(.updatesFrequently)
         }
     }
 }
 
-/// Resting: the countdown the biggest thing on the page, then the set that comes next – all above
-/// the bar, even on the smallest watch at a large text size.
+/// Resting: the countdown the biggest thing on the page, then the set that comes next. A banner or
+/// prompt above can push it under the bar; the page then scrolls (`LiveActionBar.clearance`).
 private struct RestHero: View {
     let live: WatchLiveState
     let endsAt: Date
@@ -494,7 +496,7 @@ private struct HoldHero: View {
             if let endsAt = side?.end ?? live.holdEndsAt {
                 TimerRow {
                     TickingRing(endsAt: endsAt, total: side?.seconds ?? Double(live.timedSetSeconds ?? 0), tint: .work,
-                                fontSize: 28, size: 70)
+                                fontSize: 24, size: 70)
                 } lines: {
                     if let side {
                         Eyebrow(text: GlanceCopy.side(side.number, of: side.count), tint: tint)
@@ -530,7 +532,7 @@ private struct PhaseHero: View {
 
     var body: some View {
         let phase = schedule.current(at: date)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             if live.isPaused {
                 Eyebrow(text: GlanceCopy.paused, tint: Color.yellow.alwaysOn(isLuminanceReduced))
             }
@@ -538,23 +540,28 @@ private struct PhaseHero: View {
             if let phase {
                 let detail = phase.detailWithoutHeartRate
                 TimerRow {
-                    if let paused = schedule.pausedRemaining {
-                        CountdownRing(remaining: Double(paused), total: phase.seconds, tint: Color.work.alwaysOn(isLuminanceReduced),
-                                      caption: "", lineWidth: 5, fontSize: 17)
-                            .frame(width: 58, height: 58)
-                    } else {
-                        TickingRing(endsAt: phase.endsAt, total: phase.seconds, tint: .work)
+                    // Paused: the ring and the phase dim; the secondary lines stay readable.
+                    Group {
+                        if let paused = schedule.pausedRemaining {
+                            CountdownRing(remaining: Double(paused), total: phase.seconds, tint: Color.work.alwaysOn(isLuminanceReduced),
+                                          caption: "", lineWidth: 5, fontSize: 15)
+                                .frame(width: 48, height: 48)
+                        } else {
+                            TickingRing(endsAt: phase.endsAt, total: phase.seconds, tint: .work, fontSize: 15, size: 48)
+                        }
                     }
+                    .opacity(live.isPaused ? 0.6 : 1)
                 } lines: {
                     Text(phase.caption)
                         .font(.headline)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
+                        .opacity(live.isPaused ? 0.6 : 1)
                     if !detail.isEmpty {
                         Text(detail)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                            .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }
                     if let next = schedule.next(after: phase) {
@@ -565,7 +572,6 @@ private struct PhaseHero: View {
                             .minimumScaleFactor(0.7)
                     }
                 }
-                .opacity(live.isPaused ? 0.6 : 1)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -829,9 +835,10 @@ private struct PaceLine: View {
                     Text("Set \(Format.clock(Int(date.timeIntervalSince(started))))")
                         .foregroundStyle(tone(.green))
                 }
-            } else if let date, let waiting = live.waitingDelta(at: date), let planned = live.plannedRestSeconds {
+            } else if let date, let waiting = live.waitingDelta(at: date), waiting <= 0, let planned = live.plannedRestSeconds {
+                // Within the planned rest only: once it runs over, the eyebrow above carries it.
                 Text("Rest \(Format.clock(planned)) · \(WorkoutPace.signed(waiting))")
-                    .foregroundStyle(tone(waiting > 60 ? .red : (waiting > 0 ? Color.attention : .green)))
+                    .foregroundStyle(tone(.green))
             }
             if let behind = live.behindSeconds, abs(behind) >= 10 {
                 Text("· \(WorkoutPace.deltaText(behind))")
@@ -1362,7 +1369,7 @@ private struct ControlsPage: View {
                     }
                 }
                 HStack(spacing: 8) {
-                    ControlButton(title: "Back", systemImage: "backward.end.fill", tint: .cyan) {
+                    ControlButton(title: "Previous exercise", systemImage: "backward.end.fill", tint: .cyan) {
                         connector.perform(.moveThread(-1))
                     }
                     .disabled(!canMove)
@@ -1494,6 +1501,8 @@ private struct EndWorkoutSheet: View {
                 }
                 .pickerStyle(.wheel)
                 .labelsHidden()
+                // The wheel gives way first, so both 44-pt buttons fit on the smallest watch.
+                .layoutPriority(-1)
 
                 Text("Effort · \(EffortScale.label(for: effort))")
                     .font(.footnote)

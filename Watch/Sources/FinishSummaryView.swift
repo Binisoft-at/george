@@ -26,7 +26,7 @@ struct FinishSummaryView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         if isSaved {
-                            WatchBuddy(height: 28)
+                            WatchBuddy(height: 32)
                         }
                         VStack(alignment: .leading, spacing: 0) {
                             Text("DONE")
@@ -108,7 +108,7 @@ struct FinishSummaryView: View {
         switch workout.saveOutcome(for: summary.sessionID) {
         case .saving:
             Label("Saving to Apple Health…", systemImage: "heart.text.square")
-                .font(.caption2)
+                .font(.footnote)
                 .foregroundStyle(.secondary)
         case .saved:
             Label {
@@ -117,7 +117,7 @@ struct FinishSummaryView: View {
                 // Red is the heart; green stays the running work clock.
                 Image(systemName: "heart.fill").foregroundStyle(.red)
             }
-            .font(.caption2)
+            .font(.footnote)
         case .notSaved, nil:
             EmptyView()
         }

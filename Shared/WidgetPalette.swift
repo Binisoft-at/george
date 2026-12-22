@@ -15,10 +15,14 @@ enum WidgetPalette {
     /// The streak flame and its dots, glow on top.
     static let flame = Color(uiColor: rgb(0xFF6A1A))
     static let flameGlow = Color(uiColor: rgb(0xFFC23D))
-    /// A rest, on every device (the app's `Tone.rest`).
+    /// A rest, on every device (the app's `Tone.rest`): rings and bars; words use `restText`.
     static let rest = adaptive(light: 0x16968D, dark: 0x4FD1C5)
-    /// A running hold or cardio phase – a work clock (rings and clocks only, never a button).
+    /// A running hold or cardio phase – a work clock (rings and bars only, never a button).
     static let work = adaptive(light: 0x1E9E4A, dark: 0x4CD964)
+    /// A rest in words and its countdown (the app's `Tone.restText`): 4.5 : 1 and up on the light grounds.
+    static let restText = adaptive(light: 0x0F6E68, dark: 0x4FD1C5)
+    /// A running hold or phase in words and its countdown (the app's `Tone.workText`).
+    static let workText = adaptive(light: 0x17653F, dark: 0x4CD964)
     /// Good news in words – recovered, on target (the app's `Tone.goodText`, the success text token).
     /// A done mark stays the accent.
     static let good = adaptive(light: 0x17653F, dark: 0x8DDAB0)

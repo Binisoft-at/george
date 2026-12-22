@@ -20,7 +20,7 @@ enum Prefs {
     /// version in BinisoftKit `TourSchedule`).
     static let welcomeVersion = "tutorialVersion"
     static let currentWelcomeVersion = 1
-    /// How present George the buddy is (`BuddyPresence` raw value, Settings → Appearance → George):
+    /// How present George the buddy is (`BuddyPresence` raw value, Settings → Appearance & George):
     /// full, compact (the default) or quiet. This device only.
     static let buddyPresence = "buddyPresence"
 

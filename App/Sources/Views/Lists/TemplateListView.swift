@@ -30,8 +30,11 @@ struct TemplateListView: View {
             }
             if programID == nil {
                 ForEach(groupedByProgram) { group in
-                    Section(group.name) {
+                    Section {
                         ForEach(group.templates) { template in row(template) }
+                    } header: {
+                        Text(group.name)
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
             } else {
@@ -41,10 +44,11 @@ struct TemplateListView: View {
                         // them ahead of the hidden ones (the program's rotation order).
                         .onMove(perform: sort == .manual && query.isEmpty && tokens.isEmpty ? move : nil)
                 } header: {
-                    if !sorted.isEmpty { Text("Templates") }
+                    if !sorted.isEmpty { Text("Templates").foregroundStyle(Ink.secondary) }
                 } footer: {
                     if !sorted.isEmpty {
                         Text("Tap ▶︎ to start a workout. It's named automatically (e.g. “W44: 3 UPPER - 29.10”) and saved under History.")
+                            .foregroundStyle(Ink.secondary)
                     }
                 }
             }

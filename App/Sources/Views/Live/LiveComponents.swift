@@ -24,7 +24,7 @@ struct MomentumHeader: View {
                 .foregroundStyle(Ink.secondary)
                 .rolls(done)
                 .fixedSize()
-            ProgressBar(progress: Double(done) / Double(total), hot: motivation == .full && live.pace.level == .onFire, height: 4)
+            ProgressBar(progress: Double(done) / Double(total), height: 4)
             paceChip
         }
         .frame(minHeight: 22)
@@ -55,7 +55,7 @@ struct MomentumHeader: View {
     }
 }
 
-/// Capsule progress bar; glows orange → red while on fire.
+/// Capsule progress bar; `hot` fills it with the flame's colours (no glow).
 struct ProgressBar: View {
     let progress: Double
     var hot = false
@@ -71,11 +71,10 @@ struct ProgressBar: View {
                 Capsule().fill(Color.secondary.opacity(0.15))
                 Capsule()
                     .fill(hot
-                          ? AnyShapeStyle(LinearGradient(colors: [.yellow, .orange], startPoint: .leading, endPoint: .trailing))
+                          ? AnyShapeStyle(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .leading, endPoint: .trailing))
                           : AnyShapeStyle((tint ?? Color.accentColor).gradient))
                     // Empty at 0 (no stray dot); at least a round cap once there is progress.
                     .frame(width: progress > 0 ? max(height, proxy.size.width * min(1, max(0, progress))) : 0)
-                    .shadow(color: hot ? .orange.opacity(0.6) : .clear, radius: 6)
             }
         }
         .frame(height: height)
@@ -126,17 +125,17 @@ struct FlameBadge: View {
 
     private var style: AnyShapeStyle {
         switch pace.level {
-        case .onFire: return AnyShapeStyle(LinearGradient(colors: [.yellow, .orange, .red], startPoint: .top, endPoint: .bottom))
-        case .steady: return AnyShapeStyle(Color.orange)
+        case .onFire: return AnyShapeStyle(LinearGradient(colors: [Tone.flameGlow, Tone.flame], startPoint: .top, endPoint: .bottom))
+        case .steady: return AnyShapeStyle(Tone.flame)
         case .slow: return AnyShapeStyle(Color.secondary)
         }
     }
 
     private var text: String {
         switch pace.level {
-        case .onFire: return pace.onTimeStreak >= 2 ? "\(pace.onTimeStreak) on time" : "On fire"
+        case .onFire: return pace.onTimeStreak >= 2 ? "\(pace.onTimeStreak) on time" : "On time"
         case .steady: return "Steady"
-        case .slow: return intensity == .calm ? "Easy pace" : "Pick it up"
+        case .slow: return intensity == .calm ? "Easy pace" : "Slower pace"
         }
     }
 }
@@ -456,7 +455,7 @@ struct ValuePadSheet: View {
                     if field == .weight, let plates = plates(item) {
                         // Amber when the plates at hand can't make up the weight ("≈ 60 kg"):
                         // a caution, never the action orange.
-                        Label(plates.text, systemImage: "circle.grid.2x1")
+                        Label("Plates: \(plates.text)", systemImage: "scalemass")
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(plates.exact ? Ink.secondary : Tone.cautionText)
                     }

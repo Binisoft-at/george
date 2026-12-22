@@ -32,14 +32,27 @@ struct DropWeightSheet: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Reps done at \(Format.weight(weight, unit: live.unit))")
                                 .font(.headline)
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(0...max(target, 1), id: \.self) { reps in
-                                        FilterChip(title: "\(reps)", isSelected: (repsDone ?? max(0, target - 2)) == reps) {
-                                            Haptics.tap()
-                                            repsDone = reps
+                            ScrollViewReader { proxy in
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    // Each chip's 44-pt hit frame already spaces the capsules; the 4 pt keep
+                                    // two-digit capsules apart at large text sizes too.
+                                    HStack(spacing: 4) {
+                                        ForEach(0...max(target, 1), id: \.self) { reps in
+                                            FilterChip(title: "\(reps)", isSelected: (repsDone ?? max(0, target - 2)) == reps) {
+                                                Haptics.tap()
+                                                repsDone = reps
+                                            }
+                                            .id(reps)
                                         }
                                     }
+                                }
+                                // The first capsule lines up with the heading; its hit frame reaches into the margin.
+                                .padding(.horizontal, -6)
+                                // A long row opens on the preselected count, never with it out of view.
+                                // One runloop later, once the chips are laid out.
+                                .onAppear {
+                                    let preselected = repsDone ?? max(0, target - 2)
+                                    DispatchQueue.main.async { proxy.scrollTo(preselected, anchor: .center) }
                                 }
                             }
                         }
@@ -56,8 +69,10 @@ struct DropWeightSheet: View {
                                     } label: {
                                         VStack(spacing: 0) {
                                             Text(Format.weight(option.kg, unit: live.unit)).font(.headline).monospacedDigit()
-                                            // Hierarchical: a step down from the label, on the inverted fill too.
-                                            Text(option.caption).font(.caption2).foregroundStyle(.secondary)
+                                            // A step down from the label in the ink's secondary (4.5 : 1 and up),
+                                            // and in the selected label's colour on the inverted fill.
+                                            Text(option.caption).font(.caption2)
+                                                .foregroundStyle(isChosen ? Tone.selectedLabel.opacity(0.85) : Ink.secondary)
                                         }
                                         .foregroundStyle(isChosen ? Tone.selectedLabel : Ink.primary)
                                         .frame(maxWidth: .infinity, minHeight: 52)
@@ -113,14 +128,14 @@ struct DropWeightSheet: View {
         let caption: String
     }
 
-    /// One and two plate steps lighter, −20 % and −30 % (rounded to the step), each only once.
+    /// One and two plate steps lighter, −20% and −30% (rounded to the step), each only once.
     static func weightOptions(from kg: Double, unit: WeightUnit) -> [Option] {
         let step = unit.increment
         let shown = unit.fromKilograms(kg)
         func rounded(_ value: Double) -> Double { max(step, (value / step).rounded() * step) }
         let candidates: [(Double, String)] = [
             (rounded(shown - step), "−1 step"), (rounded(shown - 2 * step), "−2 steps"),
-            (rounded(shown * 0.8), "−20 %"), (rounded(shown * 0.7), "−30 %"),
+            (rounded(shown * 0.8), "−20%"), (rounded(shown * 0.7), "−30%"),
         ]
         var seen = Set<Double>()
         var result: [Option] = []
@@ -183,11 +198,14 @@ struct LiveSwapSheet: View {
                             #endif
                         }
                     } header: {
+                        // The ink's secondary: the system's header grey is under 4.5 : 1 on the page.
                         Text("Same muscles")
+                            .foregroundStyle(Ink.secondary)
                     } footer: {
                         Text(item.completedSets > 0
                              ? "The \(item.completedSets) set\(item.completedSets == 1 ? "" : "s") you've done stay with \(item.name); the open sets move over (with reps, without weights)."
                              : "The sets keep their reps or times; set the weight for the new exercise.")
+                            .foregroundStyle(Ink.secondary)
                     }
                     Section {
                         Button {

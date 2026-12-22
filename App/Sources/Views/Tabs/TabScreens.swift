@@ -96,6 +96,7 @@ struct PlansView: View {
             } header: {
                 HStack {
                     Text("Programs")
+                        .foregroundStyle(Ink.secondary)
                     Spacer()
                     if programs.contains(where: \.isArchived) {
                         Button(showArchived ? "Hide Archived" : "Show Archived") { showArchived.toggle() }
@@ -105,28 +106,45 @@ struct PlansView: View {
                 }
             } footer: {
                 Text("A program is a folder of templates (your reusable workouts). The active program decides what Today suggests next.")
+                    .foregroundStyle(Ink.secondary)
             }
 
-            Section("Library") {
+            Section {
+                // Navigation rows: neutral icons (the accent stays for actions, like Import below).
                 ScreenLink(.templates) {
                     HStack {
-                        Label("All Templates", systemImage: "square.on.square")
+                        Label {
+                            Text("All Templates")
+                        } icon: {
+                            Image(systemName: "square.on.square").foregroundStyle(Ink.secondary)
+                        }
                         Spacer()
-                        Text("\(templates.count)").foregroundStyle(.secondary).monospacedDigit()
+                        Text("\(templates.count)").foregroundStyle(Ink.secondary).monospacedDigit()
                     }
                 }
                 ScreenLink(.library) {
-                    Label("Exercise Library", systemImage: "books.vertical")
+                    Label {
+                        Text("Exercise Library")
+                    } icon: {
+                        Image(systemName: "books.vertical").foregroundStyle(Ink.secondary)
+                    }
                 }
                 // A route like the other lists: on iPad the chosen routine shows next to the list.
                 ScreenLink(.routines) {
-                    Label("Stretch & Yoga Routines", systemImage: "figure.yoga")
+                    Label {
+                        Text("Stretch & Yoga Routines")
+                    } icon: {
+                        Image(systemName: "figure.yoga").foregroundStyle(Ink.secondary)
+                    }
                 }
                 Button {
                     router.showImport = true
                 } label: {
                     Label("Import CSV…", systemImage: "square.and.arrow.down")
                 }
+            } header: {
+                Text("Library")
+                    .foregroundStyle(Ink.secondary)
             }
         }
         .groupedList()
@@ -225,17 +243,17 @@ struct ProgramRow: View {
                     if isActive {
                         Image(systemName: "checkmark.circle.fill")
                             .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Ink.secondary)
                             .accessibilityLabel("Active")
                     }
                     if program.isPinned {
-                        Image(systemName: "pin.fill").font(.caption2).foregroundStyle(.secondary)
+                        Image(systemName: "pin.fill").font(.caption2).foregroundStyle(Ink.secondary)
                             .accessibilityLabel("Pinned")
                     }
                 }
                 Text("\(program.templates?.count ?? 0) templates · \(program.performedSessions.count) workouts")
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Ink.secondary)
                     .lineLimit(1)
             }
         }
