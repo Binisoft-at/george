@@ -18,6 +18,7 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             content
+                .overlay { startStripe }
                 .navigationTitle("George")
                 .navigationDestination(isPresented: $showingLive) {
                     LiveWorkoutView()
@@ -136,6 +137,24 @@ struct HomeView: View {
         return max(graceCheck, startedAt).timeIntervalSince(startedAt) < WorkoutManager.orphanGrace
     }
 
+    /// A start on its way, round the screen's edge: the wait for the phone empties toward the
+    /// moment it gives up; starting on the phone or from it runs round while it loads.
+    @ViewBuilder
+    private var startStripe: some View {
+        if connector.live == nil {
+            if let request = connector.startRequest {
+                if request.status == .waitingForPhone {
+                    CountdownStripe(endsAt: request.sentAt.addingTimeInterval(WatchConnector.startLifetime),
+                                    total: WatchConnector.startLifetime)
+                } else {
+                    EdgeStripe()
+                }
+            } else if isStartingFromPhone {
+                EdgeStripe()
+            }
+        }
+    }
+
     @ViewBuilder
     private var content: some View {
         if let snapshot = connector.snapshot {
@@ -232,13 +251,12 @@ struct HomeView: View {
             .containerBackground(background, for: .navigation)
         } else if connector.isActivated && connector.isReachable {
             // The phone is there; its first snapshot is on its way.
-            VStack(spacing: 8) {
-                ProgressView()
-                Text("Getting your plan…")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("Getting your plan…")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Loading: the stripe runs round the screen's edge.
+                .overlay { EdgeStripe() }
         } else {
             // George instead of a phone glyph; the words still say the iPhone is needed.
             ContentUnavailableView {
@@ -450,7 +468,7 @@ private struct StartCountdownView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 8) {
-                    ring
+                    number
                     Text(target.title)
                         .font(.headline)
                         .multilineTextAlignment(.center)
@@ -477,6 +495,12 @@ private struct StartCountdownView: View {
             }
             // Opaque: Home's Start and glow don't shine through the countdown.
             .containerBackground(Color.black, for: .navigation)
+            // The three seconds as the stripe round the screen's edge. Reduce Motion: the number
+            // alone counts; the stripe stays full.
+            .overlay {
+                EdgeStripe(remaining: reduceMotion ? 1 : Double(remaining) / Double(Self.seconds), tint: .brand)
+                    .animation(reduceMotion ? nil : .linear(duration: 1), value: remaining)
+            }
         }
         .task {
             // Gone (Cancel) mid-count: the sleep ends early and nothing starts.
@@ -491,30 +515,15 @@ private struct StartCountdownView: View {
         }
     }
 
-    private var ring: some View {
-        let fraction = Double(remaining) / Double(Self.seconds)
-        // Inset by half the line, as `CountdownRing`: the stroke stays inside the 100 pt, never clipped.
-        return ZStack {
-            Circle()
-                .inset(by: 4)
-                .stroke(Color.white.opacity(0.15), lineWidth: 8)
-            // Reduce Motion: the number alone counts; the ring stays full.
-            Circle()
-                .inset(by: 4)
-                .trim(from: 0, to: reduceMotion ? 1 : fraction)
-                .stroke(Color.brand, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .animation(reduceMotion ? nil : .linear(duration: 1), value: remaining)
-            Text("\(max(remaining, 1))")
-                .font(.system(size: 56, weight: .bold, design: .rounded))
-                .monospacedDigit()
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-        }
-        .frame(width: 100, height: 100)
-        .padding(.top, 4)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(voiceOverEnabled || holds ? "Ready to start" : "Starting in \(remaining)"))
+    private var number: some View {
+        Text("\(max(remaining, 1))")
+            .font(.system(size: 64, weight: .bold, design: .rounded))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .padding(.top, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(voiceOverEnabled || holds ? "Ready to start" : "Starting in \(remaining)"))
     }
 
     /// Once: the countdown's end and Start now can't both send it.
@@ -527,7 +536,8 @@ private struct StartCountdownView: View {
 
 // MARK: - Start status
 
-/// "Waiting for iPhone…" / "Starting…" with Cancel, so a start never fires unnoticed later.
+/// "Waiting for iPhone…" / "Starting…" with Cancel, so a start never fires unnoticed later. The
+/// wait runs round the screen's edge (Home's `startStripe`).
 private struct StartRequestRow: View {
     let request: StartRequest
     let isReachable: Bool
@@ -536,8 +546,6 @@ private struct StartRequestRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                ProgressView()
-                    .frame(width: 20, height: 20)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(request.status == .waitingForPhone ? "Waiting for iPhone…" : "Starting on iPhone…")
                         .font(.headline)
@@ -575,15 +583,11 @@ private struct StartRequestRow: View {
 /// The phone launched a recording here and its workout is on the way: no End, it resolves itself.
 private struct StartingFromPhoneRow: View {
     var body: some View {
-        HStack(spacing: 8) {
-            ProgressView()
-                .frame(width: 20, height: 20)
-            Text("Starting workout from iPhone…")
-                .font(.headline)
-                .lineLimit(3)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.vertical, 4)
+        Text("Starting workout from iPhone…")
+            .font(.headline)
+            .lineLimit(3)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, 4)
     }
 }
 

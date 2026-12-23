@@ -87,7 +87,12 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   exercise in one line, the set big ("10 × 90 kg", tap it to change it) or the rest countdown with
   the set that comes next, and the one main button. Nothing that comes and goes (no Undo banner, no
   question). +15 s, Skip, the workout time and kcal are on the controls page (swipe right); the
-  coach's questions and Mark not done on the exercises page (swipe up).
+  coach's questions and Mark not done on the exercises page (swipe up). Rests, holds, cardio phases,
+  the 3-2-1 start and anything loading run as a thin stripe round the edge of the screen.
+- **Cardio, full screen** (1.6.3): on the watch a cardio phase is the heart rate and the time left,
+  big; the zone is the colour of the number and of the stripe round the edge. Turn the iPhone on its
+  side during a phase and it shows only the heart rate and the time left, a thin line along the top
+  for the phase done, Pause and Skip in the corner; turn it back for everything else.
 - **Exercise avatar** (1.6.3): in live mode the exercise's picture is a round avatar beside its
   name, so the sets come up sooner. Tap it or touch and hold for the movement big, the how-to steps
   and the tutorial.

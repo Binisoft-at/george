@@ -195,6 +195,15 @@ private extension WatchLiveState {
                             isCurrent: due.set.id == currentSetID, usesBand: due.exercise.usesBand == true)
     }
 
+    /// From the rest's start to its end, from the live state alone (never "now": a range that moves
+    /// with every pass would loop the page). Without the phone's total (with any +15 in it), the
+    /// rest started when the last set ended – a start still to come would hold the timer.
+    func restRange(endsAt: Date) -> ClosedRange<Date> {
+        let since: TimeInterval? = lastSetEndedAt.map { endsAt.timeIntervalSince($0) }
+        let total: TimeInterval = restTotalSeconds.map { TimeInterval($0) } ?? since ?? TimeInterval(plannedRestSeconds ?? 60)
+        return endsAt.addingTimeInterval(-max(1, total))...endsAt
+    }
+
     /// Sets neither done nor skipped.
     var openSetCount: Int {
         exercises.reduce(0) { count, exercise in count + exercise.sets.filter { !$0.isClosed }.count }
@@ -283,7 +292,12 @@ private struct MetricsPage: View {
         .padding(.horizontal, LiveClock.side)
         .padding(.bottom, LiveActionBar.clearance)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .ignoresSafeArea(edges: .top)
+        // From the screen's top and bottom: the bar's own inset would count it twice.
+        .ignoresSafeArea(edges: .vertical)
+        // The rest, a hold or a phase as a thin stripe round the screen's edge.
+        .overlay {
+            GlanceStripe(live: live, hero: hero, date: date)
+        }
     }
 
     private func content(_ hero: Hero, at date: Date, detail: GlanceDetail) -> some View {
@@ -450,7 +464,7 @@ private struct RestHero: View {
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     var body: some View {
-        let range = restRange
+        let range = live.restRange(endsAt: endsAt)
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(GlanceCopy.rest)
@@ -477,19 +491,11 @@ private struct RestHero: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// From the rest's start to its end, from the live state alone (never "now": a range that moves
-    /// with every pass would loop the page). Without the phone's total (with any +15 in it), the
-    /// rest started when the last set ended – a start still to come would hold the timer.
-    private var restRange: ClosedRange<Date> {
-        let since: TimeInterval? = live.lastSetEndedAt.map { endsAt.timeIntervalSince($0) }
-        let total: TimeInterval = live.restTotalSeconds.map { TimeInterval($0) } ?? since ?? TimeInterval(live.plannedRestSeconds ?? 60)
-        return endsAt.addingTimeInterval(-max(1, total))...endsAt
-    }
 }
 
-/// A running hold: a green ring with the seconds left beside the exercise. "30 s each side": the
-/// ring counts down the side that's running (the wrist buzzes at the switch). A cardio phase
-/// running without the phone's schedule shows the heart rate big.
+/// A running hold: the seconds left big in green (the stripe round the edge empties with them), then
+/// the exercise. "30 s each side": it counts down the side that's running (the wrist buzzes at the
+/// switch). A cardio phase running without the phone's schedule shows the heart rate big.
 private struct HoldHero: View {
     let live: WatchLiveState
     let date: Date
@@ -500,36 +506,43 @@ private struct HoldHero: View {
         let side = live.holdSide(at: date)
         let isPhase = live.due?.exercise.isPhase == true
         let tint = Color.work.alwaysOn(isLuminanceReduced)
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 2) {
             if isPhase {
                 HeartRateHero(guide: nil)
             }
             if let endsAt = side?.end ?? live.holdEndsAt {
-                TimerRow {
-                    TickingRing(endsAt: endsAt, total: side?.seconds ?? Double(live.timedSetSeconds ?? 0), tint: .work,
-                                fontSize: 24, size: isPhase ? 52 : 70)
-                } lines: {
+                let total = side?.seconds ?? Double(live.timedSetSeconds ?? 0)
+                let range = endsAt.addingTimeInterval(-max(1, total))...endsAt
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     if let side {
                         Eyebrow(text: GlanceCopy.side(side.number, of: side.count), tint: tint)
                     } else if !isPhase {
                         Eyebrow(text: GlanceCopy.hold, tint: tint)
                     }
-                    if detail != .bare, let due = live.due {
-                        Text(due.exercise.name)
-                            .font(.headline)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.7)
-                    }
+                    Text(timerInterval: range, countsDown: true)
+                        .watchFont(isPhase ? .hero : .rest)
+                        .foregroundStyle(tint)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(side.map { "Side \($0.number) of \($0.count)" } ?? "Hold"))
+                .accessibilityValue(Text("\(Text(timerInterval: range, countsDown: true)) left"))
+                .accessibilityAddTraits(.updatesFrequently)
+            }
+            if detail != .bare, let due = live.due {
+                ExerciseName(name: due.exercise.name)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// A run of cardio phases: the heart rate big (against the phase's guide when the phone sends it)
-/// and a small ring with the phase now – from the phone's schedule and the clock, so it moves on
-/// while the phone sleeps (the wrist buzzes at each new phase).
+/// A run of cardio phases, the whole screen for the two numbers that matter: the heart rate (in
+/// its zone's colour against the phase's guide, when the phone sends one) and the phase's time left.
+/// The zone and the phase's progress are the stripe round the edge; the phase's name only where it
+/// fits. From the phone's schedule and the clock, so it moves on while the phone sleeps (the wrist
+/// buzzes at each phase); the phases themselves are on the exercises page.
 private struct PhaseHero: View {
     let live: WatchLiveState
     let schedule: WatchPhaseSchedule
@@ -539,36 +552,69 @@ private struct PhaseHero: View {
 
     var body: some View {
         let phase = schedule.current(at: date)
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
             if live.isPaused {
                 Eyebrow(text: GlanceCopy.paused, tint: Color.yellow.alwaysOn(isLuminanceReduced))
             }
-            HeartRateHero(guide: phase?.heartRate, showsGuideLine: detail.showsNext)
+            HeartRateHero(guide: phase?.heartRate, showsGuideLine: false, size: .heartFull)
             if let phase {
-                TimerRow {
-                    // Paused: the ring and the phase dim.
-                    Group {
-                        if let paused = schedule.pausedRemaining {
-                            CountdownRing(remaining: Double(paused), total: phase.seconds, tint: Color.work.alwaysOn(isLuminanceReduced),
-                                          caption: "", lineWidth: 5, fontSize: 15)
-                                .frame(width: 48, height: 48)
-                        } else {
-                            TickingRing(endsAt: phase.endsAt, total: phase.seconds, tint: .work, fontSize: 15, size: 48)
-                        }
+                Group {
+                    if let paused = schedule.pausedRemaining {
+                        Text(Format.clock(paused))
+                    } else {
+                        Text(timerInterval: phase.endsAt.addingTimeInterval(-max(1, phase.seconds))...phase.endsAt, countsDown: true)
                     }
-                    .opacity(live.isPaused ? 0.6 : 1)
-                } lines: {
-                    if detail != .bare {
-                        Text(phase.caption)
-                            .font(.headline)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
-                            .opacity(live.isPaused ? 0.6 : 1)
-                    }
+                }
+                .watchFont(.rest)
+                .foregroundStyle(Color.work.alwaysOn(isLuminanceReduced))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityLabel(Text("\(phase.caption), time left"))
+                if detail.showsName {
+                    Text(phase.caption)
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
         }
+        // Paused: the numbers dim, not the PAUSED label.
+        .opacity(live.isPaused ? 0.85 : 1)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The running duration round the screen's edge: the rest in teal, a hold in green, a cardio phase
+/// in its heart-rate zone's colour (green without a guide or a reading).
+private struct GlanceStripe: View {
+    let live: WatchLiveState
+    let hero: Hero
+    let date: Date
+    @Environment(WorkoutManager.self) private var workout
+
+    var body: some View {
+        switch hero {
+        case .rest(let endsAt):
+            let range = live.restRange(endsAt: endsAt)
+            CountdownStripe(endsAt: endsAt, total: range.upperBound.timeIntervalSince(range.lowerBound), tint: .rest)
+        case .phase(let schedule):
+            if let phase = schedule.current(at: date) {
+                let zone = workout.currentHeartRate.flatMap { bpm in phase.heartRate.map { $0.position(of: bpm).tint } } ?? .work
+                if let paused = schedule.pausedRemaining {
+                    EdgeStripe(remaining: Double(paused) / max(phase.seconds, 1), tint: zone)
+                } else {
+                    CountdownStripe(endsAt: phase.endsAt, total: phase.seconds, tint: zone)
+                }
+            }
+        case .hold:
+            let side = live.holdSide(at: date)
+            if let endsAt = side?.end ?? live.holdEndsAt {
+                CountdownStripe(endsAt: endsAt, total: side?.seconds ?? Double(live.timedSetSeconds ?? 0), tint: .work)
+            }
+        case .working:
+            EmptyView()
+        }
     }
 }
 
@@ -690,6 +736,8 @@ private struct HeartRateHero: View {
     let guide: IntensityRange?
     /// The guide's words under the number ("In zone 140–155"); the colour stays without them.
     var showsGuideLine = true
+    /// `.heartFull` when the heart rate is the page (a cardio phase with its schedule).
+    var size: WatchType = .heartHero
     @Environment(WorkoutManager.self) private var workout
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
@@ -703,7 +751,7 @@ private struct HeartRateHero: View {
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(Color.red.alwaysOn(isLuminanceReduced))
                 Text(value)
-                    .watchFont(.heartHero, weight: .semibold)
+                    .watchFont(size, weight: .semibold)
                     .foregroundStyle((position?.tint ?? .white).alwaysOn(isLuminanceReduced))
                 Text("BPM")
                     .font(.caption2.weight(.semibold))
@@ -736,47 +784,6 @@ private extension RangePosition {
     }
 }
 
-/// A small countdown ring beside its lines (a hold's, a phase's); stacked at the accessibility
-/// text sizes, where the lines would have no room beside it.
-private struct TimerRow<Ring: View, Lines: View>: View {
-    @ViewBuilder let ring: Ring
-    @ViewBuilder let lines: Lines
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-
-    var body: some View {
-        let layout = dynamicTypeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
-            : AnyLayout(HStackLayout(spacing: 8))
-        layout {
-            ring
-            VStack(alignment: .leading, spacing: 0) {
-                lines
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-/// A countdown ring that ticks each second, just after each whole second of its countdown (its
-/// anchor is fixed by its own end, a day back, so the schedule never changes between passes).
-private struct TickingRing: View {
-    let endsAt: Date
-    let total: Double
-    let tint: Color
-    var fontSize: CGFloat = 17
-    var size: CGFloat = 58
-    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
-
-    var body: some View {
-        TimelineView(.periodic(from: endsAt.addingTimeInterval(-86_400 + 0.05), by: 1)) { context in
-            CountdownRing(remaining: max(0, endsAt.timeIntervalSince(context.date)), total: total,
-                          tint: tint.alwaysOn(isLuminanceReduced), caption: "", lineWidth: 5, fontSize: fontSize)
-        }
-        .frame(width: size, height: size)
-        .accessibilityAddTraits(.updatesFrequently)
-    }
-}
-
 /// The small tinted label over a hero ("REST", "PAUSED", "SIDE 1 OF 2").
 private struct Eyebrow: View {
     let text: String
@@ -806,16 +813,12 @@ private struct LinkStatusChip: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text("iPhone not connected. Changes sync when it's back."))
         } else if !connector.isLiveConfirmed {
-            HStack(spacing: 4) {
-                ProgressView()
-                    .frame(width: 14, height: 14)
-                Text("Waiting for iPhone…")
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .accessibilityElement(children: .combine)
+            // The wait runs round the screen's edge (the controls page's stripe).
+            Text("Waiting for iPhone…")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
     }
 }
@@ -1307,6 +1310,12 @@ private struct ControlsPage: View {
             // Below the clock's band, counted from the top of the screen (see `LiveClock`).
             .safeAreaPadding(.top, LiveClock.band)
             .ignoresSafeArea(edges: .top)
+            // Waiting for the phone to confirm the workout: the stripe runs round the edge.
+            .overlay {
+                if !isLuminanceReduced, !(connector.isActivated && !connector.isReachable), !connector.isLiveConfirmed {
+                    EdgeStripe()
+                }
+            }
         }
         .confirmationDialog("Discard workout?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) {

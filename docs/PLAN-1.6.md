@@ -131,6 +131,29 @@ phase are on the controls page; the other sets, the questions and Mark not done 
 watch or with large text the names go first (`ViewThatFits`). The exercises and controls pages start below the
 same band.
 
+### Durations and loading round the watch's edge
+
+Every countdown and every wait on the watch is a thin stripe (4 pt) along the display's rounded edge, starting at
+the top centre: the rest (teal), a hold and a cardio phase (green) empty back to the top as they run, the 3-2-1
+start in the action colour, and the wait for the iPhone to start a workout empties toward the moment it gives
+up. Loading (getting the plan, starting on or from the phone, waiting for the phone to confirm a workout) is a
+short piece running round. The rings and spinners are gone; the time left stays as digits beside the name. The
+stripe ticks once a second with the wrist down and glides between ticks otherwise; with Reduce Motion it steps
+and a wait shows the whole edge, half bright.
+
+### Cardio: the heart rate and the time, full screen
+
+On the watch a cardio phase's page is two numbers: the heart rate at 60 pt (in its zone's colour when the phone
+sends a guide) and the phase's time left at 40 pt in green. The zone's words, the phase ring, its detail and
+"Next" are gone; the stripe round the edge shows the phase's progress in the zone's colour, and the phase's name
+stays only where it fits. The phases are on the exercises page.
+
+On the iPhone, turning it on its side during a cardio phase (`verticalSizeClass == .compact`, the current item
+a phase) covers live mode with `CardioLandscapeView`: the heart rate and the time left, each as big as half the
+screen allows, a caption under each ("bpm"; "left · Warm-up · 1:12 done"), the phase done so far as a 4-pt line
+along the top edge in the zone's colour, and Pause/Resume and Skip as small round buttons in the corner (Start
+before the phase runs). Everything else – the phases, the coach bar, the menu – is in portrait.
+
 ### The exercise avatar on the iPhone
 
 Live mode showed the exercise's picture centred above a Swap row and a large title, and the Tutorial and How to

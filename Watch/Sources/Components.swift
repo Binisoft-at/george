@@ -112,49 +112,6 @@ struct WatchBuddy: View {
     }
 }
 
-/// The rest ring: a countdown with the time left in the middle (rest in the workout's tint,
-/// a running hold in green).
-struct CountdownRing: View {
-    let remaining: TimeInterval
-    let total: Double
-    let tint: Color
-    let caption: String
-    var lineWidth: CGFloat = 8
-    var fontSize: CGFloat = 28
-
-    var body: some View {
-        let fraction = min(1, max(0, remaining / max(total, remaining, 1)))
-        let clock = Format.clock(Int(remaining.rounded(.up)))
-        // Inset by half the line so the stroke stays inside the frame (a ring at a screen edge is
-        // never clipped).
-        ZStack {
-            Circle()
-                .inset(by: lineWidth / 2)
-                .stroke(tint.opacity(0.25), lineWidth: lineWidth)
-            Circle()
-                .inset(by: lineWidth / 2)
-                .trim(from: 0, to: CGFloat(fraction))
-                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            VStack(spacing: 0) {
-                Text(clock)
-                    .font(.system(size: fontSize, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                if !caption.isEmpty {
-                    Text(caption)
-                        .font(.caption2.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .padding(lineWidth)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(caption.isEmpty ? "\(clock) left" : "\(caption.capitalized), \(clock) left"))
-    }
-}
-
 /// Small rounded chip for quick answers (energy, fatigue, reps left).
 struct ChipButtonStyle: ButtonStyle {
     var fill: Color = Color.white.opacity(0.18)
@@ -213,6 +170,8 @@ enum WatchType {
     case rest
     /// The set that's due on the glance page ("10 × 90 kg"): 40 pt, scaled down to fit the width.
     case set
+    /// The heart rate as a cardio phase's page: 60 pt.
+    case heartFull
 
     /// Screen width in points: 176 and below are the small watches, 205 and up the largest.
     @MainActor static let screenFactor: CGFloat = {
@@ -239,6 +198,7 @@ private struct WatchTypeModifier: ViewModifier {
     @ScaledMetric(relativeTo: .largeTitle) private var heartHero: CGFloat = 44
     @ScaledMetric(relativeTo: .largeTitle) private var rest: CGFloat = 40
     @ScaledMetric(relativeTo: .largeTitle) private var set: CGFloat = 40
+    @ScaledMetric(relativeTo: .largeTitle) private var heartFull: CGFloat = 60
 
     func body(content: Content) -> some View {
         content
@@ -253,6 +213,111 @@ private struct WatchTypeModifier: ViewModifier {
         case .heartHero: return heartHero
         case .rest: return rest
         case .set: return set
+        case .heartFull: return heartFull
+        }
+    }
+}
+
+// MARK: - Edge stripe
+
+/// The display's outline as a rounded rectangle that starts at the top centre and runs clockwise,
+/// so a trimmed stroke goes round the screen's edge like a ring.
+struct ScreenEdge: InsettableShape {
+    let cornerRadius: CGFloat
+    var insetAmount: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        let frame = rect.insetBy(dx: insetAmount, dy: insetAmount)
+        let radius = max(0, min(cornerRadius - insetAmount, frame.width / 2, frame.height / 2))
+        var path = Path()
+        path.move(to: CGPoint(x: frame.midX, y: frame.minY))
+        path.addArc(tangent1End: CGPoint(x: frame.maxX, y: frame.minY), tangent2End: CGPoint(x: frame.maxX, y: frame.maxY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: frame.maxX, y: frame.maxY), tangent2End: CGPoint(x: frame.minX, y: frame.maxY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: frame.minX, y: frame.maxY), tangent2End: CGPoint(x: frame.minX, y: frame.minY), radius: radius)
+        path.addArc(tangent1End: CGPoint(x: frame.minX, y: frame.minY), tangent2End: CGPoint(x: frame.midX, y: frame.minY), radius: radius)
+        path.closeSubpath()
+        return path
+    }
+
+    func inset(by amount: CGFloat) -> ScreenEdge {
+        var edge = self
+        edge.insetAmount += amount
+        return edge
+    }
+}
+
+/// A thin stripe round the screen's edge, for whatever takes time: what's left of a duration
+/// (`remaining` from 1 down to 0, emptying back to the top), or – without one – a short piece
+/// running round while something loads. Over the whole display, never in the way of a tap.
+struct EdgeStripe: View {
+    /// What's left, 0...1; nil while loading.
+    var remaining: Double?
+    var tint: Color = .brand
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
+    static let lineWidth: CGFloat = 4
+    /// The display's corners: about a fifth of its width. A little too round stays on the glass; too
+    /// square would be cut off in the corners.
+    @MainActor static let cornerRadius: CGFloat = (WKInterfaceDevice.current().screenBounds.width * 0.22).rounded()
+    /// The loading piece: a fifth of the edge, once round in 1.6 s.
+    private static let piece = 0.2
+    private static let lap: TimeInterval = 1.6
+
+    var body: some View {
+        let edge = ScreenEdge(cornerRadius: Self.cornerRadius).inset(by: Self.lineWidth / 2)
+        let color = isLuminanceReduced ? tint.opacity(0.6) : tint
+        let style = StrokeStyle(lineWidth: Self.lineWidth, lineCap: .round)
+        Group {
+            if let remaining {
+                ZStack {
+                    edge.stroke(color.opacity(0.18), lineWidth: Self.lineWidth)
+                    edge.trim(from: 0, to: min(1, max(0, remaining)))
+                        .stroke(color, style: style)
+                }
+            } else if reduceMotion || isLuminanceReduced {
+                // Still: the whole edge, half bright.
+                edge.stroke(color.opacity(0.5), lineWidth: Self.lineWidth)
+            } else {
+                TimelineView(.animation) { context in
+                    let head = (context.date.timeIntervalSinceReferenceDate / Self.lap).truncatingRemainder(dividingBy: 1)
+                    ZStack {
+                        edge.stroke(color.opacity(0.18), lineWidth: Self.lineWidth)
+                        edge.trim(from: max(0, head - Self.piece), to: head)
+                            .stroke(color, style: style)
+                        // Across the top centre, where the outline starts: the piece's tail.
+                        if head < Self.piece {
+                            edge.trim(from: 1 - (Self.piece - head), to: 1)
+                                .stroke(color, style: style)
+                        }
+                    }
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A duration as the edge stripe, from the clock: it empties toward `endsAt`. Ticks once a second
+/// (also with the wrist down) and glides between the ticks while the screen is on.
+struct CountdownStripe: View {
+    let endsAt: Date
+    let total: TimeInterval
+    var tint: Color = .brand
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
+    var body: some View {
+        // Ticks on the countdown's own seconds (as the digits beside it), not on the clock's.
+        TimelineView(.periodic(from: endsAt.addingTimeInterval(-86_400 + 0.05), by: 1)) { context in
+            let glides = !reduceMotion && !isLuminanceReduced
+            // Gliding: aimed a second ahead and eased there over that second, so it stays in step.
+            let moment = glides ? context.date.addingTimeInterval(1) : context.date
+            let left = max(0, endsAt.timeIntervalSince(moment)) / max(total, 1)
+            EdgeStripe(remaining: left, tint: tint)
+                .animation(glides ? .linear(duration: 1) : nil, value: left)
         }
     }
 }

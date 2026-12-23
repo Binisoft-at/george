@@ -18,6 +18,10 @@ struct LiveWorkoutView: View {
     @State private var editingSet: SetEditRequest?
     @State private var valuePad: ValuePadRequest?
     @State private var tutorial: URL?
+    #if os(iOS)
+    /// Compact on an iPhone on its side: a cardio phase then fills the screen (`CardioLandscapeView`).
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    #endif
     @State private var dragOffset: CGFloat = 0
     @State private var dropRequest: DropWeightRequest?
     @State private var swapItem: URLItemID?
@@ -72,6 +76,13 @@ struct LiveWorkoutView: View {
             } else {
                 MessageView(title: "No workout running", systemImage: "figure.walk")
             }
+            #if os(iOS)
+            // A cardio phase with the iPhone on its side: only the heart rate and the time left.
+            if verticalSizeClass == .compact, live.session != nil, live.currentItem?.phase != nil {
+                CardioLandscapeView()
+                    .transition(.opacity)
+            }
+            #endif
         }
         .offset(y: max(0, dragOffset))
         .environment(\.liveActions, LiveActions(
