@@ -882,51 +882,41 @@ struct LiveExerciseCard: View {
                     .tracking(1)
                     .foregroundStyle(Ink.secondary)
             }
-            ExerciseAnimation(urls: plays ? pictures : Array(pictures.prefix(1)),
-                              symbol: library.exercise(for: item)?.displaySymbol ?? (item.kind ?? .gym).symbol, tint: .accentColor)
-                // Smaller once you know the movement – the sets matter more then; just a symbol stays small.
-                .frame(height: pictures.isEmpty ? 72 : (item.completedSets > 0 ? 96 : 150))
-                // The picture's own corners are rounded (the frame keeps its fitted width), not the empty
-                // space around it.
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .frame(maxWidth: .infinity)
-                .onTapGesture(count: 2) {
-                    // Only the exercise that's due is ticked by a double tap; elsewhere it brings you there.
-                    if live.planPosition(of: item) == .now {
-                        live.primaryAction()
-                    } else {
-                        live.returnToCurrent()
+            VStack(alignment: .leading, spacing: 6) {
+                // The picture as the exercise's avatar beside its name, as a contact's beside theirs:
+                // one row, so the sets come up sooner. A tap or a long press shows the movement big,
+                // the how-to steps and the tutorial.
+                HStack(alignment: .center, spacing: 12) {
+                    ExerciseAvatar(item: item, exercise: library.exercise(for: item),
+                                   pictures: plays ? pictures : Array(pictures.prefix(1)), allPictures: pictures,
+                                   userLinks: userEntry?.links ?? [])
+                    VStack(alignment: .leading, spacing: 2) {
+                        // The due set's eyebrow and the coach bar already say "now": the chip only
+                        // marks done, skipped or later exercises.
+                        if live.planPosition(of: item) != .now {
+                            PlanPositionChip(position: live.planPosition(of: item))
+                                .padding(.bottom, 2)
+                        }
+                        Text(item.name)
+                            .font(.title2.weight(.bold))
+                            .lineLimit(3)
+                            .minimumScaleFactor(0.75)
+                        Text(item.prescription(unit: live.unit))
+                            .font(.subheadline)
+                            .foregroundStyle(Ink.secondary)
                     }
-                }
-                .animation(.snappy, value: item.completedSets > 0)
-
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    // The due set's eyebrow and the coach bar already say "now": the chip only marks
-                    // done, skipped or later exercises.
-                    if live.planPosition(of: item) != .now {
-                        PlanPositionChip(position: live.planPosition(of: item))
-                    }
-                    Spacer()
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     if !item.isComplete {
-                        // A capsule beside the position chip: a full-width bar would push the chip.
                         Button {
                             actions.swap(item.id)
                         } label: {
                             Label("Swap", systemImage: "arrow.triangle.swap")
                         }
-                        .buttonStyle(.georgeSecondary)
+                        .buttonStyle(.georgeIcon)
                         .accessibilityHint("Pick another exercise for the same muscles")
                         .popoverTip(isDue ? (tips?.currentTip as? GeorgeTips.SwapTip) : nil)
                     }
                 }
-                Text(item.name)
-                    .font(.largeTitle.weight(.bold))
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.6)
-                Text(item.prescription(unit: live.unit))
-                    .font(.subheadline)
-                    .foregroundStyle(Ink.secondary)
                 if let notes = item.notes, !notes.isEmpty {
                     Text(notes)
                         .font(.callout)
@@ -975,10 +965,6 @@ struct LiveExerciseCard: View {
                 }
             }
 
-            // Guided moves have their photos and video in the How-to card above.
-            if library.exercise(for: item)?.needsGuidance != true {
-                TutorialRow(item: item, userLinks: userEntry?.links ?? [])
-            }
         }
         .padding(.top, 10)
     }
@@ -1007,74 +993,181 @@ struct LiveExerciseCard: View {
     }
 }
 
-/// Watch a tutorial / how-to steps.
-struct TutorialRow: View {
+/// The exercise's picture as a round avatar beside its name. A tap opens the how-to (the movement
+/// big, its steps, the tutorial); a long press shows the movement big with the tutorial, the checked
+/// photo pages and the how-to in a menu. A double tap still acts on the exercise that's due only.
+struct ExerciseAvatar: View {
     let item: WorkoutItem
+    let exercise: LibraryExercise?
+    /// What the avatar flips through: every picture while the exercise is due and not started, else the first.
+    let pictures: [URL]
+    /// Every picture, for the big views.
+    let allPictures: [URL]
+    /// The user's own video links for this exercise (Exercise Library).
     var userLinks: [String] = []
     @Environment(LiveWorkoutController.self) private var live
-    @Environment(ExerciseLibrary.self) private var library
     @Environment(\.liveActions) private var actions
+    @State private var showsHowTo = false
 
-    /// The exercise's own link, else the one saved in the library for this exercise.
-    private var link: String? { item.links.first ?? userLinks.first }
+    static let size: CGFloat = 64
 
-    @State private var showsSteps = false
+    /// The exercise's own link, else the one saved in the library, else a video search.
+    private var tutorialURL: URL? {
+        if let link = item.links.first ?? userLinks.first, let url = URL(string: link) { return url }
+        return TutorialLinks.youtubeSearch(for: item.name, kind: item.kind ?? live.session?.kind)
+    }
+
+    private var hasOwnLink: Bool { (item.links.first ?? userLinks.first) != nil }
+
+    private var symbol: String { exercise?.displaySymbol ?? (item.kind ?? .gym).symbol }
 
     var body: some View {
-        // Stretches, yoga and mobility show their steps above (HowToCard).
-        let steps = library.exercise(for: item).flatMap { $0.steps.isEmpty || $0.needsGuidance ? nil : $0.steps } ?? []
-        VStack(alignment: .leading, spacing: Space.s) {
-            HStack(spacing: 10) {
-                Button {
-                    if let link, let url = URL(string: link) {
-                        actions.tutorial(url)
-                    } else if let url = TutorialLinks.youtubeSearch(for: item.name, kind: item.kind ?? live.session?.kind) {
-                        actions.tutorial(url)
-                    }
-                } label: {
-                    // A quiet play icon: in George red means destructive (and heart), not video.
-                    Label {
-                        Text(link == nil ? "Find Tutorial" : "Watch Tutorial")
-                    } icon: {
-                        Image(systemName: "play.rectangle.fill")
-                            .foregroundStyle(Ink.secondary)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                }
-                .buttonStyle(.georgeSecondary(.rounded))
-                if !steps.isEmpty {
-                    Button {
-                        withAnimation(.snappy) { showsSteps.toggle() }
-                    } label: {
-                        Label("How to", systemImage: showsSteps ? "chevron.up" : "list.number")
-                            .font(.subheadline.weight(.semibold))
-                            .contentTransition(.symbolEffect(.replace))
-                    }
-                    .buttonStyle(.georgeSecondary(.rounded))
-                    .accessibilityHint(showsSteps ? "Hides the steps" : "Shows the steps")
+        ExerciseAnimation(urls: pictures, symbol: symbol, tint: .accentColor, contentMode: .fill, symbolSize: 26)
+            .frame(width: Self.size, height: Self.size)
+            .clipShape(Circle())
+            .overlay(Circle().strokeBorder(Ink.primary.opacity(0.08), lineWidth: 1))
+            .contentShape(Circle())
+            .onTapGesture(count: 2) {
+                // Only the exercise that's due is ticked by a double tap; elsewhere it brings you there.
+                if live.planPosition(of: item) == .now {
+                    live.primaryAction()
+                } else {
+                    live.returnToCurrent()
                 }
             }
-            .font(.subheadline.weight(.semibold))
-            if showsSteps {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            Text("\(index + 1)")
-                                .font(.caption.weight(.bold))
-                                .foregroundStyle(Ink.secondary)
-                                .frame(minWidth: 18)
-                            Text(step)
-                                .font(.callout)
-                                .fixedSize(horizontal: false, vertical: true)
+            .onTapGesture {
+                showsHowTo = true
+            }
+            .contextMenu {
+                menu
+            } preview: {
+                ExerciseAnimation(urls: allPictures, symbol: symbol, tint: .accentColor)
+                    .frame(width: 320, height: 240)
+            }
+            .accessibilityElement()
+            .accessibilityLabel("How to do \(item.name)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Shows the movement, its steps and a tutorial")
+            .accessibilityAction {
+                showsHowTo = true
+            }
+            .accessibilityActions {
+                if let url = tutorialURL {
+                    Button(hasOwnLink ? "Watch Tutorial" : "Find Tutorial") { actions.tutorial(url) }
+                }
+            }
+            .sheet(isPresented: $showsHowTo) {
+                ExerciseHowToSheet(item: item, exercise: exercise, pictures: allPictures, symbol: symbol,
+                                   tutorialURL: tutorialURL, hasOwnLink: hasOwnLink)
+            }
+    }
+
+    @ViewBuilder
+    private var menu: some View {
+        Button {
+            showsHowTo = true
+        } label: {
+            Label("How to", systemImage: "list.number")
+        }
+        if let url = tutorialURL {
+            Button {
+                actions.tutorial(url)
+            } label: {
+                Label(hasOwnLink ? "Watch Tutorial" : "Find Tutorial", systemImage: "play.rectangle")
+            }
+        }
+        ForEach(exercise?.references ?? [], id: \.url) { reference in
+            Button {
+                if let url = URL(string: reference.url) { actions.tutorial(url) }
+            } label: {
+                Label("Photos · \(reference.site)", systemImage: "photo.on.rectangle.angled")
+            }
+        }
+    }
+}
+
+/// The movement big, its steps, the safety line and the tutorial: what used to sit in buttons under
+/// the sets, behind the exercise's avatar. Links play in here (a sheet can't open the live view's).
+struct ExerciseHowToSheet: View {
+    let item: WorkoutItem
+    let exercise: LibraryExercise?
+    let pictures: [URL]
+    let symbol: String
+    let tutorialURL: URL?
+    let hasOwnLink: Bool
+    @Environment(\.dismiss) private var dismiss
+    @State private var playing: URL?
+
+    var body: some View {
+        let steps = exercise?.steps ?? []
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.m) {
+                    ExerciseAnimation(urls: pictures, symbol: symbol, tint: .accentColor)
+                        .frame(height: 220)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.tile, style: .continuous))
+                        .frame(maxWidth: .infinity)
+                    if !steps.isEmpty {
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                    Text("\(index + 1)")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Ink.secondary)
+                                        .frame(minWidth: 18)
+                                    Text(step)
+                                        .font(.callout)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                        }
+                    }
+                    if let caution = exercise?.caution {
+                        Label(caution, systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(Tone.cautionText)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    VStack(spacing: 8) {
+                        if let tutorialURL {
+                            Button {
+                                playing = tutorialURL
+                            } label: {
+                                // A quiet play icon: in George red means destructive (and heart), not video.
+                                Label {
+                                    Text(hasOwnLink ? "Watch Tutorial" : "Find Tutorial")
+                                } icon: {
+                                    Image(systemName: "play.rectangle.fill")
+                                        .foregroundStyle(Ink.secondary)
+                                }
+                            }
+                            .buttonStyle(.georgeSecondary(.rounded))
+                        }
+                        ForEach(exercise?.references ?? [], id: \.url) { reference in
+                            Button {
+                                playing = URL(string: reference.url)
+                            } label: {
+                                Label("Photos · \(reference.site)", systemImage: "photo.on.rectangle.angled")
+                            }
+                            .buttonStyle(.georgeSecondary(.rounded))
                         }
                     }
                 }
-                .padding(Space.s)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                // A plain card like the stretches' HowToCard: the accent is the coach bar's Start.
-                .background(Ground.card, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-                .transition(.opacity.combined(with: .move(edge: .top)))
+                .padding()
             }
+            .navigationTitle(item.name)
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .sheet(item: Binding(get: { playing.map { URLItem(url: $0) } }, set: { playing = $0?.url })) { item in
+            LinkPlayerView(url: item.url)
         }
     }
 }

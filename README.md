@@ -47,11 +47,11 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   other apps count too.
 - **Apple Health** — workouts with the right activity type, calories, heart rate (via Watch) and effort score.
   See [docs/HEALTH.md](docs/HEALTH.md) for what Bevel can read.
-- **Apple Watch** — start workouts, check sets, rest countdown, heart rate on every live page (big in cardio phases, against the zone's guide); records the HealthKit workout.
+- **Apple Watch** — start workouts, check sets, rest countdown, heart rate on every live page (big in cardio phases, against the zone's guide), one glance page that never scrolls; records the HealthKit workout.
   Home leads with your next workout: Start (or Double Tap) and a 3-2-1 you can cancel. Start Workout is also in the
   watch's Control Center, and on Apple Watch Ultra the Action button starts a workout, then logs the next set
   (Action + side button pause and resume). Swipe between controls, the workout and Now Playing. Log weight with the
-  Digital Crown (2.5 kg / 5 lb steps), and undo a logged set. After Finish you see the watch's own summary with its
+  Digital Crown (2.5 kg / 5 lb steps), and undo a logged set (tap it in the exercises list). After Finish you see the watch's own summary with its
   Apple Health status. A This Week complication sits beside the workout one.
 - **Widgets, Siri and Spotlight** — Home and Lock Screen widgets: *Up Next* (the next workout with
   one-tap Start, or the one running), *This Week* (streak, week strip, what's coming) and *Workout*
@@ -83,6 +83,14 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   icon is George.
 - **Watch live pages**: full height, as in the Workout app: no back button or title over your set,
   only the clock; a done set reads navy on orange, late reads amber.
+- **Watch glance** (1.6.3): one screen that never scrolls – the heart rate beside the clock, the
+  exercise in one line, the set big ("10 × 90 kg", tap it to change it) or the rest countdown with
+  the set that comes next, and the one main button. Nothing that comes and goes (no Undo banner, no
+  question). +15 s, Skip, the workout time and kcal are on the controls page (swipe right); the
+  coach's questions and Mark not done on the exercises page (swipe up).
+- **Exercise avatar** (1.6.3): in live mode the exercise's picture is a round avatar beside its
+  name, so the sets come up sooner. Tap it or touch and hold for the movement big, the how-to steps
+  and the tutorial.
 - **Calmer words**: no pressure, no guilt. Rest days are part of training, nothing pushes through
   pain or exhaustion, and a record is celebrated only once it's saved.
 

@@ -112,3 +112,30 @@ issues. 57 held up against the code and are fixed:
 After an exercise's last set the focus moves to the next exercise in the same moment the "How fatigued…?" card
 appears. The new page could scroll before the card grew the bottom panel, so the next set's tiles sat half under
 the card. The page now scrolls again once things have settled, whichever page is shown by then.
+
+## 8. 1.6.3 – the watch glance in one screen
+
+On the wrist the metrics page started a third of the way down (watchOS kept the hidden bar's top inset after
+the push) and had to be scrolled mid-set. It is now one fixed screen, laid out from the top of the display:
+
+- the heart rate beside the clock (or the iPhone-away mark), nothing else in that band;
+- working: the exercise in one line and the set big – tap it to change the reps or weight;
+- resting: REST and the countdown big, then the exercise and set that come next;
+- a hold: its ring with the exercise; a cardio phase: the heart rate big, its zone, the phase ring;
+- the one main button below (Done, Start, Resume or Finish), Double Tap as before.
+
+Left out of the glance: the workout clock and kcal, set n of m and last time, the pace line, the progress bar,
+Edit (tap the set), +15 s and Skip phase, and everything that comes and goes – the Undo banner after a Done, the
+coach's question, the energy check-in and the iPhone-link mark. The workout clock, kcal, the link, +15 s and Skip
+phase are on the controls page; the other sets, the questions and Mark not done on the exercises page. On a small
+watch or with large text the names go first (`ViewThatFits`). The exercises and controls pages start below the
+same band.
+
+### The exercise avatar on the iPhone
+
+Live mode showed the exercise's picture centred above a Swap row and a large title, and the Tutorial and How to
+buttons under the sets: two screens of scrolling before the set. The picture is now a round avatar (64 pt) left of
+the name, with the plan line under the name and Swap as an icon on the right – one row. A tap opens the how-to
+sheet (the movement big, its steps, the safety line, the tutorial and photo pages, played in the sheet); touch and
+hold shows the movement big with Watch/Find Tutorial, the photo pages and How to in a menu. A double tap still acts
+on the exercise that's due. Stretches, yoga and mobility keep their How to card (their steps are the exercise).

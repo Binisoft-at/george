@@ -194,8 +194,8 @@ workout clock, then the controls (Back, Pause, Skip, Lower weight, Swap, the res
 accent primary), then now / next / then, the pace and the numbers with *Muscles so far*. Pulled up
 it shows everything. On the Mac it stays a column with the big ring.
 
-The page's own buttons are quiet (`.georgeSecondary`): Swap, Add Set, the tutorial row (red only on
-the play icon), warm-up and band chips, *Can't finish?* (its icon in the caution colour). The accent
+The page's own buttons are quiet (`.georgeSecondary`, Swap `.georgeIcon` beside the name): Swap, Add Set,
+warm-up and band chips, *Can't finish?* (its icon in the caution colour). The accent
 fill is the coach bar's primary – and in the tray, the finish sheet and the finish screen their one
 primary. Live mode's tips (how a set works, Start, Swap, Lower the weight) take turns, one at a
 time, and wait while a notice card shows (`EnvironmentValues.liveTips`, `GeorgeTips.liveNoticeShowing`).

@@ -238,6 +238,10 @@ struct ExerciseAnimation: View {
     let urls: [URL]
     let symbol: String
     var tint: Color = .accentColor
+    /// `.fill` for a round avatar (cropped to its circle); `.fit` shows the whole picture.
+    var contentMode: ContentMode = .fit
+    /// The symbol when there's no picture: 56 pt on a card, smaller in an avatar.
+    var symbolSize: CGFloat = 56
     /// Settings → Appearance → Show exercise images (off: the symbol only, no downloads).
     @AppStorage(Prefs.showImages) private var showImages = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -247,7 +251,7 @@ struct ExerciseAnimation: View {
             ZStack {
                 tint.opacity(0.12)
                 Image(systemName: symbol)
-                    .font(.system(size: 56, weight: .semibold))
+                    .font(.system(size: symbolSize, weight: .semibold))
                     .foregroundStyle(tint)
             }
         } else if urls.count == 1 || reduceMotion {
@@ -255,7 +259,7 @@ struct ExerciseAnimation: View {
             // redraws the card every second.
             ZStack {
                 if let first = urls.first {
-                    CachedImage(url: first) { Color.clear }
+                    CachedImage(url: first, contentMode: contentMode) { Color.clear }
                 }
             }
             .background(Color.white)
@@ -264,7 +268,7 @@ struct ExerciseAnimation: View {
                 let index = Int(context.date.timeIntervalSinceReferenceDate / 1.1) % urls.count
                 ZStack {
                     ForEach(Array(urls.enumerated()), id: \.offset) { offset, url in
-                        CachedImage(url: url) { Color.clear }
+                        CachedImage(url: url, contentMode: contentMode) { Color.clear }
                             .opacity(offset == index ? 1 : 0)
                     }
                 }
