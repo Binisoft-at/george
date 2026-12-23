@@ -491,7 +491,11 @@ struct LiveWorkoutView: View {
                                     .frame(height: 36)
                             }
                         }
-                        .onAppear { scrollToCurrent(in: page.segment, proxy: proxy, animated: false) }
+                        .onAppear {
+                            scrollToCurrent(in: page.segment, proxy: proxy, animated: false)
+                            // A page made in the same tick as the question after an exercise never sees it change.
+                            if live.effortRequest != nil { rescrollOnceSettled(page, proxy: proxy) }
+                        }
                         .onChange(of: live.currentSet?.id) { _, _ in scrollToCurrent(in: page.segment, proxy: proxy, animated: true) }
                         // A notice that grows the bottom panel after the scroll (feedback, check-in) would
                         // cover the due set: scroll again, on the shown page and never during the user's drag.
@@ -503,10 +507,8 @@ struct LiveWorkoutView: View {
                         // The question after an exercise arrives in the same tick as the page switch: scroll
                         // again once the pager and the panel have settled, so the next set's tiles clear the card.
                         .onChange(of: live.effortRequest?.id) { _, new in
-                            guard new != nil, page.id == focusedPage?.id else { return }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-                                if !scrollTracker.userScrolling { scrollToCurrent(in: page.segment, proxy: proxy, animated: true) }
-                            }
+                            guard new != nil else { return }
+                            rescrollOnceSettled(page, proxy: proxy)
                         }
                     }
                     .tag(Optional(page.id))
@@ -682,6 +684,17 @@ struct LiveWorkoutView: View {
 
     private func groupLetter(for blockID: UUID) -> String {
         LiveLines.groupLetter(blockID: blockID, in: live.content)
+    }
+
+    /// Scrolls the page to its due set again once the pager and the bottom panel have settled (the
+    /// question card grows the panel and shortens the pager) – if it is still the shown page then and
+    /// the user isn't dragging. Which page is shown is checked when it fires, not when it's asked for:
+    /// after an exercise's last set the focus moves on in the same tick.
+    private func rescrollOnceSettled(_ page: Page, proxy: ScrollViewProxy) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
+            guard page.id == focusedPage?.id, !scrollTracker.userScrolling else { return }
+            scrollToCurrent(in: page.segment, proxy: proxy, animated: true)
+        }
     }
 
     /// Keeps the set that's due in view (its numbers and the tick start below the top of the page). A

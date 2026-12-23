@@ -106,3 +106,9 @@ issues. 57 held up against the code and are fixed:
   finish, history, details and the share picture; "Appearance & George" in Settings.
 - **CI**: the first iPhone screenshot launch (Today, light) is taken twice, as the first launch after install is
   still starting.
+
+## 7. 1.6.2 – the question after an exercise
+
+After an exercise's last set the focus moves to the next exercise in the same moment the "How fatigued…?" card
+appears. The new page could scroll before the card grew the bottom panel, so the next set's tiles sat half under
+the card. The page now scrolls again once things have settled, whichever page is shown by then.
