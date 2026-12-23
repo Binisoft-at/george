@@ -97,11 +97,20 @@ struct LiveWorkoutView: View {
 
 // MARK: - Below the clock
 
-/// The pages run full height with the navigation bar hidden; the system clock stays top right. The
-/// workout pages start their content just below it (the vertical pager ignores insets set outside
-/// it, so each scroll view adds its own); scrolled content passes under the clock as in the system.
+/// The pages run full height with the navigation bar hidden; the system clock stays top right.
+/// They are laid out from the top of the screen (ignoring the top safe area, which watchOS can
+/// leave at the hidden bar's height after a push): a band as tall as the clock, the heart rate in
+/// its left part, the content below it.
 private enum LiveClock {
-    static let clearance: CGFloat = 26
+    @MainActor private static let screen = WKInterfaceDevice.current().screenBounds.size
+    /// The clock's band: about 15 % of the screen's height (37 pt on a 46 mm watch).
+    @MainActor static let band: CGFloat = (screen.height * 0.148).rounded()
+    /// Its left part, clear of the clock.
+    @MainActor static let bandWidth: CGFloat = (screen.width * 0.55).rounded()
+    /// In from the rounded corner, past the side margin.
+    static let bandInset: CGFloat = 6
+    /// The pages' side margin.
+    static let side: CGFloat = 8
 }
 
 // MARK: - Timeline
@@ -214,6 +223,9 @@ private extension Color {
     }
 }
 
+/// The set that's due, as `WatchLiveState.due` gives it.
+private typealias DueSet = (exercise: WatchExercise, set: WatchSet, number: Int, of: Int)
+
 /// How VoiceOver reads a set: "Bench Press, set 2 of 4, 8 × 60 kilograms".
 private enum SpokenSet {
     static func line(exercise: String, number: Int, of count: Int, label: String) -> String {
@@ -224,19 +236,15 @@ private enum SpokenSet {
     static func spoken(_ label: String) -> String {
         label.replacingOccurrences(of: " kg", with: " kilograms").replacingOccurrences(of: " lb", with: " pounds")
     }
-
-    /// "Set 2 of 4 · Last 8 × 57.5 kg" under the set.
-    static func setLine(number: Int, of count: Int, lastTime: String?) -> String {
-        let position = "Set \(number) of \(count)"
-        guard let lastTime, !lastTime.isEmpty else { return position }
-        return "\(position) · \(lastTime)"
-    }
 }
 
 // MARK: - Metrics
 
-/// The glance page: what runs now big under the clock, heart rate and kcal – the rest countdown, a
-/// hold's ring, a cardio phase's heart rate, or the set that's due.
+/// The glance page: one screen that never scrolls, as in the Workout app. The heart rate beside the
+/// clock, then what runs now – the set that's due big (tap it to change the reps or weight), the
+/// rest countdown with the set that comes next, a hold's ring, or a cardio phase's heart rate –
+/// and the one primary below. +15, Skip, the workout clock and kcal are on the controls page, the
+/// other sets on the exercises page, a coach question one tap away in a sheet.
 private struct MetricsPage: View {
     let live: WatchLiveState
     let unit: WeightUnit
@@ -245,19 +253,15 @@ private struct MetricsPage: View {
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var logging: SetLogTarget?
+    @State private var showingPrompt = false
 
     var body: some View {
         LiveMoments(live: live) { date in
-            ScrollView {
-                content(at: date)
-                    .padding(.bottom, LiveActionBar.clearance)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .safeAreaPadding(.top, LiveClock.clearance)
-            .toolbar {
-                LiveActionBar(live: live, date: date, usesDoubleTap: true, onEdit: editDue, onFinish: onFinish)
-            }
-            .toolbarVisibility(isLuminanceReduced ? .hidden : .automatic, for: .bottomBar)
+            glance(at: date)
+                .toolbar {
+                    LiveActionBar(live: live, usesDoubleTap: true, onFinish: onFinish)
+                }
+                .toolbarVisibility(isLuminanceReduced ? .hidden : .automatic, for: .bottomBar)
         }
         .foregroundStyle(Color.white.opacity(isLuminanceReduced ? 0.75 : 1))
         .background {
@@ -268,20 +272,43 @@ private struct MetricsPage: View {
             SetLogSheet(target: target, unit: unit, kind: live.kind)
                 .environment(connector)
         }
-    }
-
-    private func editDue() {
-        logging = live.dueTarget
-    }
-
-    private func content(at date: Date) -> some View {
-        let hero = Hero(live: live, at: date)
-        return VStack(alignment: .leading, spacing: 4) {
-            if !isLuminanceReduced {
-                LinkStatusChip()
+        .sheet(isPresented: $showingPrompt) {
+            ScrollView {
+                LivePrompts(live: live)
             }
-            TopMetricsRow(live: live, showsHeartRate: !hero.showsHeartRateBig(live))
-            if !isLuminanceReduced, let logged = connector.lastLogged {
+            .environment(connector)
+        }
+        // Answered (here or on the phone): the sheet closes by itself.
+        .onChange(of: live.hasPrompt) { _, hasPrompt in
+            if !hasPrompt { showingPrompt = false }
+        }
+    }
+
+    /// Laid out from the top of the screen, not the safe area: with the bar hidden, watchOS can keep
+    /// its inset after a push, which started the old page a third of the way down on the wrist.
+    private func glance(at date: Date) -> some View {
+        let hero = Hero(live: live, at: date)
+        return VStack(alignment: .leading, spacing: 0) {
+            GlanceTopBand(showsHeartRate: !hero.showsHeartRateBig(live))
+            // The most that fits: a banner or a question on a small watch drops the names first.
+            ViewThatFits(in: .vertical) {
+                content(hero, at: date, detail: .full)
+                content(hero, at: date, detail: .noName)
+                content(hero, at: date, detail: .essentials)
+                content(hero, at: date, detail: .bare)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .padding(.horizontal, LiveClock.side)
+        .padding(.bottom, LiveActionBar.clearance)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea(edges: .top)
+        .animation(.default, value: connector.lastLogged?.setID)
+    }
+
+    private func content(_ hero: Hero, at date: Date, detail: GlanceDetail) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if detail.showsBanner, !isLuminanceReduced, let logged = connector.lastLogged {
                 // Edit only where there's something to change (not for a hold).
                 let editable = live.loggedTarget(logged.setID).flatMap { $0.workoutSet.editsRepsOrWeight ? $0 : nil }
                 LoggedBanner(logged: logged, onEdit: editable.map { target in { logging = target } })
@@ -289,19 +316,32 @@ private struct MetricsPage: View {
             }
             switch hero {
             case .rest(let endsAt):
-                RestHero(live: live, endsAt: endsAt)
+                RestHero(live: live, endsAt: endsAt, detail: detail) { logging = $0 }
             case .phase(let schedule):
-                PhaseHero(live: live, schedule: schedule, date: date)
+                PhaseHero(live: live, schedule: schedule, date: date, detail: detail)
             case .hold:
-                HoldHero(live: live, date: date)
+                HoldHero(live: live, date: date, detail: detail)
             case .working:
-                WorkingHero(live: live, date: date) { logging = $0 }
+                WorkingHero(live: live, detail: detail) { logging = $0 }
             }
-            LivePrompts(live: live)
+            if detail.showsPrompt, live.hasPrompt, !isLuminanceReduced {
+                PromptChip(live: live) { showingPrompt = true }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .animation(.default, value: connector.lastLogged?.setID)
     }
+}
+
+/// How much of the glance fits, from everything down to the hero alone (the first that fits wins).
+private enum GlanceDetail {
+    case full, noName, essentials, bare
+
+    /// The exercise's (or phase's) name.
+    var showsName: Bool { self == .full }
+    /// Resting: the set that comes next; cardio: the guide under the heart rate.
+    var showsNext: Bool { self == .full || self == .noName }
+    var showsBanner: Bool { self != .bare }
+    var showsPrompt: Bool { self != .bare }
 }
 
 /// What the metrics page shows big.
@@ -324,7 +364,7 @@ private enum Hero {
         }
     }
 
-    /// The heart rate is the hero itself (cardio), so the top row leaves it out.
+    /// The heart rate is the hero itself (cardio), so the band beside the clock leaves it out.
     func showsHeartRateBig(_ live: WatchLiveState) -> Bool {
         switch self {
         case .phase: true
@@ -334,92 +374,172 @@ private enum Hero {
     }
 }
 
-/// Waiting for or doing a set: the set big (tap to log what you did), its place and last time,
-/// and how the pace goes. Paused: dimmed under a yellow eyebrow.
+/// Beside the system clock (top right): the heart rate, where the Workout app keeps its figure,
+/// and the phone link when it's away or not yet confirmed.
+private struct GlanceTopBand: View {
+    let showsHeartRate: Bool
+    @Environment(WorkoutManager.self) private var workout
+    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            if showsHeartRate {
+                // "--" once the reading is stale (off the wrist), never a number that stopped.
+                let value = TopMetricsRow.whole(workout.currentHeartRate)
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Image(systemName: "heart.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Color.red.alwaysOn(isLuminanceReduced))
+                    Text(value)
+                        .watchFont(.metric, weight: .semibold)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text("Heart rate \(value)"))
+            }
+            if !isLuminanceReduced {
+                LinkStatusIcon()
+            }
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .padding(.leading, LiveClock.bandInset)
+        // Left of the clock, never under it.
+        .frame(width: LiveClock.bandWidth, height: LiveClock.band, alignment: .bottomLeading)
+    }
+}
+
+/// The phone link as one small mark beside the heart rate: away (taps go out once it's back), or
+/// not yet confirmed (the page shows the watch's cache). The controls page spells it out.
+private struct LinkStatusIcon: View {
+    @Environment(WatchConnector.self) private var connector
+
+    var body: some View {
+        if connector.isActivated, !connector.isReachable {
+            Image(systemName: "iphone.slash")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Color.attention)
+                .accessibilityLabel(Text("iPhone not connected. Changes sync when it's back."))
+        } else if !connector.isLiveConfirmed {
+            ProgressView()
+                .frame(width: 14, height: 14)
+                .accessibilityLabel(Text("Waiting for iPhone"))
+        }
+    }
+}
+
+/// A coach question or the energy check-in, as one line: the answers open in a sheet, so the
+/// glance stays one screen.
+private struct PromptChip: View {
+    let live: WatchLiveState
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "bubble.left.fill")
+                    .font(.caption2)
+                    .foregroundStyle(Color.brand)
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.bold))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .background(Capsule().fill(Color.white.opacity(0.12)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var title: String {
+        if let question = live.openQuestion { return "How was \(question.exerciseName)?" }
+        return "How's your energy?"
+    }
+}
+
+/// The set that's due as one big tappable fact ("10 × 90 kg"): tap to change the reps or weight.
+private struct SetFigure: View {
+    let live: WatchLiveState
+    let due: DueSet
+    var size: WatchType = .set
+    let onLog: (SetLogTarget) -> Void
+
+    var body: some View {
+        Button {
+            if let target = live.dueTarget { onLog(target) }
+        } label: {
+            Text(due.set.label.isEmpty ? "Set \(due.number)" : due.set.label)
+                .watchFont(size)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(SpokenSet.line(exercise: due.exercise.name, number: due.number, of: due.of, label: due.set.label)))
+        .accessibilityHint(Text("Log or change the reps and weight"))
+    }
+}
+
+/// The exercise's name, short: one line, a little smaller before it's cut.
+private struct ExerciseName: View {
+    let name: String
+
+    var body: some View {
+        Text(name)
+            .font(.headline)
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
+            .accessibilityHidden(true)
+    }
+}
+
+/// Waiting for or doing a set: its name and the set big. Paused: dimmed under a yellow eyebrow.
 private struct WorkingHero: View {
     let live: WatchLiveState
-    let date: Date
+    let detail: GlanceDetail
     let onLog: (SetLogTarget) -> Void
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 0) {
             if live.isPaused {
                 Eyebrow(text: GlanceCopy.paused, tint: Color.yellow.alwaysOn(isLuminanceReduced))
-            } else if let waiting = live.waitingDelta(at: date), waiting > 0 {
-                RestOverEyebrow(live: live)
             }
             if let due = live.due {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(due.exercise.name)
-                        .font(.headline)
-                        .lineLimit(2)
-                        .accessibilityHidden(true)
-                        .opacity(live.isPaused ? 0.6 : 1)
-                    Button {
-                        if let target = live.dueTarget { onLog(target) }
-                    } label: {
-                        Text(due.set.label.isEmpty ? "Set \(due.number)" : due.set.label)
-                            .watchFont(.hero)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.5)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
+                    if detail.showsName || detail == .noName {
+                        // The working set keeps its name longest: it's what the big number belongs to.
+                        ExerciseName(name: due.exercise.name)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(Text(SpokenSet.line(exercise: due.exercise.name, number: due.number, of: due.of, label: due.set.label)))
-                    .accessibilityHint(Text("Log the reps and weight you did"))
-                    .opacity(live.isPaused ? 0.6 : 1)
-                    Text(SpokenSet.setLine(number: due.number, of: due.of, lastTime: live.dueLastTime))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .accessibilityLabel(Text(SpokenSet.spoken(live.dueLastTime ?? "")))
-                        .accessibilityHidden(live.dueLastTime?.isEmpty ?? true)
+                    SetFigure(live: live, due: due, onLog: onLog)
                 }
+                .opacity(live.isPaused ? 0.6 : 1)
             } else {
                 Label("All sets done", systemImage: "checkmark.circle.fill")
                     .font(.headline)
                     .foregroundStyle(Color.brand.alwaysOn(isLuminanceReduced))
             }
-            PaceLine(live: live)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// "REST OVER +0:23": waiting longer than the planned rest – amber (late is attention, never an
-/// error).
-private struct RestOverEyebrow: View {
-    let live: WatchLiveState
-    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
-
-    var body: some View {
-        if let lastSetEndedAt = live.lastSetEndedAt, let plannedRestSeconds = live.plannedRestSeconds {
-            let overAt = lastSetEndedAt.addingTimeInterval(TimeInterval(plannedRestSeconds))
-            // Ticks on the moment the rest ran over: a fixed anchor, never "now".
-            TimelineView(.periodic(from: overAt, by: 1)) { context in
-                let over = max(0, context.date.timeIntervalSince(overAt))
-                Eyebrow(text: GlanceCopy.restOver(seconds: Int(over)), tint: Color.attention.alwaysOn(isLuminanceReduced))
-            }
-            .accessibilityAddTraits(.updatesFrequently)
-        }
-    }
-}
-
-/// Resting: the countdown the biggest thing on the page, then the set that comes next. A banner or
-/// prompt above can push it under the bar; the page then scrolls (`LiveActionBar.clearance`).
+/// Resting: the countdown the biggest thing on the page, then the set that comes next.
 private struct RestHero: View {
     let live: WatchLiveState
     let endsAt: Date
+    let detail: GlanceDetail
+    let onLog: (SetLogTarget) -> Void
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
-    @ScaledMetric(relativeTo: .title2) private var setSize: CGFloat = 24
 
     var body: some View {
         let range = restRange
-        let tint = Color.rest.alwaysOn(isLuminanceReduced)
         VStack(alignment: .leading, spacing: 2) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(GlanceCopy.rest)
@@ -429,39 +549,18 @@ private struct RestHero: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
-            .foregroundStyle(tint)
+            .foregroundStyle(Color.rest.alwaysOn(isLuminanceReduced))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text("Rest"))
             .accessibilityValue(Text("\(Text(timerInterval: range, countsDown: true)) left"))
             .accessibilityAddTraits(.updatesFrequently)
-            ProgressView(timerInterval: range, countsDown: true) {
-                EmptyView()
-            } currentValueLabel: {
-                EmptyView()
-            }
-            .tint(tint)
-            .accessibilityHidden(true)
-            if let due = live.due {
+            if detail.showsNext, let due = live.due {
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(due.exercise.name)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                    Text(due.set.label.isEmpty ? "Set \(due.number)" : due.set.label)
-                        .font(.system(size: setSize * WatchType.screenFactor, weight: .bold, design: .rounded))
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                    Text(SpokenSet.setLine(number: due.number, of: due.of, lastTime: live.dueLastTime))
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                    if detail.showsName {
+                        ExerciseName(name: due.exercise.name)
+                    }
+                    SetFigure(live: live, due: due, size: .hero, onLog: onLog)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text("Up next: \(SpokenSet.line(exercise: due.exercise.name, number: due.number, of: due.of, label: due.set.label))"))
-                .accessibilityValue(Text(SpokenSet.spoken(live.dueLastTime ?? "")))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -477,12 +576,13 @@ private struct RestHero: View {
     }
 }
 
-/// A running hold: a small green ring with the seconds left beside the exercise. "30 s each side":
-/// the ring counts down the side that's running (the wrist buzzes at the switch). A cardio phase
+/// A running hold: a green ring with the seconds left beside the exercise. "30 s each side": the
+/// ring counts down the side that's running (the wrist buzzes at the switch). A cardio phase
 /// running without the phone's schedule shows the heart rate big.
 private struct HoldHero: View {
     let live: WatchLiveState
     let date: Date
+    let detail: GlanceDetail
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     var body: some View {
@@ -496,22 +596,17 @@ private struct HoldHero: View {
             if let endsAt = side?.end ?? live.holdEndsAt {
                 TimerRow {
                     TickingRing(endsAt: endsAt, total: side?.seconds ?? Double(live.timedSetSeconds ?? 0), tint: .work,
-                                fontSize: 24, size: 70)
+                                fontSize: 24, size: isPhase ? 52 : 70)
                 } lines: {
                     if let side {
                         Eyebrow(text: GlanceCopy.side(side.number, of: side.count), tint: tint)
                     } else if !isPhase {
                         Eyebrow(text: GlanceCopy.hold, tint: tint)
                     }
-                    if let due = live.due {
+                    if detail != .bare, let due = live.due {
                         Text(due.exercise.name)
                             .font(.headline)
                             .lineLimit(2)
-                            .minimumScaleFactor(0.7)
-                        Text("Set \(due.number) of \(due.of)")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
                             .minimumScaleFactor(0.7)
                     }
                 }
@@ -522,12 +617,13 @@ private struct HoldHero: View {
 }
 
 /// A run of cardio phases: the heart rate big (against the phase's guide when the phone sends it)
-/// and a small ring with the phase now, its guide and what comes next – from the phone's schedule
-/// and the clock, so it moves on while the phone sleeps (the wrist buzzes at each new phase).
+/// and a small ring with the phase now – from the phone's schedule and the clock, so it moves on
+/// while the phone sleeps (the wrist buzzes at each new phase).
 private struct PhaseHero: View {
     let live: WatchLiveState
     let schedule: WatchPhaseSchedule
     let date: Date
+    let detail: GlanceDetail
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
     var body: some View {
@@ -536,11 +632,10 @@ private struct PhaseHero: View {
             if live.isPaused {
                 Eyebrow(text: GlanceCopy.paused, tint: Color.yellow.alwaysOn(isLuminanceReduced))
             }
-            HeartRateHero(guide: phase?.heartRate)
+            HeartRateHero(guide: phase?.heartRate, showsGuideLine: detail.showsNext)
             if let phase {
-                let detail = phase.detailWithoutHeartRate
                 TimerRow {
-                    // Paused: the ring and the phase dim; the secondary lines stay readable.
+                    // Paused: the ring and the phase dim.
                     Group {
                         if let paused = schedule.pausedRemaining {
                             CountdownRing(remaining: Double(paused), total: phase.seconds, tint: Color.work.alwaysOn(isLuminanceReduced),
@@ -552,24 +647,12 @@ private struct PhaseHero: View {
                     }
                     .opacity(live.isPaused ? 0.6 : 1)
                 } lines: {
-                    Text(phase.caption)
-                        .font(.headline)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .opacity(live.isPaused ? 0.6 : 1)
-                    if !detail.isEmpty {
-                        Text(detail)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                    if detail != .bare {
+                        Text(phase.caption)
+                            .font(.headline)
                             .lineLimit(1)
                             .minimumScaleFactor(0.7)
-                    }
-                    if let next = schedule.next(after: phase) {
-                        Text("Next: \(next.title) \(Format.clock(Int(next.seconds.rounded())))")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .opacity(live.isPaused ? 0.6 : 1)
                     }
                 }
             }
@@ -694,6 +777,8 @@ private struct CompactMetric: View {
 /// guide, cyan below and orange above, and says so under the number.
 private struct HeartRateHero: View {
     let guide: IntensityRange?
+    /// The guide's words under the number ("In zone 140–155"); the colour stays without them.
+    var showsGuideLine = true
     @Environment(WorkoutManager.self) private var workout
     @Environment(\.isLuminanceReduced) private var isLuminanceReduced
 
@@ -715,7 +800,7 @@ private struct HeartRateHero: View {
             }
             .lineLimit(1)
             .minimumScaleFactor(0.6)
-            if let guide {
+            if let guide, showsGuideLine {
                 Text(LiveHeartRate.guideLine(guide, position: position))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(position.map { AnyShapeStyle($0.tint.alwaysOn(isLuminanceReduced)) } ?? AnyShapeStyle(.secondary))
@@ -792,66 +877,6 @@ private struct Eyebrow: View {
             .foregroundStyle(tint)
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-    }
-}
-
-/// "Rest 1:30 · +0:23" while waiting, "Set 0:41" or "0:20 left" while working, and how far behind
-/// the plan the workout runs. Ticks each second only while it counts.
-private struct PaceLine: View {
-    let live: WatchLiveState
-    @Environment(\.isLuminanceReduced) private var isLuminanceReduced
-
-    var body: some View {
-        Group {
-            if let countsFrom {
-                // On the counted moment's own seconds: a fixed anchor, never "now".
-                TimelineView(.periodic(from: countsFrom, by: 1)) { context in
-                    line(at: context.date)
-                }
-            } else {
-                line(at: nil)
-            }
-        }
-        .font(.caption2.weight(.semibold))
-        .monospacedDigit()
-    }
-
-    /// A running set's start, or the last set's end while waiting for the next one.
-    private var countsFrom: Date? {
-        guard !live.isPaused else { return nil }
-        if let setStartedAt = live.setStartedAt { return setStartedAt }
-        guard live.restEndsAt == nil, live.plannedRestSeconds != nil else { return nil }
-        return live.lastSetEndedAt
-    }
-
-    private func line(at date: Date?) -> some View {
-        HStack(spacing: 4) {
-            if let date, let started = live.setStartedAt {
-                if let target = live.timedSetSeconds {
-                    let left = max(0, Double(target) - date.timeIntervalSince(started))
-                    Text("\(Format.clock(Int(left.rounded(.up)))) left")
-                        .foregroundStyle(tone(.green))
-                } else {
-                    Text("Set \(Format.clock(Int(date.timeIntervalSince(started))))")
-                        .foregroundStyle(tone(.green))
-                }
-            } else if let date, let waiting = live.waitingDelta(at: date), waiting <= 0, let planned = live.plannedRestSeconds {
-                // Within the planned rest only: once it runs over, the eyebrow above carries it.
-                Text("Rest \(Format.clock(planned)) · \(WorkoutPace.signed(waiting))")
-                    .foregroundStyle(tone(.green))
-            }
-            if let behind = live.behindSeconds, abs(behind) >= 10 {
-                Text("· \(WorkoutPace.deltaText(behind))")
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-        }
-    }
-
-    /// Always On: secondary, never a colour that calls for attention with the wrist down.
-    private func tone(_ color: Color) -> AnyShapeStyle {
-        isLuminanceReduced ? AnyShapeStyle(.secondary) : AnyShapeStyle(color)
     }
 }
 
@@ -969,14 +994,16 @@ private struct ExercisesPage: View {
                     }
                     .padding(.bottom, LiveActionBar.clearance)
                 }
-                .safeAreaPadding(.top, LiveClock.clearance)
+                // Below the clock's band, counted from the top of the screen (see `LiveClock`).
+                .safeAreaPadding(.top, LiveClock.band)
+                .ignoresSafeArea(edges: .top)
                 .onAppear { scrollToCurrentSet(proxy, animated: false) }
                 .onChange(of: live.currentSetID) { _, _ in
                     scrollToCurrentSet(proxy, animated: true)
                 }
             }
             .toolbar {
-                LiveActionBar(live: live, date: date, onEdit: { logging = live.dueTarget }, onFinish: onFinish)
+                LiveActionBar(live: live, onFinish: onFinish)
             }
             .toolbarVisibility(isLuminanceReduced ? .hidden : .automatic, for: .bottomBar)
         }
@@ -1333,70 +1360,80 @@ private struct ControlsPage: View {
         let canMove = live.hasOpenSet
         // Water Lock only where the watch can swim and while it records (the system needs a workout).
         let offersWaterLock = WKInterfaceDevice.current().waterResistanceRating == .wr50 && workout.phase.isActive
-        ScrollView {
-            VStack(spacing: 8) {
-                if !isLuminanceReduced {
-                    LinkStatusChip()
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                HStack(spacing: 8) {
-                    ControlButton(title: "End", systemImage: "xmark", tint: .red) {
-                        onEnd()
+        LiveMoments(live: live) { date in
+            ScrollView {
+                VStack(spacing: 8) {
+                    if !isLuminanceReduced {
+                        LinkStatusChip()
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    ControlButton(
-                        title: live.isPaused ? "Resume" : "Pause",
-                        systemImage: live.isPaused ? "play.fill" : "pause.fill",
-                        tint: .yellow
-                    ) {
-                        connector.perform(live.isPaused ? .resume : .pause)
-                        onDone()
+                    // The workout clock and kcal: here, off the glance page.
+                    TopMetricsRow(live: live)
+                    if let quick = quickAction(at: date) {
+                        quick
                     }
-                }
-                HStack(spacing: 8) {
-                    ControlButton(
-                        title: isMuted ? "Unmute voice" : "Mute voice",
-                        systemImage: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
-                        tint: isMuted ? Color.attention : .mint
-                    ) {
-                        connector.perform(.toggleVoiceMute)
-                    }
-                    .accessibilityValue(Text(isMuted ? "Voice muted" : "Voice on"))
-                    if offersWaterLock {
-                        ControlButton(title: "Water Lock", systemImage: "drop.fill", tint: .cyan) {
-                            WKInterfaceDevice.current().enableWaterLock()
+                    HStack(spacing: 8) {
+                        ControlButton(title: "End", systemImage: "xmark", tint: .red) {
+                            onEnd()
+                        }
+                        ControlButton(
+                            title: live.isPaused ? "Resume" : "Pause",
+                            systemImage: live.isPaused ? "play.fill" : "pause.fill",
+                            tint: .yellow
+                        ) {
+                            connector.perform(live.isPaused ? .resume : .pause)
                             onDone()
                         }
                     }
-                }
-                HStack(spacing: 8) {
-                    ControlButton(title: "Previous exercise", systemImage: "backward.end.fill", tint: .cyan) {
-                        connector.perform(.moveThread(-1))
+                    HStack(spacing: 8) {
+                        ControlButton(
+                            title: isMuted ? "Unmute voice" : "Mute voice",
+                            systemImage: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                            tint: isMuted ? Color.attention : .mint
+                        ) {
+                            connector.perform(.toggleVoiceMute)
+                        }
+                        .accessibilityValue(Text(isMuted ? "Voice muted" : "Voice on"))
+                        if offersWaterLock {
+                            ControlButton(title: "Water Lock", systemImage: "drop.fill", tint: .cyan) {
+                                WKInterfaceDevice.current().enableWaterLock()
+                                onDone()
+                            }
+                        }
                     }
-                    .disabled(!canMove)
-                    .opacity(canMove ? 1 : 0.4)
-                    ControlButton(title: "Skip exercise", systemImage: "forward.end.fill", tint: .cyan) {
-                        connector.perform(.moveThread(1))
+                    HStack(spacing: 8) {
+                        ControlButton(title: "Previous exercise", systemImage: "backward.end.fill", tint: .cyan) {
+                            connector.perform(.moveThread(-1))
+                        }
+                        .disabled(!canMove)
+                        .opacity(canMove ? 1 : 0.4)
+                        ControlButton(title: "Skip exercise", systemImage: "forward.end.fill", tint: .cyan) {
+                            connector.perform(.moveThread(1))
+                        }
+                        .disabled(!canMove)
+                        .opacity(canMove ? 1 : 0.4)
                     }
-                    .disabled(!canMove)
-                    .opacity(canMove ? 1 : 0.4)
+                    Button(role: .destructive) {
+                        confirmingDiscard = true
+                    } label: {
+                        Label("Discard workout", systemImage: "trash")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    recordingStatus
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
                 }
-                Button(role: .destructive) {
-                    confirmingDiscard = true
-                } label: {
-                    Label("Discard workout", systemImage: "trash")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, minHeight: 32)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                recordingStatus
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
+            .scrollBounceBehavior(.basedOnSize)
+            // Below the clock's band, counted from the top of the screen (see `LiveClock`).
+            .safeAreaPadding(.top, LiveClock.band)
+            .ignoresSafeArea(edges: .top)
         }
-        .scrollBounceBehavior(.basedOnSize)
         .confirmationDialog("Discard workout?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
             Button("Discard", role: .destructive) {
                 connector.perform(.discard)
@@ -1406,6 +1443,25 @@ private struct ControlsPage: View {
             Text("Nothing from this workout will be saved.")
         }
         .containerBackground(live.kind.pageBackground, for: .tabView)
+    }
+
+    /// While resting: 15 more seconds; while a cardio phase runs (for a phone that reads it): skip
+    /// it. They were the glance page's side buttons.
+    private func quickAction(at date: Date) -> ControlButton? {
+        guard !live.isPaused else { return nil }
+        if live.restRemaining(at: date) != nil {
+            return ControlButton(title: "Rest +15 s", systemImage: "goforward.15", tint: .rest) {
+                connector.perform(.addRest(15))
+            }
+        }
+        if let schedule = live.phaseSchedule, schedule.pausedRemaining == nil, connector.snapshot?.readsSkipSet == true,
+           let phase = schedule.current(at: date) {
+            return ControlButton(title: "Skip phase", systemImage: "forward.fill", tint: .work) {
+                // The phase shown, by id (as Done): never one the clock moved on to since.
+                connector.perform(.skipSet(phase.setID))
+            }
+        }
+        return nil
     }
 
     @ViewBuilder

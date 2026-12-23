@@ -1,44 +1,30 @@
 import SwiftUI
 import GeorgeCore
 
-/// The live pages' floating bottom bar (Liquid Glass, as floating controls are): Edit leading, the
-/// page's one primary action in the action colour in the centre, and +15 while resting or Skip while
-/// a cardio phase runs trailing. George never appears on the live pages.
+/// The live pages' floating bottom bar (Liquid Glass, as floating controls are): the page's one
+/// primary action in the action colour, centred. Edit is a tap on the set; +15 and Skip are on the
+/// controls page. George never appears on the live pages.
 struct LiveActionBar: ToolbarContent {
     let live: WatchLiveState
-    /// The moment the page shows (its timeline's date): whether a rest or a phase runs.
-    let date: Date
     /// Double Tap presses the primary – on the metrics page only, so one control owns the gesture.
     var usesDoubleTap = false
-    /// Opens the set log sheet for the set that's due.
-    let onEdit: () -> Void
     /// Opens the end sheet (Finish once every set is done).
     let onFinish: () -> Void
 
-    /// Bottom padding for a page's scrolling content: the bar's footprint (about 62 pt) plus a
-    /// little, so a page whose content reaches under the bar scrolls and its last line clears it.
+    /// Bottom padding for a page's content: the bar's footprint (about 62 pt) plus a little.
     static let clearance: CGFloat = 64
 
     var body: some ToolbarContent {
         ToolbarItemGroup(placement: .bottomBar) {
-            LiveEditButton(isEnabled: live.due?.set.editsRepsOrWeight == true, action: onEdit)
+            // Empty slots either side keep the primary in the centre.
+            Color.clear
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
             LivePrimaryButton(live: live, usesDoubleTap: usesDoubleTap, onFinish: onFinish)
-            LiveTrailingButton(live: live, date: date)
+            Color.clear
+                .frame(width: 40, height: 40)
+                .accessibilityHidden(true)
         }
-    }
-}
-
-private struct LiveEditButton: View {
-    let isEnabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label("Edit reps and weight", systemImage: "square.and.pencil")
-                .labelStyle(.iconOnly)
-        }
-        .disabled(!isEnabled)
-        .accessibilityLabel(Text("Edit reps and weight"))
     }
 }
 
@@ -113,49 +99,6 @@ private struct LivePrimaryButton: View {
         case .start: "Start set"
         case .finish: "Finish workout"
         case .done: "Done set"
-        }
-    }
-}
-
-/// +15 while resting, Skip while a cardio phase runs (for a phone that reads it), otherwise an
-/// empty slot of the same size, so the primary stays in the centre.
-private struct LiveTrailingButton: View {
-    let live: WatchLiveState
-    let date: Date
-    @Environment(WatchConnector.self) private var connector
-
-    private var isResting: Bool {
-        !live.isPaused && live.restRemaining(at: date) != nil
-    }
-
-    private var phaseRuns: Bool {
-        guard !live.isPaused, let schedule = live.phaseSchedule else { return false }
-        return schedule.pausedRemaining == nil && !schedule.phases.isEmpty
-    }
-
-    var body: some View {
-        if isResting {
-            Button {
-                connector.perform(.addRest(15))
-            } label: {
-                Text(verbatim: "+15")
-                    .monospacedDigit()
-            }
-            .accessibilityLabel(Text("Add 15 seconds of rest"))
-        } else if phaseRuns, connector.snapshot?.readsSkipSet == true {
-            Button {
-                // The phase shown, by id (as Done): never one the clock moved on to since.
-                guard let phase = live.phaseSchedule?.current(at: date) else { return }
-                connector.perform(.skipSet(phase.setID))
-            } label: {
-                Label("Skip phase", systemImage: "forward.end.fill")
-                    .labelStyle(.iconOnly)
-            }
-            .accessibilityLabel(Text("Skip phase"))
-        } else {
-            Color.clear
-                .frame(width: 40, height: 40)
-                .accessibilityHidden(true)
         }
     }
 }

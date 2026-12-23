@@ -211,6 +211,8 @@ enum WatchType {
     case heartHero
     /// The rest countdown: 40 pt.
     case rest
+    /// The set that's due on the glance page ("10 × 90 kg"): 40 pt, scaled down to fit the width.
+    case set
 
     /// Screen width in points: 176 and below are the small watches, 205 and up the largest.
     @MainActor static let screenFactor: CGFloat = {
@@ -236,6 +238,7 @@ private struct WatchTypeModifier: ViewModifier {
     @ScaledMetric(relativeTo: .title3) private var metric: CGFloat = 20
     @ScaledMetric(relativeTo: .largeTitle) private var heartHero: CGFloat = 44
     @ScaledMetric(relativeTo: .largeTitle) private var rest: CGFloat = 40
+    @ScaledMetric(relativeTo: .largeTitle) private var set: CGFloat = 40
 
     func body(content: Content) -> some View {
         content
@@ -249,6 +252,7 @@ private struct WatchTypeModifier: ViewModifier {
         case .metric: return metric
         case .heartHero: return heartHero
         case .rest: return rest
+        case .set: return set
         }
     }
 }
