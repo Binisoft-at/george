@@ -190,7 +190,7 @@ actor PartnerSync: CKSyncEngineDelegate {
 
     /// The circle behind a pasted or scanned link (`Join with a link`).
     func metadata(for url: URL) async throws -> CKShare.Metadata {
-        try await container.shareMetadata(for: url, shouldFetchRootRecord: false)
+        try await container.shareMetadata(for: url)
     }
 
     /// Accepts an invitation (a tapped link, or one pasted into George) and fetches the circle.
@@ -218,7 +218,7 @@ actor PartnerSync: CKSyncEngineDelegate {
         let database = container.sharedCloudDatabase
         let ids = ownNames.map { CKRecord.ID(recordName: $0, zoneID: ref.zoneID) }
         if !ids.isEmpty {
-            let results = try await database.modifyRecords(saving: [], deleting: ids)
+            let results = try await database.modifyRecords(saving: [], deleting: ids, atomically: false)
             try Self.check(results.deleteResults)
         }
         let shareID = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: ref.zoneID)
@@ -246,7 +246,8 @@ actor PartnerSync: CKSyncEngineDelegate {
             share.removeParticipant(participant)
         }
         let ids = theirNames.map { CKRecord.ID(recordName: $0, zoneID: ref.zoneID) }
-        let results = try await database.modifyRecords(saving: [share], deleting: ids)
+        // Not atomic: a record already gone (unknownItem) must not keep the member in the share.
+        let results = try await database.modifyRecords(saving: [share], deleting: ids, atomically: false)
         if let result = results.saveResults[share.recordID], let saved = try result.get() as? CKShare {
             cache.zones[ref.key]?.participants = PartnerCloudRecords.participants(of: saved)
         }
@@ -272,6 +273,8 @@ actor PartnerSync: CKSyncEngineDelegate {
     // MARK: CKSyncEngineDelegate
 
     func handleEvent(_ event: CKSyncEngine.Event, syncEngine: CKSyncEngine) async {
+        // An engine replaced by `dropEverything()` may still report: its old state must not come back.
+        guard isCurrent(syncEngine) else { return }
         let shared = syncEngine.database.databaseScope == .shared
         switch event {
         case .stateUpdate(let update):
@@ -299,6 +302,7 @@ actor PartnerSync: CKSyncEngineDelegate {
 
     func nextRecordZoneChangeBatch(_ context: CKSyncEngine.SendChangesContext,
                                    syncEngine: CKSyncEngine) async -> CKSyncEngine.RecordZoneChangeBatch? {
+        guard isCurrent(syncEngine) else { return nil }
         let shared = syncEngine.database.databaseScope == .shared
         let scope = context.options.scope
         let changes = syncEngine.state.pendingRecordZoneChanges.filter { scope.contains($0) }
@@ -323,9 +327,13 @@ actor PartnerSync: CKSyncEngineDelegate {
     /// The private database: only this user's circle zones – never SwiftData's zone.
     func nextFetchChangesOptions(_ context: CKSyncEngine.FetchChangesContext,
                                  syncEngine: CKSyncEngine) async -> CKSyncEngine.FetchChangesOptions {
-        guard syncEngine.database.databaseScope == .private else { return context.options }
         var options = context.options
-        options.scope = .zoneIDs(ownZoneIDs())
+        if !isCurrent(syncEngine) {
+            // A replaced engine (another account, "Delete partner data") fetches nothing.
+            options.scope = .zoneIDs([])
+        } else if syncEngine.database.databaseScope == .private {
+            options.scope = .zoneIDs(ownZoneIDs())
+        }
         return options
     }
 
@@ -474,6 +482,10 @@ actor PartnerSync: CKSyncEngineDelegate {
 
     private func engine(for ref: PartnerZoneRef) -> CKSyncEngine? {
         ref.isShared ? sharedEngine : privateEngine
+    }
+
+    private func isCurrent(_ engine: CKSyncEngine) -> Bool {
+        engine === privateEngine || engine === sharedEngine
     }
 
     private func ownZoneIDs() -> [CKRecordZone.ID] {

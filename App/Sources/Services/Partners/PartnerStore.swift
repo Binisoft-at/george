@@ -566,8 +566,9 @@ final class PartnerStore {
         let settings = store.settings
         let breaks = Set(((try? store.context.fetch(FetchDescriptor<ExcusedWeek>())) ?? []).map(\.weekStart))
         var shownScores: [PartnerScore] = []
-        // Only the George-only score, and only when nothing from Apple Health or Hera went into it.
-        if let result = scores.georgeOnly, result.mayLeaveDevice, let value = result.score {
+        // Only the George-only score, and only when nothing from Apple Health or Hera went into it –
+        // the number this user sees themselves (`georgeOnlyScore`, the shown one).
+        if let result = scores.georgeOnly, result.mayLeaveDevice, let value = scores.georgeOnlyScore {
             shownScores.append(PartnerScore(basis: .georgeOnly, day: now, value: value))
         }
         return PartnerSummary.Input(sessions: sessions, streak: settings.streakConfig, minimumMinutes: Double(settings.minimumMinutes),
