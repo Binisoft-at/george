@@ -108,7 +108,7 @@ extension FitnessScore {
                 return total + weight(entry.0) * c.weight * (1 - noSexConfidence)
             }
             add("add_sex", .cardio, gain,
-                "Add your sex in the Health app (your picture → Health Details), so the tables fit you. Until then George uses values between the men's and women's tables.")
+                "Add your sex under Fitness Score → Your Body, or in the Health app, so the tables fit you. Until then George uses values between the men's and women's tables.")
         }
         return sorted(hints)
     }

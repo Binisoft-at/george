@@ -100,6 +100,13 @@ final class HealthKitManager {
             HKQuantityType(.restingHeartRate),
             HKCategoryType(.sleepAnalysis),
             HKObjectType.stateOfMindType(),
+            // The fitness score (HealthKitManager+Fitness): cardio fitness, body values, sex. Read only,
+            // kept on this device.
+            HKQuantityType(.vo2Max),
+            HKQuantityType(.height),
+            HKQuantityType(.waistCircumference),
+            HKQuantityType(.bodyFatPercentage),
+            HKCharacteristicType(.biologicalSex),
         ]
     }
     #endif
