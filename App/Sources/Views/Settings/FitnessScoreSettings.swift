@@ -77,7 +77,7 @@ struct FitnessScoreSettingsSection: View {
                 Label {
                     Text("Open Fitness Score")
                 } icon: {
-                    Image(systemName: "chart.line.uptrend.xyaxis").foregroundStyle(Ink.secondary)
+                    Image(systemName: FitnessLook.scoreSymbol).foregroundStyle(Ink.secondary)
                 }
             }
         } header: {

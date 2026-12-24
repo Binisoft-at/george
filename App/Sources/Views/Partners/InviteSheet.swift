@@ -23,15 +23,10 @@ struct InviteSheet: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.l) {
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text("Invite a partner")
-                        .font(.heroTitle)
-                        .foregroundStyle(Ink.primary)
-                    Text("Each link works for one person. Make a new one for the next friend.")
-                        .font(.meta)
-                        .foregroundStyle(Ink.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text("Each link works for one person. Make a new one for the next friend.")
+                    .font(.meta)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
 
                 if let link {
                     VStack(spacing: Space.m) {
@@ -89,7 +84,7 @@ struct InviteSheet: View {
             .frame(maxWidth: .infinity)
         }
         .background(Ground.page)
-        .navigationTitle("Invite")
+        .navigationTitle("Invite a Partner")
         .inlineTitle()
         .toolbar {
             ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }

@@ -157,15 +157,8 @@ final class GeorgeAIModel {
             shareNina = true
             shareThalia = true
             showTokenUse = false
-            let screen = LaunchOptions.current.screen
-            if screen == "coach-empty" {
-                chat = GeorgeAI.Chat(route: .chat, model: "demo")
-            } else {
-                var demoChat = GeorgeAI.demoChat()
-                // The screenshot shows the card before Add.
-                if !demoChat.proposals.isEmpty { demoChat.proposals[0].state = .pending }
-                chat = demoChat
-            }
+            // "coach": the chat ends on the workout card waiting for Add (the review is finish-review's).
+            chat = LaunchOptions.current.screen == "coach-empty" ? GeorgeAI.Chat(route: .chat, model: "demo") : GeorgeAI.demoChat()
         } else {
             defaults = .standard
             service = AIService(appName: GeorgeAI.appName, consentVersion: GeorgeAI.consentVersion)

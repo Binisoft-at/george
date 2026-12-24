@@ -28,6 +28,8 @@ extension FitnessScore {
             public var weights: [GoalWeight]
             /// Citations, plain text.
             public var sources: [String]
+            /// For a part: which of its tables are George's own estimates (shown always, not behind Sources).
+            public var estimate: String? = nil
         }
 
         public var version: String
@@ -64,16 +66,18 @@ extension FitnessScore {
                 summary: "How fit your heart and lungs are, compared with people of your age and sex.",
                 uses: [
                     "VO₂ max from Apple Watch (80 %): the median of the last 30 days against the FRIEND 2022 median for your age and sex. At the median you get 60 points, at about the 90th percentile around 90.",
-                    "Resting heart rate (20 %): your usual of the last 60 days – 50 bpm gives 100 points, 70 bpm 70, 90 bpm 20.",
-                    "An estimate older than a month counts less; one older than half a year not at all.",
-                    "With a heart-rate-lowering medicine noted in Health, resting heart rate is left out – VO₂ max then counts for the whole part.",
+                    "Resting heart rate (20 %): your typical value over the last 60 days – 50 bpm gives 100 points, 70 bpm gives 70, 90 bpm gives 20.",
+                    "A VO₂ max reading older than a month counts less; one older than half a year doesn't count.",
+                    // George can't read medicines from Apple Health, so `heartRateMedication` is never set in the app.
+                    "Resting heart rate always counts – George can't see heart-rate-lowering medicines in Health.",
                 ],
                 weights: weights(.cardio),
                 sources: [
                     "Kaminsky LA et al. FRIEND registry reference standards for cardiorespiratory fitness. Mayo Clinic Proceedings 2022;97:285.",
                     "Zhang D et al. Resting heart rate, a meta-analysis of 46 studies. CMAJ 2016;188:E53.",
                     "Apple: About Cardio Fitness levels on Apple Watch (support.apple.com/HT211856).",
-                ]),
+                ],
+                estimate: "George's own estimates: the medians for men in their 60s and everyone in their 70s, and the points between percentiles."),
             Explanation.Section(
                 id: Part.strength.rawValue, part: .strength, title: Part.strength.title,
                 summary: "Your best lifts against your body weight, plus push-ups.",
@@ -90,7 +94,8 @@ extension FitnessScore {
                     "Epley B. Poundage chart. Boyd Epley Workout, 1985 (estimated one-rep max).",
                     "Strength standards: practitioner tables such as StrengthLevel (approximate, not research norms; the row ladder is George's own).",
                     "Yang J et al. Push-up capacity in active adult men. JAMA Network Open 2019;2:e188341.",
-                ]),
+                ],
+                estimate: "George's own estimates: the barbell row standards, the push-up ladders and the extra 1 % a year from 40."),
             Explanation.Section(
                 id: Part.consistency.rawValue, part: .consistency, title: Part.consistency.title,
                 summary: "How regularly you trained over the last four weeks.",
@@ -146,7 +151,7 @@ extension FitnessScore {
                 weights: [], sources: []),
             Explanation.Section(
                 id: "missing", part: nil, title: "Missing data",
-                summary: "Coverage says how much of your goal's weight has data.",
+                summary: "Coverage is the share of the score with data behind it.",
                 uses: ["Under 50 % coverage there is no score yet – George tells you what to add instead."],
                 weights: [], sources: []),
             Explanation.Section(
@@ -176,7 +181,7 @@ extension FitnessScore {
         }
         return Explanation(
             version: version,
-            intro: "Your \(georgeOnly ? "George-only " : "")fitness score sums up \(count) parts – \(names) – from 0 to 100. It changes over weeks, not days.",
+            intro: "Your \(georgeOnly ? "George-only " : "")fitness score combines \(count) parts – \(names) – into one number from 0 to 100. It changes over weeks, not days.",
             sections: all.filter { $0.part.map(included.contains) ?? true } + general, disclaimer: disclaimer)
     }
 

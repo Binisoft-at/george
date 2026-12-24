@@ -37,7 +37,12 @@ extension FitnessScore.Result {
         if let baseline, baseline.version == version {
             object["baseline"] = .number(Double(baseline.rounded))
             object["baseline_settled"] = .bool(baseline.isSettled)
-            if let change = baseline.change(shown ?? exactScore) { object["change"] = number(change, 10) }
+            // With a shown score: the difference of the two shown numbers, as the app shows it (79 and 70 → 9).
+            if let shown {
+                object["change"] = .number(Double(Int(shown.rounded()) - baseline.rounded))
+            } else if let change = baseline.change(exactScore) {
+                object["change"] = number(change, 10)
+            }
         }
         return .object(object)
     }

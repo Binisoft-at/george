@@ -244,8 +244,9 @@ struct CircleRow: View {
         HStack(spacing: Space.s) {
             HStack(spacing: -Space.s) {
                 ForEach(circle.memberIDs(me: me).prefix(3), id: \.self) { user in
+                    // The cut-out ring sits just outside the avatar, so a George avatar's colour ring stays visible.
                     PartnerAvatarView(avatar: circle.content.members[user]?.avatar ?? .default, size: 36)
-                        .overlay(Circle().strokeBorder(Ground.card, lineWidth: 2))
+                        .overlay(Circle().strokeBorder(Ground.card, lineWidth: 2).padding(-2))
                 }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -253,11 +254,7 @@ struct CircleRow: View {
                     .font(.cardTitle)
                     .foregroundStyle(Ink.primary)
                     .lineLimit(1)
-                Text(detail(members: circle.content.members.count, together: together, running: running))
-                    .font(.caption)
-                    .monospacedDigit()
-                    .foregroundStyle(Ink.secondary)
-                    .lineLimit(2)
+                CircleRowDetail(parts: detail(members: circle.content.members.count, together: together, running: running))
             }
             Spacer(minLength: Space.xs)
             Image(systemName: "chevron.right")
@@ -271,10 +268,39 @@ struct CircleRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func detail(members: Int, together: Int, running: Int) -> String {
+    private func detail(members: Int, together: Int, running: Int) -> [String] {
         var parts = [members == 1 ? "Just you" : "\(members) members"]
         if together > 0 { parts.append(together == 1 ? "1 workout this week" : "\(together) workouts this week") }
         if running > 0 { parts.append(running == 1 ? "1 challenge" : "\(running) challenges") }
-        return parts.joined(separator: " · ")
+        return parts
+    }
+}
+
+/// A circle row's facts: on one line when they fit, else the members on the first line and the rest
+/// on the second, else one fact per line – a "·" never ends a line.
+private struct CircleRowDetail: View {
+    let parts: [String]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(parts.joined(separator: " · "))
+                .lineLimit(1)
+            if parts.count > 1 {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(parts[0])
+                        .lineLimit(1)
+                    Text(parts.dropFirst().joined(separator: " · "))
+                        .lineLimit(1)
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                    Text(part)
+                }
+            }
+        }
+        .font(.caption)
+        .monospacedDigit()
+        .foregroundStyle(Ink.secondary)
     }
 }

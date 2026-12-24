@@ -332,6 +332,7 @@ final class GeorgeAIContextTests: XCTestCase {
 
     func testChatFileRoundTrips() throws {
         var chat = GeorgeAI.demoChat(now: now)
+        if let review = GeorgeAI.publishReview(GeorgeAI.demoReviewInput).review { chat.addReview(review, at: now) }
         chat.messages = [.user("Hi"), AIMessage(role: .assistant, content: [AIBlock.text("Hello")])]
         let data = try GeorgeAI.encodeChat(chat)
         XCTAssertEqual(try GeorgeAI.encodeChat(try GeorgeAI.decodeChat(data)), data, "same bytes when unchanged")
@@ -341,11 +342,12 @@ final class GeorgeAIContextTests: XCTestCase {
 
     func testDemoChat() throws {
         let chat = GeorgeAI.demoChat(now: now)
-        XCTAssertEqual(chat.route, .build)
+        // The coach screen: a plain chat that ends on the card waiting for Add (the review is finish-review's).
+        XCTAssertEqual(chat.route, .chat)
         XCTAssertEqual(chat.proposals.count, 1)
-        XCTAssertEqual(chat.proposals.first?.state, .added)
-        XCTAssertTrue(chat.items.contains(.proposal("p-1")))
-        XCTAssertTrue(chat.items.contains { if case .review = $0 { return true } else { return false } })
+        XCTAssertEqual(chat.proposals.first?.state, .pending)
+        XCTAssertEqual(chat.items.last, GeorgeAI.ChatItem.proposal("p-1"))
+        XCTAssertFalse(chat.items.contains { if case .review = $0 { return true } else { return false } })
         XCTAssertEqual(chat.pendingNotes, [])
         XCTAssertFalse(chat.isReadOnly())
         for route in GeorgeAI.Route.allCases {
@@ -353,5 +355,7 @@ final class GeorgeAIContextTests: XCTestCase {
             XCTAssertFalse(answer.isEmpty)
             if route == .live { XCTAssertLessThanOrEqual(answer.count, GeorgeAI.liveReplyLimit) }
         }
+        // The live demo's answer fits its screen: set 1 of the sample's Barbell Bench Press, 8 × 60 kg, nothing done.
+        XCTAssertTrue(GeorgeAI.demoAnswer(for: .live).contains("60 kg"))
     }
 }

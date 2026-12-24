@@ -767,7 +767,7 @@ final class V2Tests: XCTestCase {
         XCTAssertEqual(GeorgeTour.catalog.version, 3)
         let fitness = try XCTUnwrap(GeorgeTour.catalog.steps.first { $0.id == "fitness" })
         XCTAssertEqual(fitness.since, 3)
-        XCTAssertTrue(fitness.goal.isManual, "a Next step: the score isn't on the practice page")
+        XCTAssertTrue(fitness.goal.isManual, "a Continue step: the score isn't on the practice page")
         XCTAssertEqual(GeorgeTour.catalog.allSteps.map(\.id),
                        ["welcome", "add", "set", "numbers", "swap", "superset", "match", "fitness", "start", "finish"])
         let whatsNew = GeorgeTour.catalog.whatsNew

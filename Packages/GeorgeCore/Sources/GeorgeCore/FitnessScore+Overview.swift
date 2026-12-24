@@ -44,10 +44,11 @@ extension FitnessScore {
         public var shownToday: ShownDay? { fullTrack.last { $0.day == today } }
         public var georgeOnlyShownToday: ShownDay? { georgeOnlyTrack.last { $0.day == today } }
 
-        /// The shown score's change since the baseline, whole points; nil without both.
+        /// The shown score's change since the baseline, whole points; nil without both. Worked out from the two
+        /// numbers as shown (each rounded), so score, start and change always add up on screen.
         public var changeSinceStart: Int? {
-            guard let baseline, let shown = shownToday?.shown else { return nil }
-            return Int((shown - baseline.score).rounded())
+            guard let baseline, let score = shownToday?.shownScore else { return nil }
+            return score - baseline.rounded
         }
 
         /// One plain line on why the score moved this week ("Strength up 2 · Cardio down 1"); nil when nothing moved.

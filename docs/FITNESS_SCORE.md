@@ -16,26 +16,31 @@ The score is for training guidance and motivation, not a medical assessment.
 The score page shows, top to bottom:
 
 1. Today's score, its band, the change since your start, this week's change ("Strength up 2 · Cardio
-   down 1") and how much of the score has data ("Based on 85 % of what the score can weigh").
-2. The last 62 days as a line; the dashed line is where you started.
-3. The five parts with their points, how much data each rests on and how much each weighs for your goal.
+   down 1") and how much of the score has data ("Based on data for 85 % of the score"). The change is
+   worked out from the two numbers as shown, so a score of 79 and a start of 70 always read "+9".
+2. The last 62 days as a line; the dashed line is your start – the average of your first four weeks
+   ("the average of your days so far" until the four weeks are in).
+3. The five parts with their points, how much data each rests on, how much each weighs for your goal and
+   what it uses ("VO₂ max, resting heart rate").
 4. **What would help**: the inputs that would make the score fuller, most useful first.
 5. **Your Planbasis** from Thalia (below).
 6. **Where the values come from**: Apple Health (with **Connect Apple Health** or **Review Apple Health
    Access**), **Your Body**, Hera and Nina.
 7. **Your shared score**: the George-only score (below).
-8. **How it's calculated**: every input, its weight for each goal and its sources.
+8. **How it's calculated**: every input, its weight for each goal (a caption above the goal chips says what
+   they mean; yours is checked), which tables are George's own estimates (a line under Cardio and
+   Strength) and its sources.
 
 Pull down to work it out again. Before there is enough data, the page says "Your score is on its way":
 George needs a few workouts, or values from Apple Health, first.
 
 ## The five parts
 
-Each part is 0–100.
+Each part is 0–100. The score combines them, weighted for your goal, into one number from 0 to 100.
 
 | Part | What it measures | What it uses |
 |---|---|---|
-| **Cardio** | How fit your heart and lungs are, against people of your age and sex | VO₂ max from your Apple Watch (80 %): the median of the last 30 days against the FRIEND 2022 median for your age and sex – the median gives 60 points, about the 90th percentile around 90. Resting heart rate (20 %): your usual of the last 60 days – 50 bpm gives 100 points, 70 bpm 70, 90 bpm 20. A VO₂ max older than a month counts less, one older than half a year not at all. |
+| **Cardio** | How fit your heart and lungs are, against people of your age and sex | VO₂ max from your Apple Watch (80 %): the median of the last 30 days against the FRIEND 2022 median for your age and sex – the median gives 60 points, about the 90th percentile around 90. Resting heart rate (20 %): your typical value over the last 60 days – 50 bpm gives 100 points, 70 bpm gives 70, 90 bpm gives 20. A VO₂ max reading older than a month counts less; one older than half a year doesn't count. Resting heart rate always counts – George can't see heart-rate-lowering medicines in Health. |
 | **Strength** | Your best lifts against your body weight, plus push-ups | The best estimated one-rep max (Epley, sets of 1–10 reps only) of the last 12 weeks for squat, deadlift, bench press and barbell row (a front squat counts × 1.15, an overhead press × 1.33), divided by your body weight and compared with strength standards: beginner 20, novice 40, intermediate 60, advanced 80, elite 100 points. The best three of the four count. From 40 on, lifts count 1 % more for every year (at most 30 %). Most push-ups in one set: 20 % of the part (50 % with the goal Muscular endurance). Never George's 75 kg placeholder weight. |
 | **Consistency** | How regularly you trained over the last four weeks | Active minutes a week (vigorous minutes count twice; 150 minutes or more give 100, Life's Essential 8), strength days a week (1 gives 50, 2 gives 90, 3 or more 100) and how much of your plan you did. With the goals Get stronger and Build muscle, strength days count more. |
 | **Body** | One body measure | Waist to height first (0.40–0.49 gives 100, 0.55 gives 70, 0.60 gives 45), then body fat (the American Council on Exercise ranges for your sex), then BMI – only when nothing else is there, and trusted less, because it misjudges people who lift. You can leave the body part out. |
@@ -65,8 +70,8 @@ Muscular endurance leans on strength (with push-ups counting more), not on cardi
 
 - **Missing data is never a zero.** A part without data doesn't count, and the others share its weight.
   A part with little data (an old VO₂ max, a single lift) counts less – its *confidence*.
-- **Coverage** says how much of your goal's weight has data. Under 50 % there is no score yet; George
-  says what to add instead.
+- **Coverage** is the share of the score with data behind it (weighted for your goal). Under 50 % there
+  is no score yet; George says what to add instead.
 - **It moves slowly.** The score you see follows the day's score by about 13 % a day, so one odd day
   hardly moves it. New data – a first VO₂ max, a first barbell lift – can move it at once; George then
   says "Updated with new data".
@@ -184,7 +189,8 @@ The score page's **How it's calculated** lists them per part:
 - Recovery: Life's Essential 8 (sleep points) · Windred DP et al., sleep regularity, Sleep 2024;47:zsad253 ·
   Australian Institute of Sport, heart rate variability guide.
 
-Where the tables are estimates, George says so:
+Where the tables are estimates, George says so – under Cardio and Strength in **How it's calculated**
+("George's own estimates: …"), and here in full:
 
 - **Cardio**: the FRIEND medians for men in their 60s and for everyone in their 70s are estimated from
   the neighbouring age groups, and the points between the published percentiles follow George's own

@@ -95,10 +95,9 @@ private struct FitnessHeroCard: View {
                     StatFigure(caption: "Today", value: "\(score)", unit: "of 100",
                                delta: FitnessLook.sinceStart(fitness.changeSinceStart), size: .hero)
                     Spacer(minLength: Space.xs)
+                    // The same chip as on the Today card.
                     if let band = fitness.band {
-                        Text(band.title)
-                            .font(.headline)
-                            .foregroundStyle(FitnessLook.tint(band))
+                        Chip(text: band.title, systemImage: "circle.fill", tint: FitnessLook.tint(band))
                     }
                 }
                 Text(FitnessLook.weekLine(fitness))
@@ -117,7 +116,7 @@ private struct FitnessHeroCard: View {
             BuddyEmptyState(
                 title: fitness.isComputing && fitness.lastComputed == nil ? "Working it out…" : "Your score is on its way",
                 message: "George needs a few workouts – or values from Apple Health – before your fitness score shows. Everything you add makes it fuller.",
-                systemImage: "chart.line.uptrend.xyaxis"
+                systemImage: FitnessLook.scoreSymbol
             )
             .padding(Space.l)
             .frame(maxWidth: .infinity)
@@ -126,7 +125,7 @@ private struct FitnessHeroCard: View {
     }
 
     private func coverageLine(_ result: FitnessScore.Result) -> String {
-        var line = "Based on \(result.coveragePercent) % of what the score can weigh."
+        var line = "Based on data for \(result.coveragePercent) % of the score."
         if let baseline = fitness.baseline, !baseline.isSettled {
             line += " Your start settles after four weeks."
         }
@@ -140,7 +139,8 @@ private struct FitnessTrendCard: View {
 
     var body: some View {
         let points = FitnessChartPoint.points(fitness.history)
-        let start = fitness.baseline?.score
+        let baseline = fitness.baseline
+        let start = baseline?.score
         let values = points.map(\.value) + (start.map { [$0] } ?? [])
         let low = max(0, ((values.min() ?? 0) - 5).rounded(.down))
         let high = min(100, max(low + 10, ((values.max() ?? 100) + 5).rounded(.up)))
@@ -161,18 +161,27 @@ private struct FitnessTrendCard: View {
             .chartYScale(domain: low...high)
             .frame(height: 180)
             .accessibilityLabel("Fitness score trend")
-            .accessibilityValue(trendSummary(points))
-            if let start {
-                Text("Dashed line: where you started (\(Int(start.rounded()))).")
+            .accessibilityValue(trendSummary(points, baseline: baseline))
+            if let baseline {
+                Text("Dashed line: your start – \(startWords(baseline)) (\(baseline.rounded)).")
                     .font(.footnote)
                     .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
-    private func trendSummary(_ points: [FitnessChartPoint]) -> String {
+    /// What the start is: the mean of the first 28 days with a score (`FitnessScore.Baseline`), so not the
+    /// line's first point.
+    private func startWords(_ baseline: FitnessScore.Baseline) -> String {
+        baseline.isSettled ? "the average of your first four weeks" : "the average of your days so far"
+    }
+
+    private func trendSummary(_ points: [FitnessChartPoint], baseline: FitnessScore.Baseline?) -> String {
         guard let first = points.first, let last = points.last else { return "No days yet" }
-        return "From \(Int(first.value.rounded())) to \(Int(last.value.rounded()))"
+        let line = "From \(Int(first.value.rounded())) to \(Int(last.value.rounded()))"
+        guard let baseline else { return line }
+        return line + ". Your start, \(startWords(baseline)): \(baseline.rounded)"
     }
 }
 
@@ -222,8 +231,9 @@ struct FitnessPartRow: View {
 
     private var detail: String {
         var pieces = [FitnessLook.confidence(part.confidence), "weighs \(Int((part.weight * 100).rounded())) %"]
-        let used = part.components.map(\.measure.title)
-        if !used.isEmpty { pieces.append(used.joined(separator: ", ")) }
+        // "VO₂ max, resting heart rate": one line of prose, so only its first title is capitalised.
+        let used = part.components.map(\.measure)
+        if !used.isEmpty { pieces.append(FitnessScore.Measure.sentenceList(used)) }
         return pieces.joined(separator: " · ")
     }
 }

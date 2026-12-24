@@ -485,6 +485,9 @@ private struct StartCountdownView: View {
                     }
                     .buttonStyle(CapsuleButtonStyle(fill: .brand, foreground: .onBrand))
                     .handGestureShortcut(.primaryAction)
+                    // Black between the pill's ends and the peach stripe round the edge: full width,
+                    // the two ran together into one band.
+                    .padding(.horizontal, EdgeStripe.lineWidth + 8)
                 }
                 .frame(maxWidth: .infinity)
             }

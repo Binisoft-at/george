@@ -41,12 +41,39 @@ final class FitnessExplanationTests: XCTestCase {
         XCTAssertTrue(FS.explanation().section(.body)?.sources.contains { $0.contains("NG246") } == true)
     }
 
+    /// What the screen says matches what the app does, in plain words.
+    func testTheExplanationSaysWhatTheAppDoes() throws {
+        let explanation = FS.explanation()
+        XCTAssertTrue(explanation.intro.hasPrefix("Your fitness score combines five parts – cardio, strength, consistency, body and recovery – into one number from 0 to 100."),
+                      explanation.intro)
+        XCTAssertFalse(explanation.intro.contains("sums up"), "a weighted mix, not a sum")
+        let cardio = try XCTUnwrap(explanation.section(.cardio))
+        // The app never reads medicines from Apple Health (`heartRateMedication` stays unset): resting heart
+        // rate always counts, and the screen says so instead of promising an adjustment.
+        XCTAssertTrue(cardio.uses.contains("Resting heart rate always counts – George can't see heart-rate-lowering medicines in Health."))
+        XCTAssertFalse(cardio.uses.contains { $0.contains("is left out") })
+        XCTAssertTrue(cardio.uses.contains { $0.hasPrefix("A VO₂ max reading older than a month counts less") })
+        XCTAssertTrue(cardio.uses.contains { $0.contains("50 bpm gives 100 points, 70 bpm gives 70, 90 bpm gives 20") })
+        // George's own estimates are named on the screen itself, not only behind Sources.
+        XCTAssertTrue(cardio.estimate?.hasPrefix("George's own estimates:") == true)
+        XCTAssertTrue(cardio.estimate?.contains("70s") == true)
+        let strength = try XCTUnwrap(explanation.section(.strength))
+        XCTAssertTrue(strength.estimate?.contains("push-up ladders") == true)
+        XCTAssertTrue(strength.estimate?.contains("1 % a year from 40") == true)
+        for part in [FS.Part.consistency, .body, .recovery] {
+            XCTAssertNil(explanation.section(part)?.estimate, "\(part)")
+        }
+        XCTAssertTrue(explanation.sections.filter { $0.part == nil }.allSatisfy { $0.estimate == nil })
+        // The George-only score's strength section keeps its estimate note.
+        XCTAssertNotNil(FS.explanation(variant: .georgeOnly).section(.strength)?.estimate)
+    }
+
     func testNoMedicalClaimsAnywhere() {
         var texts: [String] = []
         let explanation = FS.explanation()
         texts.append(explanation.intro)
         texts.append(explanation.disclaimer)
-        for section in explanation.sections { texts += [section.title, section.summary] + section.uses }
+        for section in explanation.sections { texts += [section.title, section.summary] + section.uses + [section.estimate].compactMap { $0 } }
         texts += FS.Part.allCases.map(\.title) + FS.Band.allCases.map(\.title) + FS.Measure.allCases.map(\.title)
         texts += FS.compute(FS.Inputs()).hints.map(\.text)
         for text in texts {
@@ -72,7 +99,8 @@ final class FitnessExplanationTests: XCTestCase {
         XCTAssertEqual(summary["shown"]?.intValue, 67)
         XCTAssertEqual(summary["baseline"]?.intValue, 61)
         XCTAssertEqual(summary["baseline_settled"]?.boolValue, true)
-        XCTAssertEqual(try XCTUnwrap(summary["change"]?.doubleValue), 5.2, accuracy: 1e-9)
+        // The shown numbers' difference (67 − 61), as the card shows it – not the unrounded 5.2.
+        XCTAssertEqual(summary["change"]?.doubleValue, 6)
         XCTAssertEqual(summary["missing"]?.arrayValue, [])
         let parts = try XCTUnwrap(summary["parts"]?.arrayValue)
         XCTAssertEqual(parts.map { $0["part"]?.stringValue }, ["cardio", "strength", "consistency", "body", "recovery"])

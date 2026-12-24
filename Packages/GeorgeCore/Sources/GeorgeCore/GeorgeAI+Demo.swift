@@ -48,45 +48,43 @@ extension GeorgeAI {
         ])
     }
 
-    /// The demo review as publish_review's input.
+    /// The demo review as publish_review's input – the finish screen's (`-DemoScreen finish-review`). The
+    /// demo's last workout is the sample program's FULL day (samples/gym-strength-block.csv): every set
+    /// done, the same as last time. Each lift goes by the name the workout shows.
     public static var demoReviewInput: AIJSON {
         .object([
-            AIJSON.Member("headline", "Solid upper day – the bench is moving"),
-            AIJSON.Member("wins", .array(["Bench Press: 3 × 8 at 60 kg, one rep more than last week.", "Every set inside the planned RIR."])),
-            AIJSON.Member("watch_outs", .array(["Rows got shorter in the last set – keep the pause at the top."])),
+            AIJSON.Member("headline", "Steady full-body day – every set done"),
+            AIJSON.Member("wins", .array(["Every planned set done.", "Deadlift: the same weight as last time for all 3 × 5."])),
+            AIJSON.Member("watch_outs", .array(["Pullups stayed at last time's reps – keep the full hang at the bottom."])),
             AIJSON.Member("next_time", .array([
-                .object([AIJSON.Member("exercise", "Barbell Bench Press - Medium Grip"),
-                         AIJSON.Member("exercise_id", "fedb:Barbell_Bench_Press_-_Medium_Grip"),
-                         AIJSON.Member("change", "62.5 kg for 3 × 6–8.")]),
+                .object([AIJSON.Member("exercise", "Deadlift"),
+                         AIJSON.Member("exercise_id", "fedb:Barbell_Deadlift"),
+                         AIJSON.Member("change", "2.5 kg more for 3 × 5.")]),
             ])),
-            AIJSON.Member("recovery_note", "Two easy days before the next upper session."),
+            AIJSON.Member("recovery_note", "Sleep well tonight – heavy deadlifts take a day to recover from."),
         ])
     }
 
-    /// A demo chat: a question, an answer, a workout card and a review card (made-up numbers).
+    /// The demo chat (`-DemoScreen coach`): a question, George's answer and the workout card waiting for
+    /// Add – AI proposes, the person confirms (made-up numbers). The review is the finish screen's.
     public static func demoChat(now: Date = Date()) -> Chat {
-        var chat = Chat(route: .build, createdAt: now.addingTimeInterval(-600), model: "demo")
-        chat.addUser("Build me a 45-minute upper body workout for Mondays and Thursdays.", at: now.addingTimeInterval(-600))
+        var chat = Chat(route: .chat, createdAt: now.addingTimeInterval(-60), model: "demo")
+        chat.addUser("Build me a 45-minute upper body workout for Mondays and Thursdays.", at: now.addingTimeInterval(-60))
         chat.addAssistant("""
-            Here's an upper day that fits 45 minutes: two heavy lifts first, then a superset so the \
-            accessories don't take long. Your bench went up by a rep last week, so it stays in the 6–8 range.
-            """, at: now.addingTimeInterval(-590))
+            Here's an upper day that fits 45 minutes: the bench press and the row first, then a superset so \
+            the accessories don't take long. Tap Add to keep it as a template.
+            """, at: now.addingTimeInterval(-50))
         if let proposal = proposeWorkout(demoWorkoutInput, id: chat.nextProposalID, toolUseID: "demo-tool-1").proposal {
-            chat.addProposal(proposal, at: now.addingTimeInterval(-589))
+            chat.addProposal(proposal, at: now.addingTimeInterval(-49))
         }
-        chat.decide("p-1", .addedAsTemplate("Upper A"), at: now.addingTimeInterval(-500))
-        chat.pendingNotes = []
-        chat.addUser("I just did it. How did it go?", at: now.addingTimeInterval(-60))
-        if let review = publishReview(demoReviewInput).review { chat.addReview(review, at: now.addingTimeInterval(-50)) }
-        chat.addAssistant("Nice work – next time, start the bench at 62.5 kg.", at: now.addingTimeInterval(-49))
         return chat
     }
 
     /// A canned answer per route, for demo screens without a key.
     public static func demoAnswer(for route: Route) -> String {
         switch route {
-        case .live: return "Strong set. Keep 80 kg and rest the full 2 minutes – aim for 8 next."
-        case .postWorkout: return "Good session: every set inside your planned effort. Next time, 62.5 kg on the bench."
+        case .live: return "Stay at 60 kg for this first set, like last time – if all 8 reps move well, go up a little on set 2."
+        case .postWorkout: return "Good session: every planned set done. Next time, 2.5 kg more on the deadlift."
         case .weeklyReview: return "3 of 4 workout days this week, chest and back right on your usual sets. Next week: add the missing leg day."
         case .tutorial: return "Here's how to do a Romanian deadlift – tap Add to keep it with the exercise."
         case .build: return "Here's an upper day that fits 45 minutes – tap Add to keep it as a template."

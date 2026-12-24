@@ -302,7 +302,7 @@ final class FitnessEdgeTests: XCTestCase {
         XCTAssertEqual(own.section(.strength)?.weights.first { $0.goal == .strength }?.percent, 67)
         XCTAssertEqual(own.section(.consistency)?.weights.first { $0.goal == .strength }?.percent, 33)
         XCTAssertEqual(own.section(.strength)?.weights.first { $0.goal == .fitness }?.percent, 50)
-        XCTAssertTrue(own.intro.hasPrefix("Your George-only fitness score sums up two parts – strength and consistency – from 0 to 100."))
+        XCTAssertTrue(own.intro.hasPrefix("Your George-only fitness score combines two parts – strength and consistency – into one number from 0 to 100."))
         XCTAssertTrue(own.section(.strength)?.uses.contains { $0.contains("never one from Apple Health") } == true)
         for text in own.sections.compactMap({ $0.part == nil ? nil : $0 }).flatMap(\.uses) {
             XCTAssertFalse(text.contains("Apple Watch") || text.contains("Hera"), text)

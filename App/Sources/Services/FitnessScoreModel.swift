@@ -101,10 +101,11 @@ final class FitnessScoreModel {
     /// Today's shown full score; nil while there isn't enough data.
     var shownScore: Int? { full?.hasScore == true ? today?.shownScore : nil }
     var band: FitnessScore.Band? { shownScore.map(FitnessScore.Band.init(score:)) }
-    /// Whole points since the start (the baseline); nil without both.
+    /// Whole points since the start (the baseline); nil without both. From the shown, rounded numbers (score
+    /// and start), so "79", "start 70" and "+9" always agree on the card, the detail and the Mac page.
     var changeSinceStart: Int? {
-        guard let baseline, let shown = today?.shown else { return nil }
-        return Int((shown - baseline.score).rounded())
+        guard let baseline, let score = shownScore else { return nil }
+        return score - baseline.rounded
     }
     /// "Strength up 2 · Cardio down 1" – nil when nothing moved this week.
     var whyLine: String? { FitnessScore.whyLine(why) }

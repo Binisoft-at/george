@@ -164,6 +164,22 @@ extension FitnessScore {
             case .heraRecovery: return "Hera recovery score"
             }
         }
+
+        /// The title inside a sentence: "resting heart rate". Names and abbreviations stay as written
+        /// ("VO₂ max", "BMI", "Hera sleep score").
+        public var inlineTitle: String {
+            switch self {
+            case .vo2max, .bmi, .heraSleep, .heraRecovery: return title
+            default: return title.lowercased()
+            }
+        }
+
+        /// The titles as one list in a sentence: the first as titled, the others inline –
+        /// "VO₂ max, resting heart rate", "Sleep duration, sleep regularity, BMI".
+        public static func sentenceList(_ measures: [Measure], separator: String = ", ") -> String {
+            measures.enumerated().map { $0.offset == 0 ? $0.element.title : $0.element.inlineTitle }
+                .joined(separator: separator)
+        }
     }
 
     /// One part of a result.

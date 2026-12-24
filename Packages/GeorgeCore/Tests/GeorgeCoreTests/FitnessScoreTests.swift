@@ -473,4 +473,23 @@ final class FitnessScoreTests: XCTestCase {
         }
         XCTAssertTrue(all.contains { $0.id == "add_height" })
     }
+
+    /// The part rows join the input titles into a line: only the first is capitalised; names and
+    /// abbreviations stay as written.
+    func testInputTitlesInASentence() {
+        XCTAssertEqual(FS.Measure.sentenceList([.vo2max, .restingHeartRate]), "VO₂ max, resting heart rate")
+        XCTAssertEqual(FS.Measure.sentenceList([.restingHeartRate, .vo2max]), "Resting heart rate, VO₂ max")
+        XCTAssertEqual(FS.Measure.sentenceList([.sleepDuration, .sleepRegularity, .hrv, .restingHeartRateChange]),
+                       "Sleep duration, sleep regularity, heart rate variability, resting heart rate vs usual")
+        XCTAssertEqual(FS.Measure.sentenceList([.lifts, .pushUps]), "Best lifts, push-ups")
+        XCTAssertEqual(FS.Measure.sentenceList([.waistToHeight, .bmi, .heraSleep, .heraRecovery]),
+                       "Waist to height, BMI, Hera sleep score, Hera recovery score")
+        XCTAssertEqual(FS.Measure.sentenceList([]), "")
+        XCTAssertEqual(FS.Measure.vo2max.inlineTitle, "VO₂ max")
+        XCTAssertEqual(FS.Measure.planAdherence.inlineTitle, "plan done")
+        // Every inline title is the title itself or its lowercase form.
+        for measure in FS.Measure.allCases {
+            XCTAssertTrue([measure.title, measure.title.lowercased()].contains(measure.inlineTitle), measure.rawValue)
+        }
+    }
 }

@@ -97,9 +97,26 @@ struct CoachProposalCard: View {
                 Button("Discard", role: .destructive, action: discard)
                     .buttonStyle(.georgeSecondary)
             } else {
+                // One row of capsules; where they don't fit, Add takes the full width with the other two
+                // side by side below it (all three full width at the largest text sizes).
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.xs) { buttons }
-                    VStack(alignment: .leading, spacing: Space.xs) { buttons }
+                    HStack(spacing: Space.xs) {
+                        addButton(.capsule)
+                        editButton(.capsule)
+                        discardButton(.capsule)
+                    }
+                    VStack(spacing: Space.xs) {
+                        addButton(.rounded)
+                        HStack(spacing: Space.xs) {
+                            editButton(.rounded)
+                            discardButton(.rounded)
+                        }
+                    }
+                    VStack(spacing: Space.xs) {
+                        addButton(.rounded)
+                        editButton(.rounded)
+                        discardButton(.rounded)
+                    }
                 }
             }
         case .added:
@@ -117,20 +134,29 @@ struct CoachProposalCard: View {
         }
     }
 
-    @ViewBuilder
-    private var buttons: some View {
+    private func addButton(_ shape: SecondaryButtonStyle.Shape) -> some View {
         Button(action: add) {
             Label(addTitle, systemImage: addSymbol)
         }
-        .buttonStyle(.georgeSecondary(.capsule, prominent: true))
+        .buttonStyle(.georgeSecondary(shape, prominent: true))
+    }
+
+    /// "Edit" on the card; VoiceOver and the pointer's help say where it goes.
+    @ViewBuilder
+    private func editButton(_ shape: SecondaryButtonStyle.Shape) -> some View {
         if canEdit {
             Button(action: edit) {
-                Label("Edit in Preview", systemImage: "slider.horizontal.3")
+                Label("Edit", systemImage: "slider.horizontal.3")
             }
-            .buttonStyle(.georgeSecondary)
+            .buttonStyle(.georgeSecondary(shape))
+            .accessibilityLabel("Edit in Preview")
+            .help("Edit in Preview")
         }
+    }
+
+    private func discardButton(_ shape: SecondaryButtonStyle.Shape) -> some View {
         Button("Discard", action: discard)
-            .buttonStyle(.georgeSecondary)
+            .buttonStyle(.georgeSecondary(shape))
     }
 
     private var canEdit: Bool {
@@ -191,7 +217,7 @@ struct CoachProposalCard: View {
         case .program: return "calendar.badge.plus"
         case .tutorial: return "book.closed"
         case .memoryNote: return "brain.head.profile"
-        case .coachRules: return "sparkles"
+        case .coachRules: return "list.bullet.clipboard"
         case .setChange: return "slider.horizontal.3"
         }
     }
@@ -277,13 +303,15 @@ struct CoachReviewContent: View {
             section("Next time", review.nextTime.map { "\($0.exercise): \($0.change)" }, symbol: "arrow.up.right.circle",
                     tint: Tone.infoText)
             if let note = review.recoveryNote, !note.isEmpty {
-                Label(note, systemImage: "bed.double")
-                    .font(.subheadline)
-                    .foregroundStyle(Ink.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                row(note, symbol: "bed.double", tint: Ink.secondary, ink: Ink.secondary)
+                    .accessibilityElement(children: .combine)
             }
         }
     }
+
+    /// The symbols' column: one width for every row (the bed is wider than the circles), so all the
+    /// texts start at the same edge.
+    @ScaledMetric(relativeTo: .footnote) private var symbolWidth: CGFloat = 20
 
     @ViewBuilder
     private func section(_ title: String, _ lines: [String], symbol: String, tint: Color) -> some View {
@@ -291,19 +319,26 @@ struct CoachReviewContent: View {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Eyebrow(text: title, tint: tint)
                 ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
-                    HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                        Image(systemName: symbol)
-                            .font(.footnote)
-                            .foregroundStyle(tint)
-                            .accessibilityHidden(true)
-                        Text(line)
-                            .font(.subheadline)
-                            .foregroundStyle(Ink.primary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    row(line, symbol: symbol, tint: tint, ink: Ink.primary)
                 }
             }
             .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// One line of the review: its symbol in the shared column, the text to the card's edge.
+    private func row(_ text: String, symbol: String, tint: Color, ink: Color) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+            Image(systemName: symbol)
+                .font(.footnote)
+                .foregroundStyle(tint)
+                .frame(width: symbolWidth)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }

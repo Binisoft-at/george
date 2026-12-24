@@ -14,82 +14,102 @@ struct TodayView: View {
     @Environment(HealthKitManager.self) private var health
     /// 840 pt or wider (Mac, iPad): two columns. Read from the screen's width.
     @State private var isWide = PlatformInfo.isMac
+    /// George AI's card: where `-DemoScreen today-cards` scrolls to, so the 2.0 cards below the
+    /// fold (George AI, partners, the glance, the fitness score) get a screenshot of their own.
+    static let cardsAnchor = "today-cards"
 
     var body: some View {
         // Saved changes (workouts, templates) move the revision; a running workout's sets don't, so
         // Today isn't fetched and laid out again on every tick.
         let _ = store.revision
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                banners
-                if isWide {
-                    // Mac and iPad: what to do on the left, how you're doing on the right.
-                    HStack(alignment: .top, spacing: Space.l) {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    banners
+                    if isWide {
+                        // Mac and iPad: what to do on the left, how you're doing on the right.
+                        HStack(alignment: .top, spacing: Space.l) {
+                            VStack(alignment: .leading, spacing: Space.l) {
+                                TodayHeroBlock().reveal(0)
+                                WeekAgendaCard(expanded: true).reveal(1)
+                                CoachTodayCard().reveal(2)
+                                    .id(Self.cardsAnchor)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            VStack(alignment: .leading, spacing: Space.l) {
+                                TodayGlanceRow().reveal(1)
+                                FitnessScoreCard(onOpen: { router.show(.fitness) }).reveal(2)
+                                WhatsNewCard().reveal(2)
+                                PartnerTodayCard { _ in router.show(.partners) }.reveal(2)
+                                recentBlock.reveal(2)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    } else {
                         VStack(alignment: .leading, spacing: Space.l) {
                             TodayHeroBlock().reveal(0)
-                            WeekAgendaCard(expanded: true).reveal(1)
+                            WhatsNewCard().reveal(1)
+                            WeekAgendaCard().reveal(1)
                             CoachTodayCard().reveal(2)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        VStack(alignment: .leading, spacing: Space.l) {
-                            TodayGlanceRow().reveal(1)
-                            FitnessScoreCard(onOpen: { router.show(.fitness) }).reveal(2)
-                            WhatsNewCard().reveal(2)
+                                .id(Self.cardsAnchor)
                             PartnerTodayCard { _ in router.show(.partners) }.reveal(2)
-                            recentBlock.reveal(2)
+                            TodayGlanceRow().reveal(2)
+                            FitnessScoreCard(onOpen: { router.show(.fitness) }).reveal(3)
+                            recentBlock.reveal(3)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: Space.l) {
-                        TodayHeroBlock().reveal(0)
-                        WhatsNewCard().reveal(1)
-                        WeekAgendaCard().reveal(1)
-                        CoachTodayCard().reveal(2)
-                        PartnerTodayCard { _ in router.show(.partners) }.reveal(2)
-                        TodayGlanceRow().reveal(2)
-                        FitnessScoreCard(onOpen: { router.show(.fitness) }).reveal(3)
-                        recentBlock.reveal(3)
                     }
                 }
+                .padding(.horizontal)
+                .padding(.top, Space.xxs)
+                .padding(.bottom, Space.xl + Space.s)
+                .frame(maxWidth: isWide ? 1100 : 720)
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal)
-            .padding(.top, Space.xxs)
-            .padding(.bottom, Space.xl + Space.s)
-            .frame(maxWidth: isWide ? 1100 : 720)
-            .frame(maxWidth: .infinity)
-        }
-        // 840: an 11" iPad in landscape with the sidebar shown still gets two columns.
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 840 } action: { isWide = $0 }
-        .background(BrandBackdrop())
-        .navigationTitle("Today")
-        #if os(iOS)
-        .navigationSubtitle(subtitle)
-        // The Mac sidebar has its own Create menu.
-        .toolbar {
-            // George AI's coach (⌘J is Go → Ask George…).
-            ToolbarItem(placement: .georgeTrailing) {
-                CoachToolbarButton()
-            }
-            ToolbarItem(placement: .georgeTrailing) {
-                Button {
-                    router.showCreate = true
-                } label: {
-                    Image(systemName: "plus")
+            // 840: an 11" iPad in landscape with the sidebar shown still gets two columns.
+            .onGeometryChange(for: Bool.self) { $0.size.width >= 840 } action: { isWide = $0 }
+            .background(BrandBackdrop())
+            .navigationTitle("Today")
+            #if os(iOS)
+            .navigationSubtitle(subtitle)
+            // The Mac sidebar has its own Create menu.
+            .toolbar {
+                // George AI's coach (⌘J is Go → Ask George…).
+                ToolbarItem(placement: .georgeTrailing) {
+                    CoachToolbarButton()
                 }
-                .accessibilityLabel("Create")
-                .help("Create")
-                .popoverTip(GeorgeTips.CreateTip())
+                ToolbarItem(placement: .georgeTrailing) {
+                    Button {
+                        router.showCreate = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("Create")
+                    .help("Create")
+                    .popoverTip(GeorgeTips.CreateTip())
+                }
             }
+            #endif
+            .refreshable {
+                await health.refresh()
+                await health.loadSignals()
+                store.bump()
+            }
+            .onChange(of: health.latestBodyMassKg, initial: true) { _, mass in
+                store.healthBodyMassKg = mass
+            }
+            .task { await scrollToCardsInDemo(proxy) }
         }
-        #endif
-        .refreshable {
-            await health.refresh()
-            await health.loadSignals()
-            store.bump()
-        }
-        .onChange(of: health.latestBodyMassKg, initial: true) { _, mass in
-            store.healthBodyMassKg = mass
+    }
+
+    /// `-DemoScreen today-cards` only: George AI's card at the top. Twice – once the cards are laid
+    /// out, and again once the reveal and the cards above it have settled.
+    private func scrollToCardsInDemo(_ proxy: ScrollViewProxy) async {
+        let launch = LaunchOptions.current
+        guard launch.isDemo, launch.screen == "today-cards" else { return }
+        for _ in 0..<2 {
+            try? await Task.sleep(nanoseconds: 1_300_000_000)
+            guard !Task.isCancelled else { return }
+            proxy.scrollTo(Self.cardsAnchor, anchor: .top)
         }
     }
 

@@ -9,7 +9,7 @@ import WidgetKit
 /// Screens that list things (Mac sidebar items; pushed screens on iPhone/iPad).
 enum SidebarItem: Hashable {
     case today
-    /// George AI's coach chat (the Mac sidebar's "Coach"; iPhone and iPad open it as a sheet).
+    /// George AI's coach chat (the Mac sidebar's "George AI"; iPhone and iPad open it as a sheet).
     case coach
     case allSessions
     case planned
@@ -370,6 +370,9 @@ final class Router {
         if launch.resetTour { TourSchedule().reset() }
         switch launch.screen {
         case "today":
+            show(.today)
+        case "today-cards":
+            // Today scrolled down to George AI's card and the 2.0 cards under it (`TodayView`).
             show(.today)
         case "workouts":
             // iPhone/iPad: History as it opens at launch, on Done (`show(.allSessions)` picks All).

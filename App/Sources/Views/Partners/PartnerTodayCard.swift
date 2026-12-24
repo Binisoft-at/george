@@ -27,7 +27,8 @@ struct PartnerTodayCard: View {
                         HStack(spacing: -Space.s) {
                             ForEach(circle.memberIDs(me: me).prefix(4), id: \.self) { user in
                                 PartnerAvatarView(avatar: circle.content.members[user]?.avatar ?? .default, size: 32)
-                                    .overlay(Circle().strokeBorder(Ground.card, lineWidth: 2))
+                                    // Outside the avatar, so the colour ring of a George avatar stays visible.
+                                    .overlay(Circle().strokeBorder(Ground.card, lineWidth: 2).padding(-2))
                             }
                         }
                         Text(todayText(trainedToday, circle: circle, me: me))

@@ -16,7 +16,7 @@ Nothing of George AI runs on the Apple Watch.
 
 - **iPhone and iPad:** Today → the ✦ button at the top, or the **Ask George** card. Create (+) →
   **Build with George** opens the workout builder.
-- **Mac:** the sidebar → **Coach**. Create → **Build with George** works there too.
+- **Mac:** the sidebar → **George AI**. Create → **Build with George** works there too.
 - **During a workout:** the ✦ button next to ⋯ (or ⋯ → **Ask George…**) – iPhone, iPad and the Mac's
   workout window.
 - **After a workout:** the finish screen's **George's review** card.
@@ -81,7 +81,7 @@ When George wants to add something, a card appears in the chat:
 | Smart Trainer rules | **Add Rules** | Puts them into the Smart Trainer ([SMART_TRAINER.md](SMART_TRAINER.md)) |
 | A set change during a workout | **Apply** | Changes the open sets |
 
-**Edit in Preview** on a workout or program card opens George's normal import preview: pick the program,
+**Edit** on a workout or program card opens George's normal import preview: pick the program,
 see what is new and what is updated, and import from there. **Discard** leaves it out.
 
 Every Add shows a message with **Undo** – one Undo takes the whole card back. Workouts and programs go
@@ -145,8 +145,8 @@ Only with their switch on (Settings → George AI → **What George may read**; 
 only and off at first):
 
 - **Share Apple Health values**: heart rate, active energy, sleep and recovery from Apple Health, your full
-  fitness score and Hera's day scores (they come from Apple Health too). Off: George AI only sees what you
-  logged in George.
+  fitness score and Hera's day scores (they come from Apple Health too). Off: no Apple Health values go to
+  George AI.
 - **Share Nina data**: your recent calories and protein from Nina, to judge energy and recovery.
 - **Share Thalia goals and Planbasis**: your Thalia goals linked to George, and Thalia's Planbasis once
   Thalia shares it ("Thalia doesn't share your Planbasis yet" until then).
@@ -200,6 +200,6 @@ During a workout, an answer that doesn't come within 12 seconds is simply droppe
 
 ## Trying it without a key
 
-The demo shows a made-up chat: a question, George's answer, a workout card and a review. Nothing is sent
-or saved there. Screenshots: `-Demo -DemoScreen coach`, `coach-empty`, `ai-settings`, `live-ask`,
-`live-ask-sheet`, `finish-review`.
+The demo shows a made-up chat: a question, George's answer and a workout card waiting for **Add**; the
+finish screen's demo shows a review. Nothing is sent or saved there. Screenshots: `-Demo -DemoScreen coach`,
+`coach-empty`, `ai-settings`, `live-ask`, `live-ask-sheet`, `finish-review`.

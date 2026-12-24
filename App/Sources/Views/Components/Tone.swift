@@ -68,6 +68,8 @@ enum Tone {
     static let infoText = Color.dynamic(light: "#2459AE", dark: "#A8C8FF")
     /// "Maintaining".
     static let calmText = Color.dynamic(light: "#5B4BC4", dark: "#BDB4FF")
+    /// Record words: a challenge's leader, "won", a new best in the partner feed (gold, readable on a card).
+    static let recordText = Color.dynamic(light: "#825500", dark: "#FFD15C")
 
     // MARK: Target status fills (sets per week against the profile's target)
 

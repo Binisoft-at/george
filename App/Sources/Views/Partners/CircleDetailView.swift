@@ -129,18 +129,21 @@ struct CircleDetailView: View {
 
     private func header(_ circle: PartnerCircle, me: String) -> some View {
         let count = circle.content.members.count
-        let maker = circle.content.circle.map { circle.content.name(of: $0.createdBy, me: me) }
+        let madeBy = circle.content.circle.map {
+            $0.createdBy == me ? "Made by you" : "Made by " + circle.content.name(of: $0.createdBy, me: me)
+        }
         return HStack(spacing: -Space.xs) {
             ForEach(circle.memberIDs(me: me).prefix(5), id: \.self) { user in
+                // The cut-out ring sits just outside the avatar, so a George avatar's colour ring stays visible.
                 PartnerAvatarView(avatar: circle.content.members[user]?.avatar ?? .default, size: 40)
-                    .overlay(Circle().strokeBorder(Ground.page, lineWidth: 2))
+                    .overlay(Circle().strokeBorder(Ground.page, lineWidth: 2).padding(-2))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(count == 1 ? "1 member" : "\(count) members")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(Ink.primary)
-                if let maker {
-                    Text("Made by \(maker)")
+                if let madeBy {
+                    Text(madeBy)
                         .font(.caption)
                         .foregroundStyle(Ink.secondary)
                 }

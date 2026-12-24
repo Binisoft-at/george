@@ -15,7 +15,7 @@ struct CircleWeekCard: View {
         let weekKey = PartnerRecords.dayKey(for: calendar.weekStart(for: Date()), calendar: calendar)
         let recap = PartnerRecap.week(starting: weekKey, days: circle.content.days, members: circle.content.members, me: me)
         VStack(alignment: .leading, spacing: Space.s) {
-            CardHeader(title: "This week", eyebrow: circle.name)
+            CardHeader(title: "This week")
             ForEach(circle.memberIDs(me: me), id: \.self) { user in
                 let line = recap?.lines.first { $0.user == user }
                 HStack(spacing: Space.s) {
@@ -40,6 +40,11 @@ struct CircleWeekCard: View {
                             Label("Cheer \(circle.content.name(of: user, me: me))", systemImage: "hand.raised.fill")
                         }
                         .buttonStyle(.georgeIcon(size: 36))
+                    } else {
+                        // Your own row keeps the cheer button's slot, so every value ends at the same x.
+                        Color.clear
+                            .frame(width: 36, height: 36)
+                            .accessibilityHidden(true)
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -95,7 +100,8 @@ struct ChallengeCard: View {
                         Text(standing.rank.map { "\($0)" } ?? "–")
                             .font(.subheadline.weight(.bold))
                             .monospacedDigit()
-                            .foregroundStyle(standing.rank == 1 ? Tone.record : Ink.secondary)
+                            // The leader's rank in the contrast-safe gold (words never use the bright `record`).
+                            .foregroundStyle(standing.rank == 1 ? Tone.recordText : Ink.secondary)
                             .frame(minWidth: 20, alignment: .leading)
                         PartnerNameLabel(content: circle.content, user: standing.user, me: me, size: 28)
                         Spacer(minLength: Space.xs)
@@ -115,9 +121,14 @@ struct ChallengeCard: View {
                 }
                 .buttonStyle(.georgeSecondary(prominent: !isIn))
             } else if !state.winners.isEmpty {
-                Label(winnersText(state.winners), systemImage: "trophy.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Tone.record)
+                Label {
+                    Text(winnersText(state.winners))
+                        .foregroundStyle(Tone.recordText)
+                } icon: {
+                    Image(systemName: "trophy.fill")
+                        .foregroundStyle(Tone.record)
+                }
+                .font(.subheadline.weight(.semibold))
             }
         }
         .padding(Space.m)
@@ -196,9 +207,14 @@ struct PartnerSessionRow: View {
                             .monospacedDigit()
                             .foregroundStyle(Ink.secondary)
                         if let records = session.records, !records.isEmpty {
-                            Label(records.count == 1 ? records[0].text : "\(records.count) new records", systemImage: "trophy.fill")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(Tone.record)
+                            Label {
+                                Text(records.count == 1 ? records[0].text : "\(records.count) new records")
+                                    .foregroundStyle(Tone.recordText)
+                            } icon: {
+                                Image(systemName: "trophy.fill")
+                                    .foregroundStyle(Tone.record)
+                            }
+                            .font(.caption.weight(.semibold))
                         }
                     }
                     Spacer(minLength: 0)

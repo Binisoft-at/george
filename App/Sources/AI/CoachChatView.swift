@@ -48,7 +48,7 @@ struct CoachChatView: View {
                             message: "Open George again to use the coach.")
             }
         }
-        .navigationTitle(ai.map { $0.chat.route == .chat ? "Coach" : $0.chat.route.title } ?? "Coach")
+        .navigationTitle(ai.map { $0.chat.route == .chat ? "George AI" : $0.chat.route.title } ?? "George AI")
         .inlineTitle()
         .background(Ground.page)
         .alert("Couldn't Add This", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {

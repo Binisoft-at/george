@@ -116,7 +116,7 @@ struct GeorgeApp: App {
         // Live mode tells the coach about each ticked set – also when the tick comes from the watch.
         georgeAI.live.attach(to: live)
         _georgeAI = State(initialValue: georgeAI)
-        // iPhone and iPad open the coach as a sheet (Go → Ask George…, ⌘J); the Mac shows the sidebar's Coach.
+        // iPhone and iPad open the coach as a sheet (Go → Ask George…, ⌘J); the Mac shows the sidebar's George AI.
         router.presentCoach = { [georgeAI] in georgeAI.present(.chat) }
         // Partners, Welcome and the tour close the coach sheet first – one sheet at a time.
         router.dismissCoach = { [weak georgeAI] in
@@ -396,7 +396,7 @@ struct GeorgeCommands: Commands {
             goItem("Stretch & Yoga", "9", .routines)
             goItem("Fitness Score", "0", .fitness)
             Divider()
-            // The Mac: the sidebar's Coach; iPhone and iPad: the coach sheet (`Router.presentCoach`).
+            // The Mac: the sidebar's George AI; iPhone and iPad: the coach sheet (`Router.presentCoach`).
             goItem("Ask George…", "j", .coach)
             MainWindowMenuButton(title: "Partners", router: router) { router.showPartners() }
         }

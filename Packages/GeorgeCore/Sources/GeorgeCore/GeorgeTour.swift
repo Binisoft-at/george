@@ -42,7 +42,7 @@ public enum GeorgeTour {
         body: "George 2.0 is here. Ask George about your training on your own Anthropic key in Settings → George AI, "
             + "and train with friends in Settings → Profile & Partners. A few new things to try first, on a practice "
             + "page – nothing here touches your real workouts.",
-        macBody: "George 2.0 is here. Ask George about your training on your own Anthropic key (Coach in the sidebar, "
+        macBody: "George 2.0 is here. Ask George about your training on your own Anthropic key (George AI in the sidebar, "
             + "set up in Settings → George AI), and train with friends under Partners in the sidebar. A few new things "
             + "to try first, on a practice page – nothing here touches your real workouts."
     )
@@ -100,9 +100,9 @@ public enum GeorgeTour {
             }
         ),
         TourStep(
-            id: "fitness", since: 3, symbol: "chart.line.uptrend.xyaxis", title: "Your fitness score",
-            body: "New in George 2.0: Today shows your fitness score – cardio, strength, consistency, body and recovery in one number out of 100. After the tour, tap it to see what it's made of and how it's calculated. Tap Next when you're ready.",
-            macBody: "New in George 2.0: Today shows your fitness score – cardio, strength, consistency, body and recovery in one number out of 100. After the tour, click it to see what it's made of. Click Next when you're ready.",
+            id: "fitness", since: 3, symbol: "gauge.with.dots.needle.67percent", title: "Your fitness score",
+            body: "New in George 2.0: Today shows your fitness score – cardio, strength, consistency, body and recovery in one number out of 100. After the tour, tap it to see what it's made of and how it's calculated. Tap Continue when you're ready.",
+            macBody: "New in George 2.0: Today shows your fitness score – cardio, strength, consistency, body and recovery in one number out of 100. After the tour, click it to see what it's made of. Click Continue when you're ready.",
             goal: .none
         ),
         TourStep(

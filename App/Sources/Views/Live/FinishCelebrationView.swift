@@ -118,6 +118,7 @@ struct FinishCelebrationView: View {
     @Environment(Router.self) private var router
     @Environment(LiveWorkoutController.self) private var live
     @Environment(ExerciseLibrary.self) private var library
+    @Environment(GeorgeAIModel.self) private var ai: GeorgeAIModel?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @AppStorage(Prefs.motivation) private var motivationRaw = MotivationStyle.full.rawValue
@@ -155,30 +156,47 @@ struct FinishCelebrationView: View {
     /// Done sets without their main value (reps, a time or a distance): they can be added or left open.
     private var missingCount: Int { BuddyCopy.setsMissingAValue(in: finished) }
 
+    /// George's review card, for scrolling to it.
+    private static let reviewID = "george-review"
+
+    /// `-Demo -DemoScreen finish-review`: the demo review is on its card (the screen scrolls to it).
+    private var demoReviewWritten: Bool {
+        guard let ai, ai.isDemo, LaunchOptions.current.screen == "finish-review" else { return false }
+        return ai.review(for: summary.sessionID) != nil
+    }
+
     var body: some View {
         ZStack(alignment: .topTrailing) {
             Ground.page.ignoresSafeArea()
-            ScrollView {
-                VStack(spacing: Space.m) {
-                    if let recap {
-                        hero(recap)
-                            .padding(.bottom, Space.xs)
-                        statusCards
-                        stats(recap)
-                        resultCards(recap)
-                        viewWorkoutButton
-                        details
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(spacing: Space.m) {
+                        if let recap {
+                            hero(recap)
+                                .padding(.bottom, Space.xs)
+                            statusCards
+                            stats(recap)
+                            resultCards(recap)
+                            viewWorkoutButton
+                            details
+                        }
                     }
+                    .padding(.horizontal, Space.l)
+                    .padding(.top, 52)
+                    .padding(.bottom, Space.section)
+                    .frame(maxWidth: 560)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, Space.l)
-                .padding(.top, 52)
-                .padding(.bottom, Space.section)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
+                .scrollIndicators(.hidden)
+                // A bar, not an inset: the cards scroll under it with the system scroll-edge effect.
+                .safeAreaBar(edge: .bottom) { bottomBar }
+                // The demo's finish-review screen shows the review it is named for; a real finish stays at the top.
+                .task(id: demoReviewWritten) {
+                    guard demoReviewWritten else { return }
+                    try? await Task.sleep(for: .milliseconds(400))
+                    withAnimation(.snappy) { proxy.scrollTo(Self.reviewID, anchor: .center) }
+                }
             }
-            .scrollIndicators(.hidden)
-            // A bar, not an inset: the cards scroll under it with the system scroll-edge effect.
-            .safeAreaBar(edge: .bottom) { bottomBar }
             Button {
                 dismiss()
             } label: {
@@ -272,7 +290,7 @@ struct FinishCelebrationView: View {
         if !cardioSteps.isEmpty { cardioCard }
         if let comparison = summary.comparison { comparisonCard(comparison) }
         // George AI's review of the saved workout (hidden without an Anthropic key).
-        if savedID != nil { GeorgeReviewCard(sessionID: summary.sessionID) }
+        if savedID != nil { GeorgeReviewCard(sessionID: summary.sessionID).id(Self.reviewID) }
         templateCard
         // A record shows once the workout it is in is saved – never an unconfirmed one.
         if !recap.records.isEmpty && savedID != nil { records(recap) }

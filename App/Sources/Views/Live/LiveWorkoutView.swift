@@ -27,6 +27,10 @@ struct LiveWorkoutView: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     #endif
     @State private var dragOffset: CGFloat = 0
+    /// The top bar's sides, measured: the glass circle on the left (its height is the ✦ ⋯ capsule's)
+    /// and the buttons on the right – the title is centred on the screen between them.
+    @State private var topBarLeading = CGSize(width: 64, height: 54)
+    @State private var topBarTrailingWidth: CGFloat = 64
     @State private var dropRequest: DropWeightRequest?
     @State private var swapItem: URLItemID?
     @State private var showCoachSettings = false
@@ -290,20 +294,18 @@ struct LiveWorkoutView: View {
         VStack(spacing: 8) {
             HStack(spacing: 12) {
                 hideButton
+                    .onGeometryChange(for: CGSize.self) { proxy in
+                        CGSize(width: proxy.size.width.rounded(), height: proxy.size.height.rounded())
+                    } action: { topBarLeading = $0 }
 
-                VStack(spacing: 1) {
-                    Text(session.title)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Ink.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                        .multilineTextAlignment(.center)
-                    // The plan week this workout runs ("Week 9 of 12 · Adjusted") when it fits beside
-                    // the clock.
-                    ViewThatFits(in: .horizontal) {
-                        clockRow(origin: live.originLine)
-                        clockRow(origin: nil)
-                    }
+                // The title and clock centred on the screen when they fit: as much room before them
+                // as the buttons on the right take beyond the one on the left. Short of room, the plan
+                // week goes first (1.6 dropped it too, never the centring); then a longer title takes
+                // all the room between the buttons, a little off centre, before it gets smaller.
+                ViewThatFits(in: .horizontal) {
+                    centredTitle(session, showsOrigin: true)
+                    centredTitle(session, showsOrigin: false)
+                    topBarTitle(session, showsOrigin: true)
                 }
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())
@@ -322,11 +324,8 @@ struct LiveWorkoutView: View {
                 )
                 #endif
 
-                if ai?.live.isAvailable == true {
-                    askButton
-                }
-                // Add Exercise is the menu's first item (and the empty workout's button).
-                menu
+                trailingButtons
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded() } action: { topBarTrailingWidth = $0 }
             }
             .padding(.horizontal)
             if !live.content.isEmpty {
@@ -343,6 +342,38 @@ struct LiveWorkoutView: View {
             #endif
         }
         .padding(.top, 6)
+    }
+
+    /// The title and clock centred on the screen: a clear piece on the narrower side as wide as the
+    /// difference between the two sides.
+    private func centredTitle(_ session: WorkoutSession, showsOrigin: Bool) -> some View {
+        HStack(spacing: 0) {
+            Color.clear.frame(width: max(0, topBarTrailingWidth - topBarLeading.width))
+            topBarTitle(session, showsOrigin: showsOrigin)
+            Color.clear.frame(width: max(0, topBarLeading.width - topBarTrailingWidth))
+        }
+    }
+
+    /// The workout's name over its clock.
+    private func topBarTitle(_ session: WorkoutSession, showsOrigin: Bool) -> some View {
+        VStack(spacing: 1) {
+            Text(session.title)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Ink.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .multilineTextAlignment(.center)
+            // The plan week this workout runs ("Week 9 of 12 · Adjusted") when it fits beside
+            // the clock.
+            if showsOrigin {
+                ViewThatFits(in: .horizontal) {
+                    clockRow(origin: live.originLine)
+                    clockRow(origin: nil)
+                }
+            } else {
+                clockRow(origin: nil)
+            }
+        }
     }
 
     /// The workout clock (it counts by itself, stopped while paused), the plan week, and the watch's
@@ -415,40 +446,42 @@ struct LiveWorkoutView: View {
         #endif
     }
 
+    /// ⋯ alone is the glass circle it always was. With George AI set up, ✦ and ⋯ share one glass
+    /// capsule, like Today's ✦ and + in the toolbar: two circles took the title's room and pushed it
+    /// off centre.
+    @ViewBuilder
+    private var trailingButtons: some View {
+        if ai?.live.isAvailable == true {
+            HStack(spacing: 0) {
+                askButton
+                Menu {
+                    menuItems
+                } label: {
+                    capsuleIcon("ellipsis")
+                }
+                .menuStyle(.button)
+                .buttonStyle(.plain)
+                .menuIndicator(.hidden)
+                .help("Workout options")
+            }
+            .glassEffect(.regular.interactive(), in: Capsule())
+        } else {
+            menu
+        }
+    }
+
+    /// An icon in the ✦ ⋯ capsule: as tall as the glass circle on the left.
+    private func capsuleIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol)
+            .font(.headline)
+            .foregroundStyle(.primary)
+            .frame(width: 44, height: max(40, topBarLeading.height))
+            .contentShape(Rectangle())
+    }
+
     private var menu: some View {
         Menu {
-            Button { showAdd = true } label: { Label("Add Exercise", systemImage: "plus") }
-            Button { showEditor = true } label: { Label("Edit Workout", systemImage: "list.bullet.rectangle") }
-            Button { showReorder = true } label: { Label("Reorder Exercises", systemImage: "arrow.up.arrow.down") }
-            if let item = live.currentItem, canAddWarmups(item) {
-                Button { live.addWarmups(to: item.id) } label: { Label("Add Warm-up Sets", systemImage: "thermometer.medium") }
-            }
-            Menu {
-                ForEach([30, 60, 90, 120, 180], id: \.self) { seconds in
-                    Button(Format.shortDuration(seconds)) { live.startRest(seconds) }
-                }
-            } label: {
-                Label("Start Rest Timer", systemImage: "timer")
-            }
-            Picker(selection: Binding(get: { live.intensity }, set: { live.setIntensity($0) })) {
-                ForEach(CoachIntensity.allCases) { Text($0.title).tag($0) }
-            } label: {
-                Label("Today's Energy", systemImage: "gauge.with.dots.needle.33percent")
-            }
-            Button { live.togglePause() } label: {
-                Label(live.isPaused ? "Resume" : "Pause", systemImage: live.isPaused ? "play" : "pause")
-            }
-            Button { live.toggleVoiceMute() } label: {
-                Label(live.isVoiceMuted ? "Unmute Voice" : "Mute Voice", systemImage: live.isVoiceMuted ? "speaker.wave.2" : "speaker.slash")
-            }
-            Button { live.showPanel = true } label: { Label("Pace & Controls", systemImage: "rectangle.expand.vertical") }
-            if ai != nil {
-                Button { showAsk = true } label: { Label("Ask George…", systemImage: "sparkles") }
-            }
-            Button { showCoachSettings = true } label: { Label("Coach Settings…", systemImage: "slider.horizontal.3") }
-            Divider()
-            Button { live.showFinishSheet = true } label: { Label("Finish Workout…", systemImage: "flag.checkered") }
-            Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard…", systemImage: "trash") }
+            menuItems
         } label: {
             Image(systemName: "ellipsis")
                 .font(.headline)
@@ -459,18 +492,52 @@ struct LiveWorkoutView: View {
         .help("Workout options")
     }
 
-    /// George AI is set up: one tap to ask about the set that's due.
+    /// The workout's options. Add Exercise is the first item (and the empty workout's button).
+    @ViewBuilder
+    private var menuItems: some View {
+        Button { showAdd = true } label: { Label("Add Exercise", systemImage: "plus") }
+        Button { showEditor = true } label: { Label("Edit Workout", systemImage: "list.bullet.rectangle") }
+        Button { showReorder = true } label: { Label("Reorder Exercises", systemImage: "arrow.up.arrow.down") }
+        if let item = live.currentItem, canAddWarmups(item) {
+            Button { live.addWarmups(to: item.id) } label: { Label("Add Warm-up Sets", systemImage: "thermometer.medium") }
+        }
+        Menu {
+            ForEach([30, 60, 90, 120, 180], id: \.self) { seconds in
+                Button(Format.shortDuration(seconds)) { live.startRest(seconds) }
+            }
+        } label: {
+            Label("Start Rest Timer", systemImage: "timer")
+        }
+        Picker(selection: Binding(get: { live.intensity }, set: { live.setIntensity($0) })) {
+            ForEach(CoachIntensity.allCases) { Text($0.title).tag($0) }
+        } label: {
+            Label("Today's Energy", systemImage: "gauge.with.dots.needle.33percent")
+        }
+        Button { live.togglePause() } label: {
+            Label(live.isPaused ? "Resume" : "Pause", systemImage: live.isPaused ? "play" : "pause")
+        }
+        Button { live.toggleVoiceMute() } label: {
+            Label(live.isVoiceMuted ? "Unmute Voice" : "Mute Voice", systemImage: live.isVoiceMuted ? "speaker.wave.2" : "speaker.slash")
+        }
+        Button { live.showPanel = true } label: { Label("Pace & Controls", systemImage: "rectangle.expand.vertical") }
+        if ai != nil {
+            Button { showAsk = true } label: { Label("Ask George…", systemImage: "sparkles") }
+        }
+        Button { showCoachSettings = true } label: { Label("Coach Settings…", systemImage: "slider.horizontal.3") }
+        Divider()
+        Button { live.showFinishSheet = true } label: { Label("Finish Workout…", systemImage: "flag.checkered") }
+        Button(role: .destructive) { confirmDiscard = true } label: { Label("Discard…", systemImage: "trash") }
+    }
+
+    /// George AI is set up: one tap to ask about the set that's due (the capsule's first half).
     private var askButton: some View {
         Button {
             showAsk = true
         } label: {
-            Image(systemName: ai?.live.isAsking == true ? "ellipsis.bubble" : "sparkles")
-                .font(.headline)
-                .frame(width: 40, height: 40)
+            capsuleIcon(ai?.live.isAsking == true ? "ellipsis.bubble" : "sparkles")
                 .symbolEffect(.pulse, isActive: ai?.live.isAsking == true)
         }
-        .buttonStyle(.glass)
-        .buttonBorderShape(.circle)
+        .buttonStyle(.plain)
         .accessibilityLabel("Ask George")
         .help("Ask George")
     }

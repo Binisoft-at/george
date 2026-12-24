@@ -8,6 +8,9 @@ import GeorgeCore
 
 /// Shared looks of the fitness score screens.
 enum FitnessLook {
+    /// The fitness score's own symbol (the Mac sidebar, Settings and the tour use the same).
+    static let scoreSymbol = "gauge.with.dots.needle.67percent"
+
     /// The band's text colour: never a "bad" colour – a score that is getting started is just that.
     static func tint(_ band: FitnessScore.Band?) -> Color {
         switch band {
@@ -109,7 +112,7 @@ struct FitnessScoreCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 HStack(alignment: .top, spacing: Space.s) {
-                    IconTile(symbol: "chart.line.uptrend.xyaxis", tint: Tone.accent, size: 36)
+                    IconTile(symbol: FitnessLook.scoreSymbol, tint: Tone.accent, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(fitness.isComputing && fitness.lastComputed == nil ? "Working it out…" : "Your score is on its way")
                             .font(.subheadline.weight(.semibold))

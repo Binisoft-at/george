@@ -391,7 +391,7 @@ Week (`WeekAgendaCard`), the Energy / Recovery glance row (`TodayGlanceRow`), Re
 first-run checklist (`GetStartedChecklist`) until it's done. 2.0 adds the Fitness Score card
 (`FitnessScoreCard`), George AI's card and toolbar button (`CoachTodayCard`, `CoachToolbarButton`) and,
 in a circle, the partner card (`PartnerTodayCard`). Progress is `ProgressOverview`: cards that push
-Muscles, Stats, Streak, Energy and, since 2.0, the Fitness Score. The Mac sidebar adds Coach (George AI's
+Muscles, Stats, Streak, Energy and, since 2.0, the Fitness Score. The Mac sidebar adds George AI (its
 chat), Fitness Score and Partners (`SidebarItem.coach`, `.fitness`, `.partners`, all dashboards). List rows share `RowLayout.swift` (`RowIcon`,
 `RowLines`, `RowFormat`). A template's and a workout's page open with `DetailHero`; the template's
 name, focus, kind, program, priority, colour, days and tags are edited in `TemplateDetailsSheet`

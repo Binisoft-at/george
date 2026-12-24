@@ -55,6 +55,24 @@ final class FitnessOverviewTests: XCTestCase {
         XCTAssertNotEqual(overview.exchange.first { $0.day == "2026-12-24" }?.score, 1)
     }
 
+    /// The change since the start comes from the numbers as shown: 78.6 shows as 79, a start of 70.4 as 70,
+    /// so the change is +9 (not the 8.2 → 8 of the unrounded values).
+    func testChangeSinceStartAddsUpWithTheShownNumbers() {
+        var overview = FS.Overview(today: "2026-12-24", full: [], georgeOnly: [])
+        overview.fullTrack = [FS.ShownDay(day: "2026-12-24", raw: 80, shown: 78.6, coverage: 0.85)]
+        overview.baseline = FS.Baseline(score: 70.4, firstDay: "2026-10-01", lastDay: "2026-10-28", days: 28)
+        XCTAssertEqual(overview.shownToday?.shownScore, 79)
+        XCTAssertEqual(overview.baseline?.rounded, 70)
+        XCTAssertEqual(overview.changeSinceStart, 9)
+        // A start of 70.5 shows as 71: then +8.
+        overview.baseline = FS.Baseline(score: 70.5, firstDay: "2026-10-01", lastDay: "2026-10-28", days: 28)
+        XCTAssertEqual(overview.changeSinceStart, (overview.shownToday?.shownScore ?? 0) - (overview.baseline?.rounded ?? 0))
+        XCTAssertEqual(overview.changeSinceStart, 8)
+        // No shown score today: no change.
+        overview.fullTrack = [FS.ShownDay(day: "2026-12-24", raw: nil, shown: nil, coverage: 0.2)]
+        XCTAssertNil(overview.changeSinceStart)
+    }
+
     func testEmptyOverview() {
         let overview = FS.Overview(today: "2026-12-24", full: [], georgeOnly: [])
         XCTAssertNil(overview.fullToday)

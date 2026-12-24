@@ -84,7 +84,7 @@ private struct GeorgeAISettingsForm: View {
         Section {
             Toggle(isOn: $ai.shareHealth) {
                 SettingLabel(title: "Share Apple Health values",
-                             detail: "Heart rate, active energy, sleep and recovery from Apple Health. Off: George AI only sees what you logged in George.")
+                             detail: "Heart rate, active energy, sleep and recovery from Apple Health. Off: no Apple Health values go to George AI.")
             }
             Toggle(isOn: $ai.shareNina) {
                 SettingLabel(title: "Share Nina data",

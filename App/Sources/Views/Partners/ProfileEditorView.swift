@@ -6,6 +6,7 @@ import GeorgeCore
 struct ProfileEditorView: View {
     @Environment(PartnerStore.self) private var partners
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     /// Shown before joining: the invitation waits for a name.
     var forInvitation = false
 
@@ -18,13 +19,16 @@ struct ProfileEditorView: View {
 
     var body: some View {
         GroundedForm {
+            // The preview on the page ground, on its own above the name card.
             Section {
-                HStack {
-                    Spacer()
-                    PartnerAvatarView(avatar: avatar, size: 88)
-                    Spacer()
-                }
-                .listRowBackground(Color.clear)
+                PartnerAvatarView(avatar: avatar, size: 88)
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: Space.xs, leading: 0, bottom: 0, trailing: 0))
+            }
+
+            Section {
                 TextField("Your name for partners", text: $name)
                     .onSubmit(save)
                     .onChange(of: name) { _, _ in problem = nil }
@@ -64,7 +68,7 @@ struct ProfileEditorView: View {
                                     if avatar.color == token {
                                         Image(systemName: "checkmark")
                                             .font(.footnote.weight(.bold))
-                                            .foregroundStyle(.white)
+                                            .foregroundStyle(ProfileAvatar.ink(for: token, colorScheme))
                                     }
                                 }
                                 .frame(width: 44, height: 44)

@@ -72,16 +72,17 @@ struct SettingsView: View {
                     SettingsIndexRow(title: "Live Workout & Coach", symbol: "waveform", value: voiceCoach ? "Voice on" : "Voice off")
                 }
                 NavigationLink { SmartTrainerView() } label: {
-                    SettingsIndexRow(title: "Smart Trainer", symbol: "sparkles", value: settings.extras.smartTrainerEnabled ? "On" : "Off")
+                    SettingsIndexRow(title: "Smart Trainer", symbol: "list.bullet.clipboard", value: settings.extras.smartTrainerEnabled ? "On" : "Off")
                 }
+                // Sparkles is George AI everywhere (Today's toolbar, live mode's ✦, Ask George).
                 NavigationLink { GeorgeAISettingsView() } label: {
-                    SettingsIndexRow(title: "George AI", symbol: "bubble.left.and.text.bubble.right", value: georgeAIValue)
+                    SettingsIndexRow(title: "George AI", symbol: "sparkles", value: georgeAIValue)
                 }
                 NavigationLink { streakPage } label: {
                     SettingsIndexRow(title: "Streak", symbol: "flame.fill", tint: Tone.flame, value: streakValue)
                 }
                 NavigationLink { fitnessScorePage } label: {
-                    SettingsIndexRow(title: "Fitness Score", symbol: "chart.line.uptrend.xyaxis",
+                    SettingsIndexRow(title: "Fitness Score", symbol: "gauge.with.dots.needle.67percent",
                                      value: fitness.shownScore.map { "\($0)" } ?? "Not yet")
                 }
             }
@@ -778,7 +779,7 @@ enum GeorgeDataFacts {
             DataFact("heart.fill", "Apple Health", "Workouts, heart rate, HRV, sleep, cardio fitness, body measurements, age, sex and measured calories are read from Apple Health and stay on this device. George never puts them in iCloud, in partner circles or in the notes for Thalia. George AI gets them only while Settings → George AI → Share Apple Health values is on. Finished workouts go into Health, where Fitness and Bevel can see them."),
             DataFact("applewatch", "Apple Watch", "The Watch gets the running workout straight from your iPhone and records heart rate into Health."),
             DataFact("person.2.fill", "Training partners", "In a circle, the George details you share go to its members through iCloud sharing – everything is on until you switch it off in Settings → Profile & Partners. Apple Health values never go there."),
-            DataFact("bubble.left.and.text.bubble.right", "George AI", "Off until you add your own Anthropic key and agree. A question goes from this device straight to Anthropic, together with the workouts it needs. Nina, Thalia and Apple Health values go only with their switches on in Settings → George AI. Chats stay on this device; What George remembers syncs through your iCloud."),
+            DataFact("sparkles", "George AI", "Off until you add your own Anthropic key and agree. A question goes from this device straight to Anthropic, together with the workouts it needs. Nina, Thalia and Apple Health values go only with their switches on in Settings → George AI. Chats stay on this device; What George remembers syncs through your iCloud."),
             DataFact("arrow.left.arrow.right", "Thalia and Hera", "If you use Thalia, George leaves a small note in the shared folder on this device for each finished workout (when, which template, its name, your rating, hard sets and volume) and your daily George-only fitness score (strength and consistency). Nothing from Apple Health is in it. Settings → iCloud & Backups → Thalia turns it off. If Hera is set up on this iPhone, George also leaves it your full fitness score there, which includes values from Apple Health; Settings → Fitness Score → Share with Hera turns that off."),
             DataFact("photo", "Exercise pictures", "The exercise library is built into the app. Its pictures load from the open-source library online and are cached; tutorial links open YouTube or the site you added."),
         ]), at: 1)
