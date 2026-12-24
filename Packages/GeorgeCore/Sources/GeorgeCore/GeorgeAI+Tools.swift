@@ -314,7 +314,7 @@ extension GeorgeAI {
     }
 
     /// Every tool in the fixed order (what the API sees and the fingerprint covers).
-    public static var toolSpecs: [AIToolSpec] { Tool.allCases.map(spec(of:)) }
+    public static let toolSpecs: [AIToolSpec] = Tool.allCases.map(spec(of:))
 
     /// A kit tool for `tool` with George's name, description, schema and concurrency.
     public static func makeTool(_ tool: Tool, run: @escaping @Sendable (AIToolCall) async -> AIToolResult) -> AIFunctionTool {
