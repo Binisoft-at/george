@@ -1,5 +1,52 @@
 # George 2.0 – plan: the smart coach
 
+## Status (2026-12-24)
+
+**Built** – the code is written, GeorgeCore's tests pass on Linux (1,029 when the three app parts were
+merged); the app code still waits for its first Mac build in CI, then the CloudKit schema deploy and
+TestFlight:
+
+- **Fitness score** (§1): both variants, the five parts, goal weights, coverage, smoothing, baseline,
+  hints and "How it's calculated"; five new Apple Health read types; Today card, score page, Your Body,
+  Settings → Fitness Score ([FITNESS_SCORE.md](FITNESS_SCORE.md)).
+- **Hera and Nina** (§2): George → Hera `fitness.json` and Hera → George `scores.json` (Hera 1.1 has both
+  sides); the exchange's minutes, effort, energy, load and shared-score facts; Nina's day files for George
+  AI. Plus Thalia's Planbasis (owner decision: "Ziel Basis" = Planbasis), read from
+  `<group>/Thalia/exchange/planbasis.json` ([THALIA.md](THALIA.md)).
+- **George AI** (§3): the chat, cards with one Undo, Ask George in live mode, the post-workout review,
+  tutorials, What George remembers, Settings → George AI ([AI.md](AI.md)).
+- **Partners and profile** (§4): circles over CKSyncEngine and CKShare, one-time invite links and QR
+  codes, What Partners See (all on by default, each switchable, never Apple Health), cheers, challenges,
+  sent workouts, notifications, mute, report, leave, Delete Partner Data ([PARTNERS.md](PARTNERS.md)).
+
+**Waiting for the owner**: the CloudKit schema deploy to Production, the external TestFlight group for
+friends, the App Privacy answers and the privacy policy paragraphs ([PUBLISHING.md](PUBLISHING.md)).
+Open questions, decided with the recommended option for now:
+
+- Where partner reports go: **B** for now – no support address, the mail says to use the one on George's
+  App Store page (`PartnerStore.supportAddress` stays nil). **A**: give an address.
+- App Privacy for partners: **A** (recommended) no new data type, or **B** declare name and fitness.
+
+**Left for later**:
+
+- Thalia's own chat ships the Planbasis writer; until then George says "Thalia doesn't share your
+  Planbasis yet".
+- Hera's day type and target load range are read and checked, not used yet.
+- A heart-rate-lowering medicine can't be read from Apple Health, so resting heart rate always counts in
+  cardio.
+- The kit's Depth picker has no effect in George (George sets it per task); hiding it needs a handbook
+  change.
+- Starting the next workout straight from a running one stores the default effort unasked, and Thalia
+  and Hera get it as rated (telling them apart needs a model change).
+- Partners see a new shared score only at the next publish; the Today partner card opens Partners, not
+  the one circle.
+- Partner notifications are best effort (no server push); a Binisoft gateway for people without their own
+  key is not built (handbook AI.md §4).
+- Only real devices can check accepting invites, one-time links, a circle showing up on one's other
+  devices and two sync engines sharing one private database.
+
+## The plan
+
 A short plan, as the Binisoft handbook asks for. The owner's list (Kv8), in order:
 
 1. A **fitness score** from everything George knows, fitted to the person's goals and sent to Hera.

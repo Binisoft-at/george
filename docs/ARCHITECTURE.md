@@ -13,7 +13,7 @@ handbook workflows are synced from it – change them there, never here.
 | `GeorgeWatch` | Gets the running workout from the iPhone (WatchConnectivity), records it with HealthKit, shows sets and rest, logs reps/weight and steers the plan through `WatchCommandEnvelope`s (time + workout id; stale ones are dropped). No store of its own. Home leads with the next-workout card (Start, Double Tap) and a cancellable 3-2-1 countdown sheet. A recording the phone started shows "Starting workout from iPhone…" for `WorkoutManager.orphanGrace` (30 s) before the "Recording on watch" row with End recording takes its place. Finish shows the watch's own summary (`WatchConnector.localFinish`) until the phone's arrives, with the Apple Health status from `WorkoutManager.lastSave`. Live is a pager Controls | Workout (Metrics ⇅ Exercises) | Now Playing with a floating `LiveActionBar` (the one primary). The metrics page is a fixed glance laid out from the screen's top (`LiveClock.band`, ignoring the top safe area, which watchOS can leave at the hidden bar's height): heart rate beside the clock, then the set, rest, hold or cardio phase, fitted with `ViewThatFits`; +15 s, Skip phase, the workout time and kcal are on the controls page. Durations and loading are `EdgeStripe` / `CountdownStripe` (Watch/Sources/Components.swift): a thin stroke along the display's rounded edge (`ScreenEdge`, from the top centre, clockwise) – no rings or spinners on the watch. |
 | `GeorgeWidgets` (iOS extension) | Home and Lock Screen widgets reading `Shared/WidgetBridge.swift`'s JSON in the App Group – Up Next, This Week (keeps the kind `Streak`) and the configurable Workout (one template with its own Start) – the Live Activity / Dynamic Island with its small card on Apple Watch and CarPlay (`Shared/WorkoutActivity.swift`; after Finish a "Workout saved" card for 15 minutes), and three controls (`StartWorkoutControl`, `NextSetControl`, `SkipRestControl` in `Widgets/Sources/WorkoutControls.swift`; every kind in `WidgetKinds`). The views live in `Shared/WidgetViews` (the app's widget gallery draws them too); buttons run the intents of `Shared/WorkoutIntents.swift` in the app (`LiveActivityIntent`s; the Start intents use `supportedModes` `.foreground(.immediate)`). Links GeorgeCore (`AppLink`, `LiveGlance`, `WidgetRelevanceRule`) and holds `WidgetPalette`. App side: `LiveActivityBridge`, `App/Sources/Intents` (App Intents, App Shortcuts, Spotlight, the Siri card – see "Widgets, Siri and Spotlight"). |
 | `GeorgeWatchWidgets` (watchOS extension) | The complication (rest countdown or next workout), the This Week complication (kind `GeorgeWeek`) and the watch's control `WatchStartControl` (kind `ComplicationBridge.controlKind`, WatchWidgets/Sources/GeorgeWatchControls.swift; labelled "Workout" while one runs, else the next workout's name, else "George"; reloaded from `ComplicationBridge.write`), whose button runs `OpenNextWorkoutIntent`, which asks the app for Home's start countdown through `WatchLaunchRequest`; data from `Watch/Sources/ComplicationBridge.swift`, Smart Stack rank by the time of day (GeorgeCore `WidgetRelevanceRule`). |
-| `Packages/GeorgeCore` | All logic without Apple UI frameworks: workout model and editing, CSV import/export, naming, streaks, stats, muscle analytics, body map, the tour catalog, the Binisoft exchange for Thalia. Tested on Linux in CI. |
+| `Packages/GeorgeCore` | All logic without Apple UI frameworks: workout model and editing, CSV import/export, naming, streaks, stats, muscle analytics, body map, the tour catalog, the Binisoft exchange for Thalia and Hera; since 2.0 the fitness score (`FitnessScore`), the sister-app formats and readers (Hera, Nina, Thalia's Planbasis), George AI's prompt, tools and proposals (`GeorgeAI`) and the partner records (`Partner*`). Tested on Linux in CI. |
 
 ## Data
 
@@ -144,7 +144,13 @@ handbook workflows are synced from it – change them there, never here.
 - Thalia exchange ([THALIA.md](THALIA.md)): `ThaliaSync` (App/Sources/Services/ThaliaExchange.swift)
   rebuilds the last 62 days of finished workouts from the synced store and writes changed day files
   into `<App Group>/George/exchange/` (format and writer in GeorgeCore `ExchangeFormat.swift` /
-  `ThaliaExport.swift`). Not on the Watch, not for `-Demo` or in-memory stores.
+  `ThaliaExport.swift`). Not on the Watch, not for `-Demo` or in-memory stores. Since 2.0 the files
+  also carry each workout's minutes, effort, energy and load for Hera and the shared fitness score per
+  day.
+- 2.0 has **no SwiftData model change**. Its synced settings (typed body values, George AI's settings
+  and memory, the partner profile and sharing choices) are keys in `SettingsExtras` (the JSON field
+  `SyncedSettings.extrasData`). The partner circles are CloudKit records of their own, outside SwiftData
+  (see "Partners" below); their record types are in `cloudkit/schema.ckdb`.
 
 ## Mixed versions (v7 and v8 devices)
 
@@ -209,6 +215,149 @@ live mode's own window and shows the celebration as a sheet. Notices go one at a
 `LiveNoticeSlot`. GeorgeCore `LiveGlance` and `GlanceCopy` give the coach bar, the watch, the Live
 Activity, the complications and Siri the same words.
 
+## Fitness score (2.0)
+
+[FITNESS_SCORE.md](FITNESS_SCORE.md) has the owner's view; the formula is GeorgeCore `FitnessScore`
+("gfs-1": parts, tables, weights, coverage, smoothing, baseline, hints, the explanation text).
+
+- **Two variants, kept apart in types.** `.full` uses George, Apple Health and Hera's scores and never
+  leaves the device. `.georgeOnly` uses George's own records only (strength from George's sets against a
+  body weight typed in George, consistency from George's sessions) and is the only score that may go to
+  the exchange, iCloud or partners (`Result.mayLeaveDevice`).
+- **`FitnessScoreModel`** (App/Sources/Services/FitnessScoreModel.swift) works out both variants for the
+  last 62 days off the main thread and refreshes by itself (debounced 2 s) on store revisions, Apple
+  Health changes, settings, the sister files (`SisterData.revision`), a new day and coming back to the
+  app. Demo, previews and in-memory stores write nothing.
+- **Inputs**: `HealthKitManager.fitnessData()` (HealthKitManager+Fitness.swift: VO₂ max, height, waist,
+  body fat, body mass with their dates over 730 days, biological sex, the birth year, the daily signals,
+  sleep spans and other apps' workouts; read live, in memory; the Mac returns `.none`), George's
+  history, the settings (`SettingsExtras`: `fitnessSex`, typed body values, `fitnessIncludesBody`,
+  `bodyMassTyped`), Hera's scores and Thalia's Planbasis (`PlanFit`).
+- **Device file** `Application Support/FitnessScore/fitness-score.json` (Mac: under the bundle id
+  folder), excluded from backup (`FitnessScoreCache`): both variants' 62 days, both baselines and the
+  shared days already delivered to Thalia (frozen once written).
+- **Hera file** (iPhone/iPad only): `<App Group>/George/hera/fitness.json` (format
+  `HeraFitnessFormat.swift`, copied unchanged into Hera) – the full score, its parts, coverage, band,
+  baseline and the last 62 days. Written only while `<App Group>/Hera/` exists, only from a stored
+  (iCloud or local) store, and only with "Share with Hera" on (device-only UserDefaults
+  `fitness.shareWithHera`, default on); off removes it. File protection until first unlock, the file and
+  its folder excluded from backup, Darwin `at.binisoft.george.hera.changed` after a write or removal.
+- **Exchange**: `exchangeDays` gives `ThaliaSync` the shared score's days (`fitness_score`,
+  `fitness_strength`, `fitness_consistency`); the full score never goes there.
+- **AI**: `aiSummary(includeHealth:)` – the full score only behind "Share Apple Health values", else
+  the shared score.
+- **Views**: `FitnessScoreCard` (Today, Progress), `FitnessScoreDetailView` (`SidebarItem.fitness`),
+  `FitnessExplanationView` ("How it's calculated", from `FitnessScore.explanation`), `BodyInputsSheet`,
+  `FitnessScoreSettingsSection` (Settings → Fitness Score).
+
+## Sister apps: Nina, Hera and Thalia's Planbasis (2.0)
+
+`SisterData` (App/Sources/Services/SisterData.swift) reads what the sister apps share on this device
+from the App Group, off the main thread, and keeps it in memory only:
+
+| File | From | Used for |
+|---|---|---|
+| `<App Group>/Nina/exchange/days/*.json` | Nina (no change in Nina): `kcal`, `protein_g`, `carbs_g`, `fat_g`, `water_ml`, `body_weight_kg`, the `habit.done` checks (`NinaNutrition`, through `ExchangeFormat`) | George AI, behind "Share Nina data". Never the score. |
+| `<App Group>/Hera/sisters/scores.json` | Hera (`HeraScoresFormat.swift`, copied unchanged from George into Hera): six day scores, mood, sleep minutes, HRV, resting heart rate, day type and target load range, 14 days | The full score's recovery part; George AI behind "Share Apple Health values". Health-derived (`HeraScoresSummary.isHealthDerived`). Day type and load range are read and checked, not used yet. |
+| `<App Group>/Thalia/exchange/planbasis.json` | Thalia (its own chat ships the writer) | `PlanBasisTargets` → `PlanFit` → the score's "plan done"; George AI behind "Share Thalia goals and Planbasis" ([THALIA.md](THALIA.md)) |
+
+- The first real read creates `<App Group>/George/` (iPhone, iPad and Mac), so Hera sees that George is
+  set up (Hera writes its file only while a reader's folder exists).
+- Reads again on the Darwin notifications `at.binisoft.exchange.changed` and
+  `at.binisoft.hera.sisters.changed`, on becoming active and on a new day. Files over 256 KB are refused
+  unread; problems go to `SisterData.problems` (Settings → Fitness Score shows up to five).
+- `SisterData(demo: true)` has made-up data with a Planbasis. Nothing is read or written in the demo.
+- PrivacyInfo: the readers call `FileManager.attributesOfItem` for a file's size, a file-timestamp API
+  (reason `C617.1`).
+
+## George AI (2.0)
+
+[AI.md](AI.md) has the owner's view. Built on the kit's BinisoftAI (`Vendor/BinisoftKit/.../AI`:
+`AIService`, `AIConversation`, the key in the shared keychain group – Info.plist
+`BinisoftSharedKeychainGroup` –, the consent, the model list from Anthropic, streaming, tools).
+
+- **GeorgeCore `GeorgeAI`**: the byte-stable English system prompt (persona from `BuddyCopy`; "answer in
+  the language of the latest message"), the fixed `Tool` list (read tools `get_workouts`,
+  `get_exercise_stats`, `get_training_summary`, `get_fitness_score`, `get_recovery`, `get_nutrition`,
+  `get_goals`, `search_exercises`, `get_memory`; proposals `propose_workout`, `propose_program_csv`,
+  `propose_tutorial`, `propose_memory_note`, `propose_coach_rules`, `propose_set_change`,
+  `publish_review`), their schemas and checks, the routes with their effort and limits (chat, builder,
+  weekly review, post-workout review, tutorial, live), the brief, the transcript, the consent lists
+  (`sent`, `notSent`, `consentVersion`) and the demo chat. No model names: the person picks one from the
+  API's list.
+- **App** (App/Sources/AI): `GeorgeAIModel` (one `AIService`, the switches, chats, streaming, routes,
+  demo), `GeorgeToolbox` (answers every tool; Health values only wrapped as Health-derived and only
+  with the Health switch, Nina and Thalia only with theirs), `CoachApply` (Add on a card: workouts and
+  programs through `ImportPlanner` → `store.applyImport` into the program "George AI" with an automatic
+  backup first, tutorials into `UserExercise.instructions`, memory notes and coach rules into the synced
+  settings; one Undo each), `CoachChatView` / `CoachCards` / `CoachEntryPoints`, `LiveCoachAI` (the
+  `.live` route: one conversation per workout, 12 s deadline, at most 6 automatic cues, never retried),
+  `CoachChatFiles`, Settings → George AI (`GeorgeAISettingsView`).
+- **Device-only**: chats, one JSON file per chat in `Application Support/George/Chats` (excluded from
+  backup, file protection on iOS; a chat keeps the prompt fingerprint, so an update opens older chats
+  read-only); the switches "Share Apple Health values", "Share Nina data", "Share Thalia goals and
+  Planbasis" (all off at first) and "Show token use" (UserDefaults).
+- **Synced** (`SettingsExtras+AI`): reply language, live cue triggers (all off at first), "Review each
+  workout" (off at first), "What George remembers" (at most 40 notes of 200 characters).
+- **Live**: `LiveWorkoutController` tells `georgeAI.live` about each ticked set (also ticks from the
+  watch); the answer shows in `LiveNoticeSlot` (`.coach`) and is spoken by the voice coach; a set change
+  is a one-tap chip with Undo. Nothing is in `Watch/Sources`.
+- Every view reads the model as `@Environment(GeorgeAIModel.self) private var ai: GeorgeAIModel?`, so a
+  missing environment hides the AI parts instead of crashing.
+
+## Partners (2.0)
+
+[PARTNERS.md](PARTNERS.md) has the owner's view. Circles follow the handbook's sharing pattern
+(CONVENTIONS §6): `CKSyncEngine` on George's own container next to SwiftData, one zone per circle, a
+zone-wide `CKShare`.
+
+- **Records** (GeorgeCore `PartnerRecords`): zone `circle-<UUID>` in the maker's private database;
+  record types `GCircle`, `GMember`, `GDay`, `GSession`, `GChallenge`, `GEntry`, `GCheer`, `GWorkout`,
+  each `payload` (ENCRYPTED BYTES, a JSON payload), `modifiedAt` and `schemaVersion`, plus
+  `cloudkit.share`. Each member writes only their own records; who wrote what is checked when reading
+  (`PartnerRecords+Authorship`, `PartnerCircleContent.assemble`). Last writer wins by `modifiedAt`.
+  Records are kept 12 weeks (`PartnerRetention`).
+- **`PartnerSync`** (an actor): two `CKSyncEngine`s – the private database for the circles this user
+  made (fetches scoped to their circle zones, so SwiftData's `com.apple.coredata.cloudkit.zone` is never
+  read), the shared database for the circles they joined. Engine states and every circle's records stay
+  on the device (`Application Support/George/Partners/partners.json`, excluded from backup). Made only
+  when the store syncs through iCloud.
+- **`PartnerStore`** turns George's own workouts into day and workout records (`PartnerSummary`), filtered
+  by the sharing choices (`PartnerSharing`, all on by default, synced in `SettingsExtras+Profile`); the
+  fitness score only from `FitnessScoreModel`'s shared score, only when `mayLeaveDevice`. Nothing from
+  Apple Health, Hera or Nina. It publishes after store revisions, iCloud imports, the foreground and a new
+  day, and posts the circle's news as local notifications (`PartnerNotifications`, category
+  `george.partner`, texts in `PartnerCopy`). Mutes, the last standings and notices already shown stay on
+  the device.
+- **Invitations**: `InviteSheet` (a one-time share URL per person – `CKShare.oneTimeURL(for:)`, falling
+  back to the share's URL – with ShareLink and a Core Image QR code). Accepted shares arrive through the
+  app delegates in `PartnerShareInbox.swift`: `GeorgeAppDelegate` returns a scene configuration with
+  `GeorgeSceneDelegate` (iPhone/iPad), `GeorgeMacAppDelegate` (Mac, which keeps the kit's
+  `MainWindowGuard` inside). Info.plists: `CKSharingSupported`.
+- **Names**: `PartnerNames` (1–30 characters, hidden characters removed, a small list of insults in
+  English and German). Cheers are presets (`PartnerCheer`, three a day to one person); challenges in
+  `PartnerChallenge`.
+- **Reports** (App Review 1.2): `ReportSheet` opens a mail with the circle and the name;
+  `PartnerStore.supportAddress` is nil for now (owner question in PARTNERS.md).
+- Demo: `PartnerStore(demo: true)` – a made-up circle of three, nothing synced.
+
+## Where 2.0's data lives
+
+| | What | Where |
+|---|---|---|
+| **Device-only** | Apple Health values; Hera's scores, Nina's days, the Planbasis as read | Memory only |
+| | The full fitness score (62 days, baselines, delivered days) | `Application Support/FitnessScore`, not in backups |
+| | George's file for Hera | `<App Group>/George/hera/fitness.json`, iPhone/iPad, not in backups |
+| | George AI chats | `Application Support/George/Chats`, not in backups |
+| | George AI's sharing switches, "Show token use", "Share with Hera" | UserDefaults |
+| | Partner sync cache, mutes, standings, notices shown | `Application Support/George/Partners`, not in backups; UserDefaults |
+| **Synced** (the person's own iCloud, George's private database) | Typed body values and sex, "Include body measurements"; George AI's reply language, cues, review switch and memory notes; the partner profile and sharing choices | `SettingsExtras` in `SyncedSettings.extrasData` |
+| | Saved tutorials; coach rules from George AI | `UserExercise.instructions`; the Smart Trainer's settings |
+| | The Anthropic key | iCloud Keychain, shared keychain group of the Binisoft apps |
+| **Shared** | Each workout's minutes, effort, energy and load; the shared score per day | `<App Group>/George/exchange/` → Thalia and Hera on the same device |
+| | What partners see (George's own records, by the sharing choices) | CloudKit zone `circle-<UUID>`, shared with the circle's members |
+| | A question to George AI and what it needs | Anthropic, only with the person's own key, consent on this device and a chosen model |
+
 ## Navigation
 
 `Router` (App/Sources/Views/Root/RootView.swift) drives both layouts: `sidebar`/`detail` on the Mac,
@@ -239,17 +388,21 @@ with `onGeometryChange` and use it on the Mac and iPad.
 
 Today is the hero (the next workout with Start and an "Other workout" menu, the coach's line), This
 Week (`WeekAgendaCard`), the Energy / Recovery glance row (`TodayGlanceRow`), Recent, and the
-first-run checklist (`GetStartedChecklist`) until it's done. Progress is `ProgressOverview`: four
-cards that push Muscles, Stats, Streak and Energy. List rows share `RowLayout.swift` (`RowIcon`,
+first-run checklist (`GetStartedChecklist`) until it's done. 2.0 adds the Fitness Score card
+(`FitnessScoreCard`), George AI's card and toolbar button (`CoachTodayCard`, `CoachToolbarButton`) and,
+in a circle, the partner card (`PartnerTodayCard`). Progress is `ProgressOverview`: cards that push
+Muscles, Stats, Streak, Energy and, since 2.0, the Fitness Score. The Mac sidebar adds Coach (George AI's
+chat), Fitness Score and Partners (`SidebarItem.coach`, `.fitness`, `.partners`, all dashboards). List rows share `RowLayout.swift` (`RowIcon`,
 `RowLines`, `RowFormat`). A template's and a workout's page open with `DetailHero`; the template's
 name, focus, kind, program, priority, colour, days and tags are edited in `TemplateDetailsSheet`
 (from the hero's title or ⋯ → Edit Details; `WeekdayPicker` lives there too).
 
 Settings (a sheet on iPhone/iPad, its own window on the Mac) opens from the gear on every tab root
 (`SettingsToolbarItem`) and from the foot of the iPad sidebar (`SettingsSidebarFooter`). It is an
-index – Your Training first, then Workouts, Live Workout & Coach,
-Smart Trainer, Streak, Apple Health, Apple Watch, iCloud & Backups, Appearance, Help & Tour, About &
-Diagnostics – each row with its state at a glance and a page of the existing sections behind it.
+index – Your Training first, then Profile & Partners (2.0), Workouts, Live Workout & Coach,
+Smart Trainer, George AI (2.0), Streak, Fitness Score (2.0), Apple Health, Apple Watch, iCloud & Backups,
+Appearance, Help & Tour, About & Diagnostics – each row with its state at a glance and a page of the
+existing sections behind it.
 
 ## Design language
 
@@ -381,7 +534,10 @@ decorative companion.
 `live-panel`, `live-feedback`, `live-looking`, `live-offplan`, `live-drop`, `live-swap`, `live-empty`,
 `live-flow`, `live-cardio`, `live-smart`, `smart-trainer`, `finish`, `share-card`, `share`, `voice`,
 `muscles`, `energy`, `stats`, `streak`, `library`, `plan-week`, `log-activity`, `create`, `settings`,
-`welcome`, `widgets` (the widget gallery: every widget size and Live Activity state, iPhone/iPad)),
+`welcome`, `widgets` (the widget gallery: every widget size and Live Activity state, iPhone/iPad);
+2.0: `fitness`, `fitness-explain`, `fitness-card`, `coach` (the demo chat with its cards), `coach-empty`,
+`ai-settings`, `live-ask` (George's answer line in live mode), `live-ask-sheet`, `finish-review`,
+`partners`, `circle`, `invite`, `profile`),
 `-Tour`, `-TourStep <id>`, `-ResetTour`. Demo
 launches also get sample energy check-ins and Health signals.
 Screens for `[screenshots]` runs are listed in [`Config/ci.env`](../Config/ci.env).

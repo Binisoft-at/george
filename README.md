@@ -4,7 +4,9 @@
 
 A workout manager for iPhone, iPad, Mac and Apple Watch that works the way an Apple Notes workout
 log does — programs (folders), templates and dated sessions with checkable sets — but with a live
-training mode, a real exercise library, smart streaks, Apple Health and a Watch companion.
+training mode, a real exercise library, smart streaks, Apple Health and a Watch companion. Since 2.0
+George is also a smart coach: a fitness score, George AI on your own Anthropic key, and training
+partners.
 
 ## Highlights
 
@@ -70,6 +72,31 @@ training mode, a real exercise library, smart streaks, Apple Health and a Watch 
   One design language across every screen: hero cards in the workout's own colour that carries into
   live mode, big rounded numbers, calm cards that lift off the page, springy motion that respects
   Reduce Motion, and Dynamic Type all the way up (see [ARCHITECTURE.md](docs/ARCHITECTURE.md#design-language)).
+
+### New in 2.0
+
+- **Your fitness score**: one number out of 100 for how fit you are – cardio, strength, consistency,
+  body and recovery, weighted for your goal, moving over weeks, not days. On Today and under Progress →
+  Fitness Score (Mac: the sidebar), with what each part is made of, what would make it fuller and "How
+  it's calculated" with every source. Apple Health (VO₂ max, resting heart rate, HRV, sleep, height,
+  waist, body fat) makes it fuller and never leaves the device; only a shared score from your George
+  workouts goes to Thalia and partners. Not a medical assessment ([docs/FITNESS_SCORE.md](docs/FITNESS_SCORE.md)).
+- **George AI**: chat with George about your training on your own Anthropic key (Settings → George AI,
+  you pick the model). It reads your workouts while it answers, builds workouts and programs you add with
+  one tap (and take back with one Undo), reviews a workout when you finish, writes tutorials, remembers
+  what you tell it to, and answers in one line during a workout. Apple Health values only with their own
+  switch, photos never, chats on this device only ([docs/AI.md](docs/AI.md)).
+- **Training partners**: make a circle with friends in Settings → Profile & Partners, invite them with a
+  one-time link or a QR code, see each other's George workouts, cheer and start friendly challenges, send a
+  workout. Everything from George's own training is shared unless you turn it off; nothing from Apple
+  Health ever is. Mute, report, leave, or delete your partner data at any time. Circles sync through
+  iCloud; friends need George installed ([docs/PARTNERS.md](docs/PARTNERS.md)).
+- **Sister apps**: Hera's recovery and sleep scores count in your score and George gives Hera your score
+  (on the same iPhone or iPad, never in iCloud); Thalia's Planbasis sets the plan your consistency is measured
+  against; Thalia and Hera get each workout's minutes, effort, energy and load; George AI can use your
+  Nina calories and protein when you switch it on ([docs/THALIA.md](docs/THALIA.md),
+  [docs/HEALTH.md](docs/HEALTH.md)).
+- Nothing new on the Apple Watch.
 
 ### New in 1.6
 
@@ -203,7 +230,7 @@ George follows the Binisoft handbook, Binisoft's internal app conventions (versi
 
 | Path | What |
 |---|---|
-| `Packages/GeorgeCore` | All logic without Apple UI frameworks: workout model, CSV, streaks, naming, stats, muscles, tour catalog (tested on Linux) |
+| `Packages/GeorgeCore` | All logic without Apple UI frameworks: workout model, CSV, streaks, naming, stats, muscles, tour catalog, the fitness score, George AI's prompt and tools, partner records, the sister-app formats (tested on Linux) |
 | `App/Sources` | iOS + macOS SwiftUI app (SwiftData models, services, views) |
 | `Watch/Sources` | watchOS companion app |
 | `Widgets/Sources`, `WatchWidgets/Sources` | iPhone widgets, Live Activity and controls; the watch's complications and control |
@@ -227,7 +254,12 @@ Requires Xcode 26+. Accounts, secrets, CloudKit and TestFlight: [docs/SETUP.md](
 
 - **Status**: in beta on TestFlight (iPhone, iPad, Mac, Apple Watch).
 - **Privacy**: no servers, no accounts, no analytics. Workouts sync through the user's own private
-  iCloud; Apple Health numbers stay on the device ([docs/HEALTH.md](docs/HEALTH.md)).
+  iCloud; Apple Health numbers – and the fitness score made from them – stay on the device
+  ([docs/HEALTH.md](docs/HEALTH.md), [docs/FITNESS_SCORE.md](docs/FITNESS_SCORE.md)). Training partners
+  see only what each person shares from George, through iCloud – never Apple Health data
+  ([docs/PARTNERS.md](docs/PARTNERS.md)). George AI sends data to Anthropic only with the person's own
+  API key and their consent on that device; Apple Health values only behind their own switch, photos
+  never ([docs/AI.md](docs/AI.md)).
 - **Licence**: © Binisoft LLC, all rights reserved – the source is public to read, not to reuse
   ([LICENSE](LICENSE)). Third-party data: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **Feedback**: bug reports and ideas as GitHub issues are welcome; pull requests aren't accepted at
