@@ -47,17 +47,63 @@ rating you type in are your training log and sync normally.
   load and freshness leave them out. The Mac says so under the streak and the load card, shows only
   "x/y days logged in George" instead of "at risk"/rescue/save wording, and offers no rescue workout.
 - **Heart rate** during a session (average/max) when the watch app wasn't used but the Watch recorded HR anyway.
-- **Body mass** for calorie estimates.
+- **Body mass** for calorie estimates, and for the fitness score's strength part (your full score only).
 - **HRV, resting heart rate and sleep** (daily, last ~4 months) – today's values against your 30-day
   usual give the "take it easy today" hint in the energy check-in and the links in Progress → Energy.
   Settings → Live Workout & Coach → *Use sleep and HRV from Apple Health* (or *Use Health signals* on
   Progress → Energy) turns it off.
 - **State of Mind** (moods logged in the Health app) – optional, fills in days without an energy
   check-in on the Energy page.
-- **Date of birth** – only when you tap "Use Age from Apple Health" in Settings → Your Training → Your Profile.
+- **Date of birth** – for your profile only when you tap "Use Age from Apple Health" in Settings → Your
+  Training → Your Profile. The fitness score uses its year when no birth year is set in George.
+- **For the fitness score (2.0)** – see the next section: VO₂ max, height, waist, body fat and
+  biological sex.
 
 None of these are stored in iCloud: signals and moods are read when needed and kept in memory, the
 age from Health is kept in this device's preferences.
+
+## What the fitness score reads (2.0)
+
+George 2.0 reads five more types for the fitness score ([FITNESS_SCORE.md](FITNESS_SCORE.md)). Read only –
+George never writes them.
+
+| Type | Used for |
+|---|---|
+| **VO₂ max** (cardio fitness, estimated by the Apple Watch on outdoor walks, runs and hikes) | The cardio part: the median of the last 30 days against people of your age and sex |
+| **Height** | Waist to height in the body part (with your waist), and BMI when nothing else is there |
+| **Waist circumference** | Waist to height, the body measure George uses first |
+| **Body fat percentage** | The body part when there is no waist to height |
+| **Biological sex** | Which tables fit you (cardio, strength, body fat). Not set, "other" or not allowed: values between the men's and women's tables |
+
+The score also uses values George already read: resting heart rate (cardio and recovery), HRV and sleep
+(recovery) – these three only while *Use sleep and HRV from Apple Health* is on –, body mass
+(strength), the birth year (cardio) and other apps' workouts (the active minutes in consistency). Dated values go back up to two years (VO₂ max,
+height, waist, body fat, weight); older ones count less or not at all.
+
+- **They never leave the device.** The values are read live and kept in memory; what George works out
+  from them – your full score – stays on this device: in a device file that isn't in iCloud or in
+  backups, and, on an iPhone or iPad with Hera, in a file for Hera in the App Group that also stays on
+  the device ([FITNESS_SCORE.md](FITNESS_SCORE.md#hera-both-ways)). They never go into George's iCloud
+  data, the Thalia exchange, partner circles ([PARTNERS.md](PARTNERS.md)) or the watch.
+- **The one exception is George AI**, and only with **Settings → George AI → Share Apple Health values**
+  on – a switch for this device only, off at first. Then heart rate, active energy, sleep, recovery,
+  your full fitness score and Hera's scores can go to Anthropic with a question ([AI.md](AI.md)).
+- **Hera's scores** (from `<App Group>/Hera/sisters/scores.json`) come from Apple Health too, so George
+  treats them like Health values: on the device only, in the full score's recovery part, and to George AI
+  only behind the same switch.
+- **The shared score** (strength and consistency from George's own records, with a body weight typed in
+  George) is the only score that goes to Thalia, Hera's exchange or partners. It uses no Health value.
+- **Allowing the new types.** George asks for them with the others. Someone who allowed Apple Health
+  before 2.0 sees the access sheet for the new types after tapping **Connect Apple Health** / **Review
+  Apple Health Access** on the score page (Where the values come from) or in Settings → Apple Health.
+  Nothing asks again by itself.
+- **Body values you type** under Fitness Score → Your Body (height, waist, body fat, sex) are your own
+  entries, not Health data: they sync with George's settings, but count only in your own score.
+- **On the Mac** (no Apple Health) the score uses your George workouts and the body values you type.
+
+The usage text in the access sheet: "George reads your workouts, heart rate, sleep, body measurements and
+cardio fitness to count Apple Watch sessions toward your streak, estimate calories, show your recovery and
+work out your fitness score. George never saves these values to iCloud."
 
 ## What Bevel can (and can't) use
 

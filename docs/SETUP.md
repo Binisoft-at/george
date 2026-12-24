@@ -16,6 +16,7 @@ with George's values. Claude turns them into a numbered claude.ai checklist and 
 | Shared keychain group | `$(AppIdentifierPrefix)at.binisoft.shared` (no portal step) |
 | Capabilities | iOS + Mac: iCloud (CloudKit, both containers), App Groups, Push Notifications, HealthKit (iOS) · Watch: HealthKit, App Groups |
 | TestFlight group | `Binisoft Team`, automatic distribution |
+| External TestFlight group (2.0) | `Friends`, for training partners – to be made by the owner ([PUBLISHING.md](PUBLISHING.md#5-friends-on-testflight-an-external-group)) |
 | App Store Connect app id | 6828760060 |
 
 All identifiers are defined in [`Config/Base.xcconfig`](../Config/Base.xcconfig).
