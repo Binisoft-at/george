@@ -7,6 +7,7 @@ public struct AppIdentifiers: Equatable, Sendable {
     public static let appCloudKitContainerKey = "AppCloudKitContainer"
     public static let sharedCloudKitContainerKey = "SharedCloudKitContainer"
     public static let sharedAppGroupKey = "SharedAppGroup"
+    public static let sharedKeychainGroupKey = "BinisoftSharedKeychainGroup"
 
     /// The app's own iCloud container (its synced data).
     public let appCloudKitContainer: String?
@@ -14,11 +15,18 @@ public struct AppIdentifiers: Equatable, Sendable {
     public let sharedCloudKitContainer: String?
     /// Shared App Group (widgets, complications, small cross-app files).
     public let sharedAppGroup: String?
+    /// Keychain access group every Binisoft app shares (`TEAMID.at.binisoft.shared`): the AI key.
+    /// Nil when the build has no team prefix (unsigned builds) – the app's own group is used then.
+    public let sharedKeychainGroup: String?
 
     public init(info: [String: Any]) {
         appCloudKitContainer = Self.clean(info[Self.appCloudKitContainerKey])
         sharedCloudKitContainer = Self.clean(info[Self.sharedCloudKitContainerKey])
         sharedAppGroup = Self.clean(info[Self.sharedAppGroupKey])
+        sharedKeychainGroup = Self.clean(info[Self.sharedKeychainGroupKey]).flatMap { group in
+            // "$(AppIdentifierPrefix)" is empty without a signing team: ".at.binisoft.shared".
+            group.hasPrefix(".") ? nil : group
+        }
     }
 
     public static var main: AppIdentifiers { AppIdentifiers(info: Bundle.main.infoDictionary ?? [:]) }

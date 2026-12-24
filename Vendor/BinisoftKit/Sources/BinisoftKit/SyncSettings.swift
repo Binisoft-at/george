@@ -43,6 +43,7 @@ public struct SyncStatusSection<DataPage: View>: View {
         } footer: {
             Text(footer)
         }
+        .kitRowSurface()
         .task { await monitor.refreshAccount() }
     }
 }
@@ -111,6 +112,7 @@ public struct DataLocationView: View {
                         FactRow(fact: fact)
                     }
                 }
+                .kitRowSurface()
             }
             Section("Status on this device") {
                 LabeledContent("Sync", value: monitor.summary)
@@ -128,8 +130,10 @@ public struct DataLocationView: View {
                     Text(error).font(.caption).foregroundStyle(.orange)
                 }
             }
+            .kitRowSurface()
         }
         .formStyle(.grouped)
+        .kitListSurface()
         .navigationTitle("Where Your Data Lives")
         .inlineNavigationTitle()
     }

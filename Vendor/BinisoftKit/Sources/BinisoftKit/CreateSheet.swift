@@ -177,7 +177,7 @@ public struct EmptyStateView: View {
             if let onCreate, let createTitle {
                 Button(createTitle, systemImage: "plus", action: onCreate)
                     .buttonStyle(.borderedProminent)
-                    .tint(Brand.accent)
+                    .tint(Brand.actionFill)
             }
             Button("Import my data", systemImage: "square.and.arrow.down", action: onImport)
                 .buttonStyle(.bordered)

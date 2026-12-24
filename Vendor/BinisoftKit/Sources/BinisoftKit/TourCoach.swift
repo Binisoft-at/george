@@ -85,7 +85,7 @@ public struct TourCoachCard: View {
                             Text(primaryTitle).frame(minWidth: 64)
                         }
                         .buttonStyle(.glassProminent)
-                        .tint(Brand.accent)
+                        .tint(Brand.actionFill)
                     } else {
                         // Skipping is fine, but doing the step is the main path.
                         Button(action: onNext) {

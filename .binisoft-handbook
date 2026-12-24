@@ -1,4 +1,4 @@
-v1.1
-# Binisoft handbook version this app follows (written by tools/sync.sh, commit ef3e1fa, 2026-11-09).
+v1.1-23-g80eda4e
+# Binisoft handbook version this app follows (written by tools/sync.sh, commit 80eda4e, 2026-12-24).
 # Synced from the handbook – don't edit in the app: Vendor/BinisoftKit, scripts/ci,
-# .github/workflows/{asc-status.yml,ci.yml,cloudkit-schema.yml,testflight.yml}
+# .github/workflows/{asc-invite.yml,asc-platform.yml,asc-status.yml,ci.yml,cloudkit-schema.yml,testflight.yml}

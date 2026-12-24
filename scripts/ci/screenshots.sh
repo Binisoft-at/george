@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Simulator screenshots for "[screenshots]" commits and manual CI runs, after build.sh.
 # Screens come from Config/ci.env: SCREENSHOT_SCREENS (iPhone, light + dark), WATCH_SCREENS,
-# MAC_SCREENS. Each name is opened with `-Demo -DemoScreen <name>`; "tour" opens the tour and
+# MAC_SCREENS, and LARGE_TEXT_SCREENS (iPhone, light, at the text size LARGE_TEXT_SIZE – default
+# accessibility-large – to catch clipped or overlapping text; empty = skipped). Each name is opened with `-Demo -DemoScreen <name>`; "tour" opens the tour and
 # "tour:<step>" opens it at that step. Output: $LOG_DIR/shots. Synced from the Binisoft handbook.
 #   usage: scripts/ci/screenshots.sh [all|mac]
 set -uo pipefail
@@ -38,6 +39,8 @@ print(phones[0]['udid'] if phones else '')")
   [ -n "$udid" ] || { echo "no iPhone simulator"; return 0; }
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b
+  # The keyboard's "slide to type" intro would cover the lower half of a screen with a text field.
+  xcrun simctl spawn "$udid" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
   xcrun simctl status_bar "$udid" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
   xcrun simctl install "$udid" "$app"
   for appearance in light dark; do
@@ -50,6 +53,22 @@ print(phones[0]['udid'] if phones else '')")
       xcrun simctl io "$udid" screenshot "$shots/iphone-$(file_name "$screen")-$appearance.png" >/dev/null 2>&1 || true
     done
   done
+  if [ -n "$LARGE_TEXT_SCREENS" ]; then
+    # Dynamic Type: the same screens with a large text size (Settings → Accessibility → Larger Text).
+    xcrun simctl ui "$udid" appearance light
+    if xcrun simctl ui "$udid" content_size "$LARGE_TEXT_SIZE"; then
+      for screen in $LARGE_TEXT_SCREENS; do
+        xcrun simctl terminate "$udid" "$bundle" 2>/dev/null || true
+        # shellcheck disable=SC2046
+        xcrun simctl launch "$udid" "$bundle" $(args_for "$screen") >/dev/null
+        sleep 8
+        xcrun simctl io "$udid" screenshot "$shots/iphone-$(file_name "$screen")-largetext.png" >/dev/null 2>&1 || true
+      done
+      xcrun simctl ui "$udid" content_size large || true
+    else
+      echo "::warning::simctl couldn't set the text size $LARGE_TEXT_SIZE; large-text screenshots skipped"
+    fi
+  fi
   xcrun simctl spawn "$udid" log show --last 5m --predicate "process == \"$IOS_PRODUCT\"" --style compact > "$shots/iphone-log.txt" 2>&1 || true
 }
 

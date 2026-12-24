@@ -94,3 +94,37 @@ plus `.defaultLaunchBehavior(.presented)` – opens the main window if launch en
 - `SnapshotFile<T>` – small Codable files (widget snapshot); `AppGroupFolder.url(appName:)`.
 - `CSV` (parse, records, write, encodings, delimiter detection), `ImportPlan` (create / update /
   unchanged by stable key – safe re-imports), `AIImportPrompt` (the "Copy prompt for another AI" text).
+- `AppIdentifiers.sharedKeychainGroup` (Info.plist `BinisoftSharedKeychainGroup`, iOS/macOS) – the AI key's keychain group.
+
+## AI (Core: `AI/`, UI: `AI/`) – see [AI.md](../../AI.md)
+
+Claude with the owner's own Anthropic API key; no model names anywhere (the list comes from
+`GET /v1/models` at runtime).
+
+```swift
+let ai = AIService(appName: "Nora", consentVersion: 1)            // once; ai.reload() when active
+Form { AISettingsSection(service: ai, appName: "Nora", sent: [...], notSent: [...]) }
+
+if ai.readiness != .ready { AISetupView(service: ai, appName: "Nora", sent: [...], notSent: [...]) }
+let chat = try ai.makeConversation(system: [NoraPrompt.system], toolbox: NoraTools(), history: saved)
+for await event in chat.send(draft, context: [AIPromptContext.now()]) { … }   // .finished is last
+```
+
+- **Core** (Foundation, Linux tests): `AIConversation` (actor: append-only `history`, `send` →
+  `AsyncStream<AIEvent>`, `cancel()`, `continueAnswer()`, `update(from:)`; `permission` is asked
+  before every request – `AIService` passes the saved consent), `AIConversationSettings`
+  (`adapted(to: AIModelInfo)`), `AIRetryPolicy`, `AIFallbackSupport`, `AITurnResult` / `AITurnEnding`;
+  `AIRequest` / `AIAPI` / `AIEffort` / `AIToolSpec`; `AITransport` (`AIHTTPRequest`,
+  `AIHTTPResponse`, `AIStreamingResponse`); `AISSEParser`, `AIMessageAssembler`, `AIStopReason`,
+  `AITokenCount`; `AIMessage` (Codable, exact JSON per block), `AIBlock`; `AITool`, `AIToolbox`,
+  `AIToolList`, `AIFunctionTool`, `AIToolCall`, `AIToolResult`, `AISchemaCheck`; `AIModelsAPI`,
+  `AIModelInfo`; `AIError` (`title`, `message`, `action`), `AIAPIErrorBody`; `AIUsage`; `AIKey`
+  (`normalized`, `problem`, `hint`, `redacted`), `AIConsent`, `AIConsoleLinks`, `AIPromptContext`;
+  `AIJSON` (ordered JSON value, strict parser, deterministic writer).
+- **BinisoftKit** (iOS, macOS; nothing on watchOS): `AIKeychain` (`read`, `save`, `delete`),
+  `AIHTTPTransport`, `AIService` (`readiness`, `saveKey`, `validateKey`, `refreshModels`,
+  `selectModel`, `setEffort`, `giveConsent`, `withdrawConsent`, `handle(_:)`, `makeConversation`),
+  `AISettingsSection`, `AIKeyField`, `AIModelPicker` (`.menu` / `.list`), `AIEffortPicker`,
+  `AIConsentSheet`, `AIUsageSection`, `AISetupView`, `AIErrorCard`.
+- Tools that change data only propose and return at once; the app shows the preview and the person
+  confirms. The kit never waits for a person inside the loop.

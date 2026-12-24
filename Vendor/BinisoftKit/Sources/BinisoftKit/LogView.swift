@@ -51,6 +51,7 @@ public struct LogView: View {
             } footer: {
                 Text("The log stays on this device. When something doesn't work, copy it into the chat.")
             }
+            .kitRowSurface()
 
             Section {
                 if filtered.isEmpty {
@@ -63,7 +64,9 @@ public struct LogView: View {
             } header: {
                 Text("\(filtered.count) entries")
             }
+            .kitRowSurface()
         }
+        .kitListSurface()
         .searchable(text: $search)
         .navigationTitle("App Log")
         .inlineNavigationTitle()

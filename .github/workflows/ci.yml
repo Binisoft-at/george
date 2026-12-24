@@ -64,7 +64,10 @@ jobs:
     name: Build macOS + iOS (unsigned)
     needs: core-tests
     runs-on: macos-26
-    timeout-minutes: 60
+    # The build takes about 25 minutes; the screenshots of a large app (light, dark, large text,
+    # watch, Mac) up to an hour more. The screenshots step has its own limit, so a slow simulator
+    # never costs the build's result.
+    timeout-minutes: 120
     env:
       SHOTS: ${{ (github.event_name == 'workflow_dispatch' && inputs.screenshots) || contains(github.event.head_commit.message, '[screenshots]') }}
       WHAT: ${{ (github.event_name == 'workflow_dispatch' && inputs.mac_only) && 'mac' || 'all' }}
@@ -82,6 +85,7 @@ jobs:
       - name: Screenshots
         if: env.SHOTS == 'true'
         continue-on-error: true
+        timeout-minutes: 85
         run: scripts/ci/screenshots.sh "$WHAT"
       - name: Keep logs and screenshots
         if: always()

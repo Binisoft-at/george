@@ -7,10 +7,11 @@ import PackageDescription
 // Never edit it inside an app: change it in the handbook, tag a version, sync.
 //
 // - BinisoftKitCore: Foundation only (tour engine, log buffer, sync status text, soft delete,
-//   sort order, identifiers, CSV, import plans, AI import prompt). Tested on Linux.
+//   sort order, identifiers, CSV, import plans, AI import prompt, the AI conversation engine).
+//   Tested on Linux.
 // - BinisoftKit: SwiftUI / SwiftData / CloudKit / TipKit (tour coach, log screen, SyncMonitor,
-//   Settings sections, theme, toasts with Undo, create sheet). Apple platforms only, so it is
-//   left out when the manifest is evaluated on Linux.
+//   Settings sections, theme, toasts with Undo, create sheet, AI key / service / Settings).
+//   Apple platforms only, so it is left out when the manifest is evaluated on Linux.
 
 var products: [Product] = [
     .library(name: "BinisoftKitCore", targets: ["BinisoftKitCore"]),
