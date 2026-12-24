@@ -6,6 +6,7 @@ import GeorgeCore
 /// the body values, and one plain sentence each on where the score goes. A `Section` for a Form or List.
 struct FitnessScoreSettingsSection: View {
     @Environment(FitnessScoreModel.self) private var fitness
+    @Environment(SisterData.self) private var sisters
     @State private var showsBody = false
 
     var body: some View {
@@ -48,7 +49,7 @@ struct FitnessScoreSettingsSection: View {
                 Label {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Share with Hera")
-                        Text("Only on this iPhone, only while Hera is set up here. Off removes what George gave Hera.")
+                        Text("Only on this device, only while Hera is set up here. Off removes what George gave Hera.")
                             .font(.caption)
                             .foregroundStyle(Ink.secondary)
                     }
@@ -57,6 +58,19 @@ struct FitnessScoreSettingsSection: View {
                 }
             }
             #endif
+            // What George couldn't read from Nina, Hera or Thalia's Planbasis (English reasons).
+            if !sisters.problems.isEmpty {
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Label("Something from the other apps couldn't be read", systemImage: "exclamationmark.circle")
+                        .foregroundStyle(Tone.cautionText)
+                    ForEach(Array(sisters.problems.prefix(5).enumerated()), id: \.offset) { _, problem in
+                        Text(problem)
+                            .font(.caption)
+                            .foregroundStyle(Ink.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
             NavigationLink {
                 FitnessScoreDetailView()
             } label: {

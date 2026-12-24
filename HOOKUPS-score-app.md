@@ -242,6 +242,32 @@ Add to `ProgressOverview`: `@Environment(Router.self) private var router`, and a
     }
 ```
 
+`FitnessScoreSettingsSection` reads both `FitnessScoreModel` and `SisterData` from the environment (it lists what
+George couldn't read from Nina, Hera or the Planbasis) – both are in all three chains after step 1d, the Mac
+`Settings` scene included.
+
+### 5d. Typed body weight counts as typed – `bodyWeightRow(settings:)`, the `NumberField`'s setter
+
+Replace
+
+```swift
+                                store.updateSettings { $0.bodyMassKg = kg }
+```
+
+with
+
+```swift
+                                store.updateSettings {
+                                    $0.bodyMassKg = kg
+                                    // The fitness score: a weight typed here is the person's own, not George's 75 kg default.
+                                    $0.extras.bodyMassTyped = true
+                                }
+```
+
+(`SettingsExtras.bodyMassTyped`, GeorgeCore FitnessScore+Settings.swift. Without it the score still treats any
+weight other than exactly 75 kg as typed – `BodyMass.fromSettings` – so this only fixes someone who really
+weighs 75 kg.)
+
 ---
 
 ## 6. `Config/ci.env`
@@ -333,7 +359,9 @@ only after tapping "Connect / Review Apple Health Access" (Fitness Score → Sou
 - **Not done**: the heart-rate medication flag (cardio part) is never set – no reliable Health API for it here.
 - **George AI**: `fitness.aiSummary(includeHealth:)` – `true` only behind the device-only "Share Apple Health
   values" switch (full score), else the George-only score. `sisters.heraAISummary()` is Health-derived: same
-  switch. `sisters.planBasisAISummary()` / `ninaAISummary(days:)` are the owner's own entries.
+  switch. `sisters.planBasisAISummary()` / `ninaAISummary(days:)` are the owner's own entries, but each still
+  goes to the AI only behind its own switch in Settings → George AI ("Thalia" for the Planbasis – Thalia's
+  order says so –, "Nina" for the meals).
 
 ---
 

@@ -385,10 +385,13 @@ final class FitnessScoreModel {
             let change = try HeraFitnessWriter.sync(file, groupFolder: group, enabled: enabled,
                                                     options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             if change == .written {
-                // Device-only: never in an iCloud or computer backup.
-                var url = HeraFitness.fileURL(appFolder: appFolder)
+                // Device-only: never in an iCloud or computer backup (the folder too – an atomic write
+                // replaces the file, and with it the file's own flag).
                 var values = URLResourceValues()
                 values.isExcludedFromBackup = true
+                var folder = HeraFitness.folder(appFolder: appFolder)
+                try? folder.setResourceValues(values)
+                var url = HeraFitness.fileURL(appFolder: appFolder)
                 try? url.setResourceValues(values)
             }
             if change != .unchanged {

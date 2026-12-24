@@ -25,11 +25,10 @@ extension HealthKitManager {
         let calendar = Calendar.current
         let end = Date()
         let start = calendar.date(byAdding: .day, value: -Self.fitnessHistoryDays, to: calendar.startOfDay(for: end)) ?? end
-        let vo2Unit = HKUnit(from: "ml/kg*min")
-        let centimetre = HKUnit.meterUnit(with: .centi)
-        async let vo2 = datedValues(.vo2Max, unit: vo2Unit, from: start, to: end)
-        async let height = datedValues(.height, unit: centimetre, from: start, to: end)
-        async let waist = datedValues(.waistCircumference, unit: centimetre, from: start, to: end)
+        // Units made inside each read (as `loadSignals` does): nothing non-Sendable is shared between the reads.
+        async let vo2 = datedValues(.vo2Max, unit: HKUnit(from: "ml/kg*min"), from: start, to: end)
+        async let height = datedValues(.height, unit: .meterUnit(with: .centi), from: start, to: end)
+        async let waist = datedValues(.waistCircumference, unit: .meterUnit(with: .centi), from: start, to: end)
         async let fat = datedValues(.bodyFatPercentage, unit: HKUnit.percent(), from: start, to: end)
         async let mass = datedValues(.bodyMass, unit: .gramUnit(with: .kilo), from: start, to: end)
         let usesSignals = CoachPrefs.healthSignals
@@ -67,17 +66,18 @@ extension HealthKitManager {
         }
     }
 
-    /// Every sample of a quantity between `start` and `end`, oldest first, in `unit`.
+    /// Every sample of a quantity between `start` and `end`, oldest first, in `unit` – at most the newest
+    /// 5000 (a scale that weighs several times a day still keeps its latest values).
     private func datedValues(_ id: HKQuantityTypeIdentifier, unit: HKUnit, from start: Date, to end: Date) async -> [FitnessScore.DatedValue] {
         let predicate = HKQuery.predicateForSamples(withStart: start, end: end)
         let descriptor = HKSampleQueryDescriptor(
             predicates: [.quantitySample(type: HKQuantityType(id), predicate: predicate)],
-            sortDescriptors: [SortDescriptor(\.endDate, order: .forward)],
+            sortDescriptors: [SortDescriptor(\.endDate, order: .reverse)],
             limit: 5000
         )
         do {
             let samples = try await descriptor.result(for: healthStore)
-            return samples.compactMap { sample in
+            return samples.reversed().compactMap { sample in
                 let value = sample.quantity.doubleValue(for: unit)
                 guard value.isFinite, value > 0 else { return nil }
                 return FitnessScore.DatedValue(date: sample.endDate, value: value)

@@ -305,9 +305,14 @@ private struct FitnessPlanBasisCard: View {
         }
     }
 
+    /// The score's targets once it computed with the Planbasis; until then Thalia's file read directly.
+    private var targets: PlanBasisTargets.Weekly? {
+        fitness.planTargets ?? sisters.planTargets()
+    }
+
     @ViewBuilder
     private var shared: some View {
-        if let targets = fitness.planTargets, targets.hasTargets {
+        if let targets, targets.hasTargets {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Label(targets.line, systemImage: "target")
                     .font(.subheadline.weight(.semibold))
@@ -335,7 +340,7 @@ private struct FitnessPlanBasisCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } else {
-            Text(fitness.planTargets?.sourceLine ?? "Thalia's Planbasis has nothing about training yet.")
+            Text(targets?.sourceLine ?? "Thalia's Planbasis has nothing about training yet.")
                 .font(.subheadline)
                 .foregroundStyle(Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -357,10 +362,7 @@ private struct FitnessSourcesCard: View {
                 Divider()
                 bodyRow
                 Divider()
-                sisterRow(symbol: "heart.circle",
-                          text: sisters.hasHera
-                            ? "Hera's recovery and sleep scores count in Recovery – on this device only."
-                            : "With Hera on this iPhone, its recovery and sleep scores count in Recovery too.")
+                sisterRow(symbol: "heart.circle", text: heraLine)
                 sisterRow(symbol: "fork.knife",
                           text: sisters.hasNina
                             ? "Nina's meals don't change the score. George AI can use them when you ask."
@@ -436,6 +438,18 @@ private struct FitnessSourcesCard: View {
         }
         parts.append(extras.fitnessSex.map { "Sex: \(FitnessSexChoice($0).title.lowercased())" } ?? "Sex not set")
         return parts.joined(separator: " · ")
+    }
+
+    /// Hera lives on the iPhone: on the Mac its scores never reach this score.
+    private var heraLine: String {
+        if sisters.hasHera {
+            return "Hera's recovery and sleep scores count in Recovery – on this device only."
+        }
+        #if os(macOS)
+        return "Hera runs on your iPhone: its recovery and sleep scores count in the score George shows there."
+        #else
+        return "With Hera on this iPhone, its recovery and sleep scores count in Recovery too."
+        #endif
     }
 
     private func sisterRow(symbol: String, text: String) -> some View {
