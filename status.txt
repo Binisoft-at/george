@@ -1,0 +1,3 @@
+run 116 (workflow_dispatch) commit 2653fc12d3e474fd32c6b254358c06a93739a726
+prune=success schema=failure upload=skipped build=116 – Deploy the CloudKit schema first https://icloud.developer.apple.com/dashboard → CloudKit Database → the container → Development → Deploy Schema Changes… → Deploy (missing fields in errors.txt)
+details: https://github.com/Binisoft-at/george/actions/runs/51686720984

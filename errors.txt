@@ -1,0 +1,4 @@
+== schema-check ==
+Deploy the CloudKit schema first: https://icloud.developer.apple.com/dashboard → CloudKit Database → iCloud.at.binisoft.george → Development → Deploy Schema Changes… → Deploy
+Missing in Production: GChallenge, GChallenge.modifiedAt, GChallenge.payload, GChallenge.schemaVersion, GCheer, GCheer.modifiedAt, GCheer.payload, GCheer.schemaVersion, GCircle, GCircle.modifiedAt, GCircle.payload, GCircle.schemaVersion, GDay, GDay.modifiedAt, GDay.payload, GDay.schemaVersion, GEntry, GEntry.modifiedAt, GEntry.payload, GEntry.schemaVersion, GMember, GMember.modifiedAt, GMember.payload, GMember.schemaVersion, GSession, GSession.modifiedAt, GSession.payload, GSession.schemaVersion, GWorkout, GWorkout.modifiedAt, GWorkout.payload, GWorkout.schemaVersion, cloudkit.share, cloudkit.share.cloudkit.thumbnailImageData, cloudkit.share.cloudkit.title, cloudkit.share.cloudkit.type
+
