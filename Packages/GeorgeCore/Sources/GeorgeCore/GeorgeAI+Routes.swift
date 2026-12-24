@@ -84,13 +84,15 @@ extension GeorgeAI {
             self == .live ? GeorgeAI.liveReplyLimit : nil
         }
 
-        /// What George sends when the route starts without a message from the person (the reply
-        /// language comes from the context); nil when the person writes first.
+        /// What George sends when the route starts without a message from the person: an
+        /// `<app_note>`, so the model doesn't take George's English words for the person's and
+        /// answers in the context's reply language. Not shown as the person's words in the chat;
+        /// nil when the person writes first.
         public var openingMessage: String? {
             switch self {
-            case .live: return "The workout starts – one short line."
-            case .postWorkout: return "The workout is finished – review it."
-            case .weeklyReview: return "Review my past week."
+            case .live: return GeorgeAI.note("The workout starts – one short opening line.")
+            case .postWorkout: return GeorgeAI.note("The workout just finished – review it.")
+            case .weeklyReview: return GeorgeAI.note("Review the past week.")
             case .chat, .build, .tutorial: return nil
             }
         }

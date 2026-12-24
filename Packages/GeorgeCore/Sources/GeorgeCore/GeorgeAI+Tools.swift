@@ -19,8 +19,7 @@ extension GeorgeAI {
     ]
 
     /// Workout kinds (`WorkoutKind.presets` as the CSV writes them).
-    public static let workoutKinds = ["gym", "band", "bodyweight", "core", "hiit", "cardio", "stretch", "yoga", "mobility",
-                                      "sport", "other"]
+    public static let workoutKinds = WorkoutKind.presets.map(\.rawValue)
 
     // MARK: Descriptions
 
@@ -331,15 +330,20 @@ extension GeorgeAI {
     /// Strict tool use (once the kit sends it) supports no length or range keywords: the schema the
     /// API would get. The full schema stays for the kit's own check.
     public static func strictSchema(_ schema: AIJSON) -> AIJSON {
-        switch schema {
-        case .object(let members):
-            let dropped: Set<String> = ["minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"]
-            return .object(members.filter { !dropped.contains($0.key) }.map { AIJSON.Member($0.key, strictSchema($0.value)) })
-        case .array(let items):
-            return .array(items.map(strictSchema))
-        default:
-            return schema
-        }
+        guard case .object(let members) = schema else { return schema }
+        let dropped: Set<String> = ["minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"]
+        return .object(members.filter { !dropped.contains($0.key) }.map { member in
+            switch member.key {
+            case "properties":
+                // Property names are names, not keywords: only their schemas lose the limits.
+                let properties = (member.value.members ?? []).map { AIJSON.Member($0.key, strictSchema($0.value)) }
+                return AIJSON.Member(member.key, .object(properties))
+            case "items", "additionalProperties":
+                return AIJSON.Member(member.key, strictSchema(member.value))
+            default:
+                return member
+            }
+        })
     }
 
     // MARK: Schema builders (members in a fixed order: the schema is part of the cached prompt)

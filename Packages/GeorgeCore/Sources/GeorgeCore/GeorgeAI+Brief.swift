@@ -130,7 +130,8 @@ extension GeorgeAI {
 
     /// The brief's status lines – the same as the Smart Trainer's: the energy, the whole body's and
     /// each muscle's hard sets in 7 days against the usual week, with the load status. Muscles with
-    /// less than half a set both ways are left out.
+    /// less than half a set both ways are left out. Give loads from George's own workouts unless
+    /// Health sharing is on: with "Count other sports", Apple Health workouts move the status.
     public static func statusLines(energy: EnergyToday, whole: LoadPoint?, muscles: [(group: MuscleGroup, point: LoadPoint)]) -> [String] {
         var lines = [energy.line]
         if let whole, whole.status != .calibrating || whole.acuteSets > 0 {
@@ -151,6 +152,8 @@ extension GeorgeAI {
     public struct ProgramBrief: Equatable, Sendable {
         public struct Workout: Equatable, Sendable {
             public var name: String
+            /// Its workout_key – or, for a template without one, its id (`uuidString`): replace_template
+            /// finds a template by either.
             public var key: String?
             /// Calendar weekdays (1 = Sunday … 7 = Saturday).
             public var scheduleDays: [Int]
@@ -243,11 +246,16 @@ extension GeorgeAI {
         public var replyLanguage: String
         /// The unit the person sees (tools always speak kg).
         public var unit: WeightUnit
+        /// The age only as the person set it in George; one from Apple Health's birth date goes in
+        /// `healthAge`.
         public var profile: TrainingProfile?
+        /// The age from Apple Health, for a profile without one: written only with Health sharing on.
+        public var healthAge: HealthDerived<Int>?
         /// `statusLines(energy:whole:muscles:)`.
         public var status: [String]
         public var program: ProgramBrief?
-        /// The week goal in workout days, and the days that count so far.
+        /// The week goal in workout days, and the days that count so far (`GeorgeAI.shareable` days:
+        /// Apple Health workouts only with Health sharing on).
         public var weekGoal: (goal: Int, done: Int)?
         /// "2026-12-22: Upper A, 52 min, 18 sets".
         public var lastWorkout: String?
@@ -261,7 +269,7 @@ extension GeorgeAI {
         public init(route: Route, replyLanguage: String, unit: WeightUnit = .kg, profile: TrainingProfile? = nil, status: [String] = [],
                     program: ProgramBrief? = nil, weekGoal: (goal: Int, done: Int)? = nil, lastWorkout: String? = nil,
                     records: [PersonalRecord] = [], memory: [MemoryNote] = [], sections: [Section] = [],
-                    healthSections: [HealthDerived<Section>] = []) {
+                    healthSections: [HealthDerived<Section>] = [], healthAge: HealthDerived<Int>? = nil) {
             self.route = route
             self.replyLanguage = replyLanguage
             self.unit = unit
@@ -274,6 +282,7 @@ extension GeorgeAI {
             self.memory = memory
             self.sections = sections
             self.healthSections = healthSections
+            self.healthAge = healthAge
         }
     }
 
@@ -293,7 +302,7 @@ extension GeorgeAI {
         var athlete: [String] = []
         if let profile = brief.profile {
             var text = "Training profile: goal \(profile.goal.rawValue), experience \(profile.experience.rawValue)"
-            if let age = profile.age { text += ", age \(age)" }
+            if let age = profile.age ?? brief.healthAge?.value(sharing) { text += ", age \(age)" }
             athlete.append(text)
         }
         athlete += brief.status
@@ -360,3 +369,6 @@ extension GeorgeAI {
     /// The note after an answer a safety classifier stopped (sent with the next message).
     public static let refusedNote = note("The previous answer was stopped by a safety classifier. Don't guess why; answer the new message as usual.")
 }
+
+/// Two Health values compare by what they hold (SwiftUI's change checks); reading still needs the switch.
+extension GeorgeAI.HealthDerived: Equatable where Value: Equatable {}

@@ -36,7 +36,7 @@ extension GeorgeAI {
     }
 
     /// The set just done, as the live line tells it.
-    public struct LiveSetState: Sendable {
+    public struct LiveSetState: Equatable, Sendable {
         public var exercise: String
         public var setNumber: Int
         public var setCount: Int
@@ -123,11 +123,17 @@ extension GeorgeAI {
     /// (cut at a word, with "…").
     public static func clampLiveReply(_ reply: String, limit: Int = liveReplyLimit) -> String {
         var text = reply
-        for mark in ["**", "__", "`", "#"] { text = text.replacingOccurrences(of: mark, with: "") }
         let lines = text.components(separatedBy: .newlines).map { line -> String in
             var line = line.trimmingCharacters(in: .whitespaces)
             for bullet in ["- ", "• ", "* "] where line.hasPrefix(bullet) { line.removeFirst(bullet.count) }
-            return line
+            // "1. " or "2) " starting a line of a list.
+            let digits = line.prefix { $0.isNumber }
+            if !digits.isEmpty, digits.count <= 2, line.dropFirst(digits.count).hasPrefix(". ") || line.dropFirst(digits.count).hasPrefix(") ") {
+                line.removeFirst(digits.count + 2)
+            }
+            // Markdown emphasis and headings, spoken aloud by the voice coach otherwise.
+            for mark in ["**", "__", "*", "`", "#"] { line = line.replacingOccurrences(of: mark, with: "") }
+            return line.trimmingCharacters(in: .whitespaces)
         }.filter { !$0.isEmpty }
         text = lines.joined(separator: " ").split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
         guard text.count > limit, limit > 1 else { return text }

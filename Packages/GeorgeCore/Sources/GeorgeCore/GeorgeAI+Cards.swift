@@ -116,11 +116,11 @@ extension GeorgeAI {
             if !workoutKinds.contains(kindText) { problems.append("workout_type: \"\(kindText)\" isn't one of George's kinds.") }
             let saveAs = SaveAs(rawValue: GeorgeAI.text(input, "save_as") ?? "")
             if saveAs == nil { problems.append("save_as: write today_only, new_template or replace_template.") }
-            let replaces = GeorgeAI.text(input, "replaces_workout_key")
+            let replaces = GeorgeAI.text(input, "replaces_workout_key").map(GeorgeAI.cell)
             if saveAs == .replaceTemplate, replaces == nil {
                 problems.append("replaces_workout_key: replace_template needs the template's workout_key.")
             }
-            let schedule = GeorgeAI.text(input, "schedule")
+            let schedule = GeorgeAI.text(input, "schedule").map(GeorgeAI.cell)
             if let schedule, ProgramCSV.weekdays(from: schedule).isEmpty {
                 problems.append("schedule: write weekdays like \"Mon;Thu\".")
             }
@@ -160,7 +160,7 @@ extension GeorgeAI {
                         problems.append("\(path).weight_kg: 0 to 1000 kg.")
                     }
                     exercises.append(Exercise(
-                        exerciseID: GeorgeAI.text(json, "exercise_id"), name: name, sets: sets, reps: reps,
+                        exerciseID: GeorgeAI.exerciseID(json), name: name, sets: sets, reps: reps,
                         weightKg: weight.flatMap { $0 > 0 ? $0 : nil }, durationSeconds: json["duration_s"]?.intValue,
                         restSeconds: json["rest_s"]?.intValue, rir: rir, perSide: json["per_side"]?.boolValue ?? false,
                         setType: setType ?? .working, muscles: muscles.filter(muscleNames.contains),
@@ -176,9 +176,16 @@ extension GeorgeAI {
             guard problems.isEmpty, let saveAs else { return .failure(InputProblems(problems)) }
             return .success(WorkoutDraft(
                 title: title, purpose: GeorgeAI.text(input, "purpose").map(GeorgeAI.cell), kind: WorkoutKind(kindText), saveAs: saveAs,
-                replacesWorkoutKey: saveAs == .replaceTemplate ? replaces : nil, program: GeorgeAI.text(input, "program").map(GeorgeAI.cell),
+                replacesWorkoutKey: saveAs == .replaceTemplate ? replaces : nil, program: programName(GeorgeAI.text(input, "program")),
                 schedule: schedule, notes: GeorgeAI.text(input, "notes").map(GeorgeAI.cell), blocks: blocks
             ))
+        }
+
+        /// The program cell: one line, and never starting with "#" – the importer skips such a row as a comment.
+        static func programName(_ raw: String?) -> String? {
+            guard let raw else { return nil }
+            let name = String(GeorgeAI.cell(raw).drop { $0 == "#" }).trimmingCharacters(in: .whitespaces)
+            return name.isEmpty ? nil : name
         }
 
         /// The columns the rendered CSV uses (a subset of George program CSV v2).
@@ -208,7 +215,7 @@ extension GeorgeAI {
                         "section": GeorgeAI.cell(block.section ?? ""),
                         "group": letter,
                         "exercise": GeorgeAI.cell(exercise.name),
-                        "exercise_id": exercise.exerciseID ?? "",
+                        "exercise_id": GeorgeAI.cell(exercise.exerciseID ?? ""),
                         "set_type": exercise.setType == .working ? "" : exercise.setType.rawValue,
                         "sets": String(exercise.sets),
                         "reps": exercise.reps ?? "",
@@ -226,12 +233,12 @@ extension GeorgeAI {
                         cells["rest_after_round"] = block.restAfterRoundSeconds.map(GeorgeAI.timeCell) ?? ""
                     }
                     if first {
-                        cells["program"] = GeorgeAI.cell(program ?? defaultProgramName)
+                        cells["program"] = Self.programName(program) ?? defaultProgramName
                         cells["workout"] = GeorgeAI.cell(title)
                         cells["workout_subtitle"] = GeorgeAI.cell(purpose ?? "")
                         cells["workout_type"] = kind.rawValue
-                        cells["workout_key"] = replacesWorkoutKey ?? ""
-                        cells["schedule"] = schedule ?? ""
+                        cells["workout_key"] = GeorgeAI.cell(replacesWorkoutKey ?? "")
+                        cells["schedule"] = GeorgeAI.cell(schedule ?? "")
                         cells["workout_notes"] = GeorgeAI.cell(notes ?? "")
                     }
                     rows.append(Self.header.map { cells[$0] ?? "" })
@@ -316,7 +323,7 @@ extension GeorgeAI {
             }
             func lines(_ key: String) -> [String] { GeorgeAI.texts(input, key).map(GeorgeAI.cell) }
             return .success(Tutorial(
-                exerciseID: GeorgeAI.text(input, "exercise_id"), name: name, setup: lines("setup"), steps: steps, cues: lines("cues"),
+                exerciseID: GeorgeAI.exerciseID(input), name: name, setup: lines("setup"), steps: steps, cues: lines("cues"),
                 mistakes: lines("mistakes"), breathing: GeorgeAI.text(input, "breathing").map(GeorgeAI.cell),
                 regressions: lines("regressions"), progressions: lines("progressions"), safety: lines("safety"), muscles: muscles,
                 videoSearchQuery: GeorgeAI.text(input, "video_search_query").map(GeorgeAI.cell)
@@ -390,7 +397,7 @@ extension GeorgeAI {
                 return .failure(InputProblems("Change at least one of weight_kg, reps or rest_s."))
             }
             let reason = String(GeorgeAI.cell(GeorgeAI.text(input, "reason") ?? "").prefix(maxReasonLength))
-            return .success(SetChange(exerciseID: GeorgeAI.text(input, "exercise_id"), exercise: exercise, setNumbers: numbers,
+            return .success(SetChange(exerciseID: GeorgeAI.exerciseID(input), exercise: exercise, setNumbers: numbers,
                                       weightKg: weight, reps: reps, restSeconds: rest, reason: reason))
         }
 
@@ -464,7 +471,7 @@ extension GeorgeAI {
             }
             let next = (input["next_time"]?.arrayValue ?? []).compactMap { json -> NextTime? in
                 guard let exercise = GeorgeAI.text(json, "exercise"), let change = GeorgeAI.text(json, "change") else { return nil }
-                return NextTime(exercise: GeorgeAI.cell(exercise), exerciseID: GeorgeAI.text(json, "exercise_id"), change: GeorgeAI.cell(change))
+                return NextTime(exercise: GeorgeAI.cell(exercise), exerciseID: GeorgeAI.exerciseID(json), change: GeorgeAI.cell(change))
             }
             return .success(Review(headline: String(headline.prefix(maxHeadlineLength)),
                                    wins: GeorgeAI.texts(input, "wins", limit: 5).map(GeorgeAI.cell),

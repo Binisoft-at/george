@@ -57,7 +57,7 @@ extension GeorgeAI {
             let band = item.usesBand(workoutKind: session.kind)
             var members = [
                 AIJSON.Member("name", .string(item.name)),
-                AIJSON.Member("exercise_id", .string(item.exerciseKey)),
+                AIJSON.Member("exercise_id", exerciseIDJSON(item.exerciseKey)),
                 AIJSON.Member("sets", .array(item.sets.compactMap { setText($0, mode: item.mode, band: band) }.map { .string($0) })),
             ]
             if item.perSide { members.append(AIJSON.Member("per_side", true)) }
@@ -177,7 +177,7 @@ extension GeorgeAI {
             }
         var members = [
             AIJSON.Member("exercise", .string(name)),
-            AIJSON.Member("exercise_id", .string(key)),
+            AIJSON.Member("exercise_id", exerciseIDJSON(key)),
             AIJSON.Member("weeks", .number(Double(query.weeks))),
             AIJSON.Member("best_for_reps", .array(best)),
             AIJSON.Member("history", .array(Array(points))),
@@ -202,7 +202,9 @@ extension GeorgeAI {
 
     // MARK: get_training_summary
 
-    /// Hard sets per muscle against the usual week, from George's muscle engine.
+    /// Hard sets per muscle against the usual week, from George's muscle engine. Built from George's
+    /// own workouts; a load that counts other sports from Apple Health ("Count other sports") goes in
+    /// as `HealthDerived` (`trainingSummaryResult(healthLoad:)`).
     public struct MuscleLoad: Sendable {
         public var whole: LoadPoint?
         public var muscles: [(group: MuscleGroup, point: LoadPoint)]
@@ -214,21 +216,26 @@ extension GeorgeAI {
     }
 
     /// `get_training_summary`. By week: `StatsEngine.weekly` (pass the streak's `trainingDays` so
-    /// days match the streak) against `weekGoal`; by muscle: `load`; by workout: the sessions by title.
+    /// days match the streak – days from Apple Health count only with Health sharing on) against
+    /// `weekGoal`; by muscle: `healthLoad` with Health sharing on, else `load` (George's workouts
+    /// only); by workout: the sessions by title. Weeks are `calendar`'s.
     public static func trainingSummaryResult(_ query: TrainingSummaryQuery, sessions: [SessionRecord], weekGoal: Int? = nil,
-                                             load: MuscleLoad? = nil, trainingDays: [ActivityEntry]? = nil, now: Date = Date(),
+                                             load: MuscleLoad? = nil, healthLoad: HealthDerived<MuscleLoad>? = nil,
+                                             trainingDays: [ActivityEntry]? = nil, sharing: Sharing = .none, now: Date = Date(),
                                              calendar: Calendar = .training(), timeZone: TimeZone = .current) -> AIJSON {
         let performed = sessions.filter(\.isCompleted)
+        let load = healthLoad?.value(sharing) ?? load
         let head = [AIJSON.Member("group_by", .string(query.groupBy.rawValue)), AIJSON.Member("weeks", .number(Double(query.weeks)))]
         switch query.groupBy {
         case .week:
-            let weeks = StatsEngine.weekly(performed, calendar: calendar, weeks: query.weeks, now: now, trainingDays: trainingDays)
+            let days = trainingDays.map { shareable($0, sharing: sharing) }
+            let weeks = StatsEngine.weekly(performed, calendar: calendar, weeks: query.weeks, now: now, trainingDays: days)
             let rows = weeks.reversed().map { week -> AIJSON in
                 let end = calendar.addingWeeks(1, to: week.weekStart)
                 let cardio = performed.filter { $0.kind == .cardio && $0.date >= week.weekStart && $0.date < end }
                     .reduce(0) { $0 + $1.durationSeconds / 60 }
                 return .object([
-                    AIJSON.Member("week_of", .string(ExchangeDate.day(week.weekStart, timeZone: timeZone))),
+                    AIJSON.Member("week_of", .string(ExchangeDate.day(week.weekStart, timeZone: calendar.timeZone))),
                     AIJSON.Member("sessions", .number(Double(week.sessions))),
                     AIJSON.Member("workout_days", .number(Double(week.effectiveDays))),
                     AIJSON.Member("goal_days", weekGoal.map { .number(Double($0)) } ?? .null),
@@ -255,11 +262,18 @@ extension GeorgeAI {
             let recent = performed.filter { $0.date >= since }
             let groups = Dictionary(grouping: recent, by: \.title)
             let lastDay: ([SessionRecord]) -> Date = { list in list.map(\.date).max() ?? .distantPast }
-            let rows = groups.sorted { lastDay($0.value) > lastDay($1.value) }.map { title, list in
+            let rows = groups.sorted { a, b in
+                lastDay(a.value) != lastDay(b.value) ? lastDay(a.value) > lastDay(b.value) : a.key < b.key
+            }.map { title, list in
                 workoutRow(title, list, timeZone: timeZone)
             }
             return fitting(head: head, key: "workouts", rows: rows)
         }
+    }
+
+    /// Training days the AI may count: George's own, and Apple Health's only with Health sharing on.
+    public static func shareable(_ days: [ActivityEntry], sharing: Sharing) -> [ActivityEntry] {
+        sharing.healthValues ? days : days.filter { $0.source == .george }
     }
 
     static func workoutRow(_ title: String, _ list: [SessionRecord], timeZone: TimeZone) -> AIJSON {
@@ -292,11 +306,11 @@ extension GeorgeAI {
     public static func fitnessScoreResult(full: HealthDerived<AIJSON>?, georgeOnly: AIJSON?, sharing: Sharing) -> AIJSON {
         if let full = full?.value(sharing) { return capped(full) }
         guard let georgeOnly else { return unavailable("George has no fitness score yet – it needs a few weeks of workouts.") }
-        guard case .object(var members) = georgeOnly else { return capped(georgeOnly) }
-        members.append(AIJSON.Member("scope", "george_only"))
+        guard georgeOnly.isObject else { return capped(georgeOnly) }
         let reason = sharing.healthValues ? "No Apple Health values yet" : "Apple Health values aren't shared with George AI"
-        members.append(AIJSON.Member("note", .string("\(reason): strength and consistency only.")))
-        return capped(.object(members))
+        // `setting`, not appending: the summary may name its scope itself, and a key appears once.
+        return capped(georgeOnly.setting("scope", to: "george_only")
+            .setting("note", to: .string("\(reason): strength and consistency only.")))
     }
 
     /// `get_recovery`: George's energy check-ins on `days`, and – only with Health sharing – the body
@@ -328,7 +342,8 @@ extension GeorgeAI {
         return capped(summary)
     }
 
-    /// `get_goals`: George's goal and the week's workout days; Thalia's goals only with "Share Thalia goals".
+    /// `get_goals`: George's goal and the week's workout days (`done` counted from `shareable` days);
+    /// Thalia's goals only with "Share Thalia goals".
     public static func goalsResult(profile: TrainingProfile?, weekGoal: (goal: Int, done: Int)?, thalia: AIJSON?,
                                    sharing: Sharing) -> AIJSON {
         var members: [AIJSON.Member] = []

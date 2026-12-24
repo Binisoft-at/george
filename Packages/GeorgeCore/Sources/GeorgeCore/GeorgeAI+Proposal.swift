@@ -187,7 +187,9 @@ extension GeorgeAI {
 
     /// `propose_workout`: checks the JSON, renders it as George program CSV v2 and runs it through
     /// `ProgramCSV.parse` – and, with the programs that exist, `ImportPlanner.plan` – so the card shows
-    /// the importer's own preview. `catalog` checks exercise ids and names.
+    /// the importer's own preview (not for today_only: that one is started, not imported). `catalog`
+    /// checks exercise ids and names; pass `existing` so a new template gets a free name and a
+    /// replaced one is found in the right program.
     public static func proposeWorkout(_ input: AIJSON, id: String, toolUseID: String, catalog: ExerciseCatalog? = nil,
                                       existing: [ExistingProgram]? = nil,
                                       sessions: [ExistingPlannedSession] = []) -> ProposalOutcome {
@@ -215,13 +217,19 @@ extension GeorgeAI {
             switch draft.saveAs {
             case .replaceTemplate:
                 let key = draft.replacesWorkoutKey ?? ""
-                if let (program, template) = templateMatching(key: key, in: existing) {
-                    if draft.program == nil { draft.program = program.name }
+                switch templateMatching(key: key, program: draft.program, in: existing) {
+                case .found(let program, let template):
+                    // The importer finds the program by name: always the replaced template's own.
+                    draft.program = program.name
                     if template.content?.plan != nil {
                         warnings.append("“\(template.name)” has week versions – Add replaces them with this one workout.")
                     }
-                } else {
-                    problems.append("replaces_workout_key: \"\(key)\" matches no template – check the key, or use new_template.")
+                case .none:
+                    let place = draft.program.map { " in “\($0)”" } ?? ""
+                    problems.append("replaces_workout_key: \"\(key)\" matches no template\(place) – check the key, or use new_template.")
+                case .several(let programs):
+                    problems.append("replaces_workout_key: \"\(key)\" is in several programs (\(programs.joined(separator: ", "))) – "
+                                    + "set program to the one you mean.")
                 }
             case .newTemplate:
                 let programName = draft.program ?? defaultProgramName
@@ -251,8 +259,9 @@ extension GeorgeAI {
         }
         problems += result.errors.map(path)
         warnings += result.warnings.map(path)
+        // A today-only workout is started, not imported: no template plan to preview.
         var plan: ImportPlan?
-        if let existing {
+        if let existing, draft.saveAs != .todayOnly {
             let made = ImportPlanner.plan(result, existing: existing, sessions: sessions)
             let known = Set(result.errors + result.warnings)
             problems += made.errors.filter { !known.contains($0) }.map(path)
@@ -279,19 +288,38 @@ extension GeorgeAI {
                                importPlan: plan)
     }
 
-    /// The program and template a workout key names: the program plan's key, or a template id.
-    static func templateMatching(key: String, in programs: [ExistingProgram]) -> (ExistingProgram, ExistingTemplate)? {
+    /// What a workout key names among the programs.
+    enum TemplateMatch {
+        case found(ExistingProgram, ExistingTemplate)
+        case none
+        /// Keys are unique only inside a program ("A", "B" in every plan): the programs that have it.
+        case several([String])
+    }
+
+    /// The template a workout key names – the program plan's key, or a template id – in `program`
+    /// when the model named one; else in the one program that has it (an active one before archived
+    /// ones), never a guess between several.
+    static func templateMatching(key: String, program name: String? = nil, in programs: [ExistingProgram]) -> TemplateMatch {
         let trimmed = key.trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else { return nil }
+        guard !trimmed.isEmpty else { return .none }
+        let id = UUID(uuidString: trimmed)
+        var matches: [(ExistingProgram, ExistingTemplate)] = []
         for program in programs {
-            if let id = program.plan?.templateKeys[trimmed], let template = program.templates.first(where: { $0.id == id }) {
-                return (program, template)
-            }
-            if let id = UUID(uuidString: trimmed), let template = program.templates.first(where: { $0.id == id }) {
-                return (program, template)
+            if let name, program.name.caseInsensitiveCompare(name) != .orderedSame { continue }
+            let templateID = program.plan?.templateKeys[trimmed] ?? id
+            if let templateID, let template = program.templates.first(where: { $0.id == templateID }) {
+                matches.append((program, template))
             }
         }
-        return nil
+        if matches.count > 1 {
+            let active = matches.filter { !$0.0.isArchived }
+            if !active.isEmpty { matches = active }
+        }
+        switch matches.count {
+        case 0: return .none
+        case 1: return .found(matches[0].0, matches[0].1)
+        default: return .several(matches.map(\.0.name))
+        }
     }
 
     static func count(_ value: Int, _ noun: String) -> String {
@@ -320,6 +348,17 @@ extension GeorgeAI {
         var problems = result.errors.map(\.text)
         var warnings = result.warnings.map(\.text)
         if !result.isV2 { problems.append("Line 1: start the file with \(ProgramCSV.v2Marker).") }
+        // The importer finds the program to update by the CSV's program_key, never by this field:
+        // the two must agree, or Add would make a second program.
+        let replacesKey = text(input, "replaces_program_key")
+        if let replacesKey, let program = result.programs.first {
+            if program.key != replacesKey {
+                problems.append("replaces_program_key is \"\(replacesKey)\", but the CSV's program_key is \"\(program.key ?? "")\" – "
+                                + "George finds the program by program_key: write the same key in the program row.")
+            } else if let existing, !existing.contains(where: { $0.plan?.key == replacesKey || $0.id.uuidString == replacesKey }) {
+                problems.append("replaces_program_key: \"\(replacesKey)\" matches no program – use null for a new program.")
+            }
+        }
         var plan: ImportPlan?
         if let existing {
             let made = ImportPlanner.plan(result, existing: existing, sessions: sessions)
@@ -333,7 +372,7 @@ extension GeorgeAI {
             return .failed(["The CSV has no workouts with exercises."])
         }
         if result.programs.count > 1 { warnings.append("The CSV names \(result.programs.count) programs – one per call works best.") }
-        let card = ProgramCard(title: title, csv: csv, replacesProgramKey: text(input, "replaces_program_key"),
+        let card = ProgramCard(title: title, csv: csv, replacesProgramKey: replacesKey,
                                workoutCount: program.workouts.count, weeks: program.plan?.weekCount)
         var parts = [program.name, count(program.workouts.count, "workout")]
         if let weeks = program.plan?.weekCount { parts.append(count(weeks, "week")) }
@@ -370,7 +409,7 @@ extension GeorgeAI {
     /// `propose_memory_note`: a note for "What George remembers" (one that is already there is a problem).
     public static func proposeMemoryNote(_ input: AIJSON, id: String, toolUseID: String, now: Date = Date(),
                                          remembered: [MemoryNote] = [], timeZone: TimeZone = .current) -> ProposalOutcome {
-        switch MemoryNote.parse(from: input, now: now) {
+        switch MemoryNote.parse(from: input, now: now, timeZone: timeZone) {
         case .failure(let problems):
             return .failed(problems.problems)
         case .success(let note):

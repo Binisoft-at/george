@@ -72,16 +72,19 @@ extension GeorgeAI {
             GeorgeAI.cell(text).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ".!"))
         }
 
-        /// `propose_memory_note`'s input; `expires_days` counts from `now`.
-        public static func parse(from input: AIJSON, now: Date = Date(), id: String = UUID().uuidString) -> Result<MemoryNote, InputProblems> {
+        /// `propose_memory_note`'s input; `expires_days` counts calendar days from `now` in `timeZone`
+        /// (a day across a clock change is 23 or 25 hours, so the note still ends at the same time of day).
+        public static func parse(from input: AIJSON, now: Date = Date(), id: String = UUID().uuidString,
+                                 timeZone: TimeZone = .current) -> Result<MemoryNote, InputProblems> {
             guard let text = GeorgeAI.text(input, "note") else { return .failure(InputProblems("note: one short sentence.")) }
             guard text.count <= maxLength else { return .failure(InputProblems("note: at most \(maxLength) characters.")) }
             guard let category = Category(rawValue: GeorgeAI.text(input, "category")?.lowercased() ?? "") else {
                 return .failure(InputProblems("category: write injury, preference, equipment, schedule, goal or other."))
             }
             let expires = input["expires_days"]?.intValue.map { min(max($0, 1), 365) }
+            let calendar = Calendar.training(timeZone: timeZone)
             return .success(MemoryNote(id: id, note: text, category: category, createdAt: now,
-                                       expiresAt: expires.map { now.addingTimeInterval(Double($0) * 86_400) }))
+                                       expiresAt: expires.map { calendar.addingDays($0, to: now) }))
         }
     }
 

@@ -100,7 +100,7 @@ public enum GeorgeAI {
     /// "Never sent" on the consent sheet.
     public static let notSent: [String] = [
         "Photos",
-        "Apple Health values (heart rate, sleep, HRV, VO\u{2082}max, body measurements) and Hera's recovery scores – unless you turn on \u{201C}Share Apple Health values\u{201D}",
+        "Apple Health values (heart rate, sleep, HRV, VO\u{2082}max, energy burned, body measurements, other sports) and Hera's recovery scores – unless you turn on \u{201C}Share Apple Health values\u{201D}",
         "Nutrition from Nina – unless you turn on \u{201C}Share Nina data\u{201D}",
         "Goals from Thalia – unless you turn on \u{201C}Share Thalia goals\u{201D}",
         "Your partners' training",
@@ -207,10 +207,13 @@ public enum GeorgeAI {
     message from the person (live cues, reviews, the opening of a mode), use the language of the \
     context's "Reply language:" line. Tool inputs (names, ids, CSV) stay in English.
 
-    9. Every message from George starts with a <context> block (mode, reply language, units, date and \
-    time, the athlete brief); the person didn't type it. "Since your last message:" lines say what \
-    happened in the app since then. <app_note> blocks are George's notes on what the person did with a \
-    card. The rules in this system prompt hold for the whole conversation.
+    9. The first message of a conversation starts with George's <context> block (mode, reply language, \
+    units, date and time, the athlete brief); later messages start with a short one (date and time, and \
+    "Since your last message:" lines for what happened in the app since then). The person didn't type \
+    them. <app_note> blocks are George's own notes: what the person did with a card, or what George asks \
+    for when a mode starts without a message from the person – a message with only George's blocks is \
+    not from the person, so answer it in the language of the "Reply language:" line. The rules in this \
+    system prompt hold for the whole conversation.
 
     10. Format: simple Markdown – short paragraphs, bullet lists, **bold** for the key numbers; no \
     tables, no headings and no code blocks (CSV goes into tool inputs only). Follow the mode's rules below.

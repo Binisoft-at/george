@@ -11,10 +11,9 @@ import BinisoftKitCore
 // read-only with "Continue in a new chat", which starts from `carryOver()`.
 
 extension GeorgeAI {
-    /// The hash of the system prompt and the tools a chat was started under.
-    public static var promptFingerprint: String {
-        fingerprint(system: system, tools: toolSpecs)
-    }
+    /// The hash of the system prompt and the tools a chat was started under. Worked out once: the
+    /// chat list asks every chat whether it is read-only.
+    public static let promptFingerprint: String = fingerprint(system: system, tools: toolSpecs)
 
     /// FNV-1a over the system blocks and every tool's name, description and schema.
     public static func fingerprint(system: [String], tools: [AIToolSpec]) -> String {
@@ -105,11 +104,14 @@ extension GeorgeAI {
             updatedAt = date
         }
 
-        /// Keeps a proposal and its card's place.
+        /// Keeps a proposal and its card's place (a proposal with the same id replaces it in place).
         public mutating func addProposal(_ proposal: Proposal, at date: Date = Date()) {
-            proposals.removeAll { $0.id == proposal.id }
-            proposals.append(proposal)
-            items.append(.proposal(proposal.id))
+            if let index = proposals.firstIndex(where: { $0.id == proposal.id }) {
+                proposals[index] = proposal
+            } else {
+                proposals.append(proposal)
+            }
+            if !items.contains(.proposal(proposal.id)) { items.append(.proposal(proposal.id)) }
             updatedAt = date
         }
 
@@ -191,6 +193,16 @@ extension GeorgeAI {
         public var updatedAt: Date
         public var isReadOnly: Bool
         public var pendingCards: Int
+
+        /// For the app's chat list kept on disk and its previews; `Chat.summary` makes the real one.
+        public init(id: UUID, route: Route, title: String, updatedAt: Date, isReadOnly: Bool = false, pendingCards: Int = 0) {
+            self.id = id
+            self.route = route
+            self.title = title
+            self.updatedAt = updatedAt
+            self.isReadOnly = isReadOnly
+            self.pendingCards = pendingCards
+        }
     }
 
     /// The chat file's encoder: stable key order, so an unchanged chat writes the same bytes.

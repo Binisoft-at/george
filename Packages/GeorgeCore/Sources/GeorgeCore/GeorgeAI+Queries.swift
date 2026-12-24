@@ -30,6 +30,21 @@ extension GeorgeAI {
         return value
     }
 
+    /// An exercise id from a tool input: one line; nil when missing, null or George's own name key
+    /// ("name:goblet squat", an exercise without an id) – that one is no id the library knows.
+    static func exerciseID(_ input: AIJSON, _ key: String = "exercise_id") -> String? {
+        guard let id = text(input, key).map(cell), !id.isEmpty, !id.lowercased().hasPrefix(nameKeyPrefix) else { return nil }
+        return id
+    }
+
+    /// An exercise key as tool answers write its exercise_id: null for a name key (`WorkoutItem.exerciseKey`).
+    static func exerciseIDJSON(_ key: String) -> AIJSON {
+        key.isEmpty || key.hasPrefix(nameKeyPrefix) ? .null : .string(key)
+    }
+
+    /// How `WorkoutItem.exerciseKey` starts for an exercise without an id.
+    static let nameKeyPrefix = "name:"
+
     /// The texts of an array value, trimmed, empty ones left out.
     static func texts(_ input: AIJSON, _ key: String, limit: Int = 12) -> [String] {
         (input[key]?.arrayValue ?? []).compactMap { $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -209,9 +224,31 @@ extension GeorgeAI {
                                                                       in: 1...maxSearchResults)))
         }
 
-        /// Runs the search in George's library.
+        /// Runs the search in George's library (equipment as the library writes it, see `equipment(in:)`).
         public func run(in catalog: ExerciseCatalog) -> [LibraryExercise] {
-            catalog.search(query, kind: kind, muscle: muscle, equipment: equipment, limit: limit)
+            catalog.search(query, kind: kind, muscle: muscle, equipment: equipment.map { Self.equipment($0, in: catalog) },
+                           limit: limit)
+        }
+
+        /// The library's word for the equipment the model wrote: "dumbbells" → "dumbbell",
+        /// "kettlebell" → "kettlebells", "bodyweight" → "body only", "ez bar" → "e-z curl bar". The
+        /// library filters by its exact word, so anything else would find nothing.
+        static func equipment(_ raw: String, in catalog: ExerciseCatalog) -> String {
+            func folded(_ text: String) -> String {
+                text.lowercased().filter { $0.isLetter }
+            }
+            let wanted = folded(raw)
+            let synonyms: [String: String] = ["bodyweight": "body only", "none": "body only", "noequipment": "body only",
+                                              "band": "bands", "resistanceband": "bands", "resistancebands": "bands",
+                                              "ezbar": "e-z curl bar", "ezcurlbar": "e-z curl bar", "cables": "cable",
+                                              "machines": "machine", "foamroller": "foam roll", "swissball": "exercise ball",
+                                              "stabilityball": "exercise ball"]
+            let known = catalog.allEquipment
+            if let exact = known.first(where: { folded($0) == wanted }) { return exact }
+            if let synonym = synonyms[wanted], known.contains(synonym) { return synonym }
+            // One more or one less "s" ("dumbbells", "kettlebell").
+            if let plural = known.first(where: { folded($0) == wanted + "s" || folded($0) + "s" == wanted }) { return plural }
+            return raw
         }
     }
 
