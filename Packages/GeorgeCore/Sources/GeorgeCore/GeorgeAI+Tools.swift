@@ -59,7 +59,8 @@ extension GeorgeAI {
             """
             Call this when recovery, readiness, energy, sleep or stress matter (days 1–14, default 7): \
             energy check-ins from George and, only when they share Apple Health values, today's body \
-            signals (HRV, resting heart rate, sleep) and Hera's day scores and mood. Missing parts say \
+            signals (HRV, resting heart rate, sleep) and Hera's day scores and mood, each day's strain \
+            target range and whether Hera marks today as a rest, sick or travel day. Missing parts say \
             available false with the reason.
             """
         case .getNutrition:

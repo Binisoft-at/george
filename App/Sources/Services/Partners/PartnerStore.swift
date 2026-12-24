@@ -87,9 +87,11 @@ final class PartnerStore {
     /// The circles as the last snapshot showed them (what news are compared with).
     @ObservationIgnored var previous: [String: PartnerCircleContent] = [:]
     @ObservationIgnored private var reportedProblem = false
+    /// The George-only score partners were last given (`shareableScore`): a new one is published soon after.
+    @ObservationIgnored private var sharedScore: Int?
 
     /// George's support address for reports (App Review 1.2). Nil: the report goes to a mail the
-    /// person addresses (the address is on George's App Store page) – see HOOKUPS-partners-app.md.
+    /// person addresses (the address is on George's App Store page). Kept nil until the owner names one.
     static let supportAddress: String? = nil
 
     init(store: GeorgeStore, scores: FitnessScoreModel, demo: Bool = false) {
@@ -135,6 +137,8 @@ final class PartnerStore {
             self.schedulePublish(full: false, after: .seconds(6))
         }
         observeStore()
+        sharedScore = shareableScore
+        observeScore()
         observeNotifications()
     }
 
@@ -566,11 +570,10 @@ final class PartnerStore {
         let settings = store.settings
         let breaks = Set(((try? store.context.fetch(FetchDescriptor<ExcusedWeek>())) ?? []).map(\.weekStart))
         var shownScores: [PartnerScore] = []
-        // Only the George-only score, and only when nothing from Apple Health or Hera went into it –
-        // the number this user sees themselves (`georgeOnlyScore`, the shown one).
-        if let result = scores.georgeOnly, result.mayLeaveDevice, let value = scores.georgeOnlyScore {
+        if let value = shareableScore {
             shownScores.append(PartnerScore(basis: .georgeOnly, day: now, value: value))
         }
+        sharedScore = shareableScore
         return PartnerSummary.Input(sessions: sessions, streak: settings.streakConfig, minimumMinutes: Double(settings.minimumMinutes),
                                     rescueMinutes: Double(settings.rescueMinutes), breakWeeks: breaks, scores: shownScores)
     }
@@ -587,6 +590,32 @@ final class PartnerStore {
             Task { @MainActor [weak self] in
                 self?.schedulePublish(full: false)
                 self?.observeStore()
+            }
+        }
+    }
+
+    /// Only the George-only score, and only when nothing from Apple Health or Hera went into it – the number this
+    /// user sees themselves (`georgeOnlyScore`, the shown one). Nil otherwise: then partners get no score.
+    private var shareableScore: Int? {
+        guard let result = scores.georgeOnly, result.mayLeaveDevice else { return nil }
+        return scores.georgeOnlyScore
+    }
+
+    /// The score is computed a few seconds after a change (and again when Health or a sister file moves), so a
+    /// publish after a workout may have gone out before it: a new George-only score is published on its own,
+    /// debounced with every other publish. Never anything Health-derived (`shareableScore`).
+    private func observeScore() {
+        withObservationTracking {
+            _ = shareableScore
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                let score = self.shareableScore
+                if score != self.sharedScore {
+                    self.sharedScore = score
+                    self.schedulePublish(full: false, after: .seconds(5))
+                }
+                self.observeScore()
             }
         }
     }

@@ -2,11 +2,12 @@ import SwiftUI
 import SwiftData
 import GeorgeCore
 
-/// The Progress tab: four cards – Muscles, Training, Streak, Energy – each with one figure, one line
-/// and a small picture, and the muscular load below. A card pushes its full screen (with Back and
-/// its own title and controls); nothing here is a control of its own.
+/// The Progress tab: five cards – Muscles, Training, Streak, Energy, Fitness Score – each with one
+/// figure, one line and a small picture, and the muscular load below. A card pushes its full screen
+/// (with Back and its own title and controls); nothing here is a control of its own.
 struct ProgressOverview: View {
     @Environment(GeorgeStore.self) private var store
+    @Environment(Router.self) private var router
     /// 700 pt or wider (iPad): the cards in two columns.
     @State private var isWide = false
 
@@ -21,6 +22,7 @@ struct ProgressOverview: View {
                     TrainingGlanceCard().reveal(1)
                     StreakGlanceCard().reveal(2)
                     EnergyGlanceCard().reveal(3)
+                    FitnessScoreCard(onOpen: { router.show(.fitness) }).reveal(3)
                 }
                 MuscularLoadCard().reveal(3)
             }

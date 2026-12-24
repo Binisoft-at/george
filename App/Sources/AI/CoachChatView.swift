@@ -562,6 +562,8 @@ private struct CoachComposer: View {
                 .lineLimit(1...5)
                 .textFieldStyle(.plain)
                 .focused(focus)
+                // ⌘↩ below sends: the Workout menu's ⌘↩ gives way while this field has focus.
+                .focusedValue(\.coachComposerFocused, true)
                 .disabled(isDisabled)
                 .onSubmit { send() }
                 .padding(.horizontal, Space.s)

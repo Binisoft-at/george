@@ -70,6 +70,48 @@ public struct HeraScoresSummary: Equatable, Sendable {
     /// The newest day with anything.
     public var latest: HeraScoresFile.Day? { days.last }
 
+    /// A day's target range for Hera's strain score (whole numbers 0–100; on rest and sick days a light range from 0).
+    /// Health-derived, like the rest of Hera.
+    public struct StrainTarget: Equatable, Sendable {
+        /// "2026-12-23"
+        public var day: String
+        public var low: Int
+        public var high: Int
+
+        public init(day: String, low: Int, high: Int) {
+            self.day = day
+            self.low = low
+            self.high = high
+        }
+
+        /// The day's range, when Hera gives both ends (a low end above the high end is no range).
+        public init?(_ day: HeraScoresFile.Day) {
+            guard let low = day.strainLow, let high = day.strainHigh, low <= high else { return nil }
+            self.init(day: day.day, low: low, high: high)
+        }
+    }
+
+    /// The latest day's mode: rest, sick, travel or normal – nil when Hera doesn't say.
+    public var latestMode: HeraScoresMode? { latest?.mode }
+
+    /// The latest day's strain target range.
+    public var latestStrainTarget: StrainTarget? { latest.flatMap(StrainTarget.init) }
+
+    /// Today in Hera's file; nil when Hera has nothing for today yet.
+    public var todayInFile: HeraScoresFile.Day? { days.last { $0.day == today } }
+
+    /// Today's mode as the person set it in Hera; nil when Hera has no today or doesn't say.
+    public var todayMode: HeraScoresMode? { todayInFile?.mode }
+
+    /// Today's strain target range.
+    public var todayStrainTarget: StrainTarget? { todayInFile.flatMap(StrainTarget.init) }
+
+    /// Hera counts today as a rest or sick day (never from a stale file): coach light, never push.
+    public var isRestOrSickToday: Bool {
+        guard !isStale, let mode = todayMode else { return false }
+        return mode == .rest || mode == .sick
+    }
+
     /// No day in the window.
     public var isEmpty: Bool { days.isEmpty }
 
@@ -113,8 +155,9 @@ public struct HeraScoresSummary: Equatable, Sendable {
                                   sleepDays: averages.counts["sleep"] ?? 0, latestDay: latest?.day, isStale: isStale)
     }
 
-    /// For George AI's `get_recovery`, only behind the device-only Health switch: the latest day, the 7-day averages
-    /// and the days, marked Health-derived, rounded (scores whole, averages and mood to 0.1).
+    /// For George AI's `get_recovery` and the brief, only behind the device-only Health switch: the latest day, today
+    /// (its mode, strain target and whether it is a rest or sick day), the 7-day averages and the days, marked
+    /// Health-derived, rounded (scores whole, averages and mood to 0.1).
     public func aiSummary() -> AIJSON {
         var result: [String: AIJSON] = [
             "source": "hera",
@@ -123,8 +166,17 @@ public struct HeraScoresSummary: Equatable, Sendable {
             "stale": .bool(isStale),
             "days": .array(days.map(Self.json)),
             "scales": .string("Scores 0-100, higher is better; stress: lower is calmer; strain is the day's load. "
-                              + "Mood 1 (very low) to 5 (very good). sleep_min: minutes asleep in the night that ended that day."),
+                              + "Mood 1 (very low) to 5 (very good). sleep_min: minutes asleep in the night that ended that day. "
+                              + "strain_low to strain_high: Hera's target range for that day's strain. "
+                              + "mode: normal, rest, sick or travel, as the person set the day in Hera."),
         ]
+        var todayJSON: [String: AIJSON] = ["day": .string(today), "in_file": .bool(todayInFile != nil),
+                                           "rest_or_sick_day": .bool(isRestOrSickToday)]
+        if let todayMode { todayJSON["mode"] = .string(todayMode.rawValue) }
+        if let target = todayStrainTarget {
+            todayJSON["strain_target"] = ["low": .number(Double(target.low)), "high": .number(Double(target.high))]
+        }
+        result["today"] = .object(todayJSON)
         if let latest { result["latest"] = Self.json(latest) }
         let week = last7
         var averages: [String: AIJSON] = ["days": .number(Double(week.windowDays))]
@@ -146,6 +198,11 @@ public struct HeraScoresSummary: Equatable, Sendable {
         if let value = day.sleepMin { row["sleep_min"] = .number(Double(value)) }
         if let value = day.hrvMs { row["hrv_ms"] = .number(Double(value)) }
         if let value = day.restingHR { row["resting_hr"] = .number(Double(value)) }
+        if let target = StrainTarget(day) {
+            row["strain_low"] = .number(Double(target.low))
+            row["strain_high"] = .number(Double(target.high))
+        }
+        if let mode = day.mode { row["mode"] = .string(mode.rawValue) }
         return .object(row)
     }
 }

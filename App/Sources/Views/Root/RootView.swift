@@ -9,6 +9,8 @@ import WidgetKit
 /// Screens that list things (Mac sidebar items; pushed screens on iPhone/iPad).
 enum SidebarItem: Hashable {
     case today
+    /// George AI's coach chat (the Mac sidebar's "Coach"; iPhone and iPad open it as a sheet).
+    case coach
     case allSessions
     case planned
     case favorites
@@ -21,11 +23,15 @@ enum SidebarItem: Hashable {
     case muscles
     case energy
     case routines
+    /// The fitness score (Progress on iPhone/iPad; a dashboard on the Mac).
+    case fitness
+    /// Profile & Partners: the circles (Today on iPhone/iPad, from Settings or the Today card).
+    case partners
 
     /// Overview screens that fill the window on the Mac (no list + detail columns).
     var isDashboard: Bool {
         switch self {
-        case .today, .muscles, .stats, .energy, .streak: return true
+        case .today, .coach, .muscles, .stats, .energy, .streak, .fitness, .partners: return true
         default: return false
         }
     }
@@ -141,6 +147,8 @@ final class Router {
     var newTemplateProgramID: UUID?
     /// "New Empty Workout" made a moment ago: left without adding anything, it goes again.
     var draftSessionID: UUID?
+    /// Opens George AI's coach sheet (set in `GeorgeApp.init`): `show(.coach)` on iPhone and iPad.
+    @ObservationIgnored var presentCoach: (@MainActor () -> Void)?
 
     func request(_ request: Request) { pendingRequest = request }
 
@@ -225,6 +233,14 @@ final class Router {
         #else
         switch item {
         case .today: select(.today)
+        case .coach:
+            // iPhone and iPad: Today with the coach sheet on top (`GeorgeAIModel.present`) – one sheet at a time.
+            select(.today)
+            if closeRootSheets() {
+                afterDismiss { [weak self] in self?.presentCoach?() }
+            } else {
+                presentCoach?()
+            }
         case .allSessions: workoutsFilter = .all; select(.workouts)
         case .planned: workoutsFilter = .planned; select(.workouts)
         case .favorites: workoutsFilter = .favorites; select(.workouts)
@@ -233,10 +249,32 @@ final class Router {
         case .program: select(.plans, path: [.screen(item)])
         case .library: select(.search, path: [.screen(item)])
         // The full screen on top of the Progress overview, with Back to it.
-        case .stats, .streak, .muscles, .energy: select(.insights, path: [.screen(item)])
+        case .stats, .streak, .muscles, .energy, .fitness: select(.insights, path: [.screen(item)])
         case .routines: select(.plans, path: [.screen(item)])
+        case .partners: select(.today, path: [.screen(item)])
         }
         #endif
+    }
+
+    /// Partners (a circle's notification, an accepted invitation, Go → Partners). Sheets close first.
+    func showPartners() {
+        if closeRootSheets() {
+            afterDismiss { [weak self] in self?.show(.partners) }
+        } else {
+            show(.partners)
+        }
+    }
+
+    /// Closes Settings, Create, Import, New Program and a demo sheet; true when one was open (what comes next
+    /// waits for `afterDismiss`).
+    private func closeRootSheets() -> Bool {
+        let hadSheet = showSettings || showCreate || showImport || showNewProgram || demoSheet != nil
+        showSettings = false
+        showCreate = false
+        showImport = false
+        showNewProgram = false
+        demoSheet = nil
+        return hadSheet
     }
 
     private func select(_ tab: AppTab, path: [Route] = []) {
@@ -376,16 +414,19 @@ final class Router {
                     }
                 }
             }
-        case "live-drop", "live-swap":
+        case "live-drop", "live-swap", "live-ask", "live-ask-sheet":
+            // "live-ask": George's demo answer line above the coach bar; "live-ask-sheet": the Ask George sheet.
             if let template = store.suggestedTemplate(in: store.activeProgram) {
                 live.start(template: template)
                 let screen = launch.screen ?? ""
+                let requests = ["live-drop": "drop", "live-ask": "ask", "live-ask-sheet": "ask-sheet"]
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 1_400_000_000)
-                    live.demoSheetRequest = screen == "live-drop" ? "drop" : "swap"
+                    live.demoSheetRequest = requests[screen] ?? "swap"
                 }
             }
-        case "finish":
+        case "finish", "finish-review":
+            // "finish-review": the finish screen's George's review card writes the demo review by itself.
             // The finish screen for the last workout of the demo history.
             if let session = store.fetchSessions().filter({ $0.status.isPerformed }).max(by: { $0.date < $1.date }) {
                 let content = session.content
@@ -418,8 +459,18 @@ final class Router {
             show(.stats)
         case "streak":
             show(.streak)
+        case "fitness":
+            show(.fitness)
+        case "fitness-explain":
+            demoSheet = .fitnessExplain
+        case "fitness-card":
+            demoSheet = .fitnessCard
         case "routines":
             show(.routines)
+        case "partners":
+            show(.partners)
+        case "circle", "invite", "profile":
+            demoSheet = .partners(launch.screen ?? "partners")
         case "plan-week":
             demoSheet = .planWeek
         case "log-activity":
@@ -537,6 +588,7 @@ final class Router {
         case "welcome":
             showWelcome = true
         default:
+            // "coach", "coach-empty" and "ai-settings" open from `CoachChatPresenter` (George AI's demo model).
             break
         }
         if launch.startTour { startTour(at: launch.tourStep) }
@@ -556,10 +608,21 @@ struct StartTargetKey: FocusedValueKey {
     typealias Value = StartCommand
 }
 
+/// George AI's message field has focus: ⌘↩ sends the message there (`CoachChatView`), so the Workout
+/// menu's ⌘↩ steps aside – it never starts a workout from the chat.
+struct CoachComposerFocusKey: FocusedValueKey {
+    typealias Value = Bool
+}
+
 extension FocusedValues {
     var startTarget: StartCommand? {
         get { self[StartTargetKey.self] }
         set { self[StartTargetKey.self] = newValue }
+    }
+
+    var coachComposerFocused: Bool? {
+        get { self[CoachComposerFocusKey.self] }
+        set { self[CoachComposerFocusKey.self] = newValue }
     }
 }
 
@@ -572,6 +635,11 @@ enum DemoSheet: Identifiable, Hashable {
     case smartTrainer
     /// Every widget state side by side (`-DemoScreen widgets`, iPhone and iPad only).
     case widgetGallery
+    /// `-DemoScreen fitness-explain` and `fitness-card`.
+    case fitnessExplain
+    case fitnessCard
+    /// `-DemoScreen circle | invite | profile`: a partner screen of the demo circle.
+    case partners(String)
     var id: String {
         switch self {
         case .voice: return "voice"
@@ -579,6 +647,9 @@ enum DemoSheet: Identifiable, Hashable {
         case .widgetGallery: return "widgets"
         case .planWeek: return "plan-week"
         case .logActivity: return "log-activity"
+        case .fitnessExplain: return "fitness-explain"
+        case .fitnessCard: return "fitness-card"
+        case .partners(let screen): return "partners-\(screen)"
         case .share(let id): return "share-\(id)"
         case .shareCard(let id): return "card-\(id)"
         }
@@ -985,6 +1056,7 @@ struct RootPresentation: ViewModifier {
     @Environment(Router.self) private var router
     @Environment(LiveWorkoutController.self) private var live
     @Environment(ToastCenter.self) private var toasts
+    @Environment(PartnerStore.self) private var partners
     @AppStorage(Prefs.didOnboard) private var didOnboard = false
     @AppStorage(Prefs.welcomeVersion) private var welcomeVersion = 0
 
@@ -1050,6 +1122,13 @@ struct RootPresentation: ViewModifier {
                     NavigationStack { LogActivitySheet() }
                 case .smartTrainer:
                     NavigationStack { SmartTrainerView() }
+                case .fitnessExplain:
+                    NavigationStack { FitnessExplanationView() }
+                case .fitnessCard:
+                    FitnessScoreCardPreview()
+                case .partners(let screen):
+                    PartnersDemoView(screen: screen)
+                        .macSheet(width: 640, height: 760)
                 case .widgetGallery:
                     #if os(iOS)
                     WidgetGalleryView()
@@ -1066,6 +1145,8 @@ struct RootPresentation: ViewModifier {
                     .frame(minWidth: 520, minHeight: 620)
                     #endif
             }
+            // George AI's chat (Create → Build with George, Today, the coach card, demo screens).
+            .modifier(CoachChatPresenter())
             .sheet(isPresented: $router.showImport) {
                 NavigationStack { ImportView() }
             }
@@ -1143,6 +1224,13 @@ struct RootPresentation: ViewModifier {
                 guard let message else { return }
                 toasts.show(message, symbol: "iphone.and.arrow.forward")
                 live.handOverNotice = nil
+            }
+            // A tapped invite link: Partners opens the circle, or asks for a name first.
+            .onChange(of: partners.justJoined) { _, joined in
+                if joined != nil { router.showPartners() }
+            }
+            .onChange(of: partners.needsProfileForInvitation) { _, needs in
+                if needs { router.showPartners() }
             }
             .onOpenURL { url in
                 if url.pathExtension.lowercased() == "csv" {
@@ -1275,8 +1363,14 @@ struct ScreenView: View {
             MusclesView()
         case .energy:
             EnergyView()
+        case .fitness:
+            FitnessScoreDetailView()
         case .routines:
             RoutinesView()
+        case .partners:
+            PartnersView()
+        case .coach:
+            CoachChatView(route: .chat, inSheet: false)
         case .none:
             MessageView(title: "George", systemImage: "dumbbell", message: "Pick a program or a list in the sidebar.")
         }

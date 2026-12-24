@@ -44,8 +44,8 @@ struct CoachToolbarButton: View {
                 Image(systemName: "sparkles")
             }
             .accessibilityLabel("Ask George")
+            // ⌘J is the Go menu's Ask George… (GeorgeCommands) – one shortcut, not two.
             .help("Ask George (⌘J)")
-            .keyboardShortcut("j", modifiers: .command)
         }
     }
 }

@@ -7,7 +7,11 @@ import GeorgeCore
 @main
 struct GeorgeApp: App {
     #if os(macOS)
-    @NSApplicationDelegateAdaptor(MainWindowGuard.self) private var windowGuard
+    /// Keeps the kit's `MainWindowGuard` inside and receives accepted circle invitations (a tapped iCloud link).
+    @NSApplicationDelegateAdaptor(GeorgeMacAppDelegate.self) private var appDelegate
+    #else
+    /// Receives accepted circle invitations (a tapped iCloud link) through its scene delegate.
+    @UIApplicationDelegateAdaptor(GeorgeAppDelegate.self) private var appDelegate
     #endif
     @State private var store: GeorgeStore
     @State private var library: ExerciseLibrary
@@ -20,6 +24,14 @@ struct GeorgeApp: App {
     @State private var importRefresher: CloudImportRefresher
     /// Finished workouts for Thalia (shared App Group, this device; docs/THALIA.md).
     @State private var thalia: ThaliaSync
+    /// What Nina, Hera and Thalia share on this device (App Group, read only; Hera's values are Health-derived).
+    @State private var sisters: SisterData
+    /// The fitness score: full (device-only) and George-only, the last 62 days.
+    @State private var fitness: FitnessScoreModel
+    /// George AI: the coach chat, live coaching and reviews (iPhone, iPad, Mac – never the watch).
+    @State private var georgeAI: GeorgeAIModel
+    /// Accountability partners: circles through CloudKit sharing (docs/PARTNERS.md).
+    @State private var partners: PartnerStore
     @State private var toasts = ToastCenter()
     @State private var router: Router
 
@@ -76,13 +88,42 @@ struct GeorgeApp: App {
         NotificationDelegate.shared.onOpenLive = { [live] in
             if live.isActive { live.isPresented = true }
         }
-        _muscles = State(initialValue: MuscleAnalytics(store: store, library: library, health: health))
+        let muscles = MuscleAnalytics(store: store, library: library, health: health)
+        _muscles = State(initialValue: muscles)
         _importRefresher = State(initialValue: CloudImportRefresher(store: store))
-        _sync = State(initialValue: SyncMonitor(mode: opened.mode, appName: AppInfo.name))
+        let sync = SyncMonitor(mode: opened.mode, appName: AppInfo.name)
+        _sync = State(initialValue: sync)
         // Writes nothing for -Demo, previews or an in-memory store; the first sync runs a few seconds after launch.
         let thalia = ThaliaSync(store: store, mode: opened.mode, launch: LaunchOptions.current)
         _thalia = State(initialValue: thalia)
         thalia.start()
+        // Nina, Hera and Thalia's Planbasis (read only), and the fitness score. Demo: made-up data, nothing
+        // read or written. The first read also creates <group>/George on iPhone, iPad and Mac.
+        let isDemo = LaunchOptions.current.isDemo
+        let sisters = SisterData(demo: isDemo)
+        _sisters = State(initialValue: sisters)
+        let fitness = FitnessScoreModel(store: store, health: health, sisters: sisters, demo: isDemo, mode: opened.mode)
+        _fitness = State(initialValue: fitness)
+        // Thalia's files: each workout's load (the muscle analytics' events) and the George-only score per day.
+        thalia.connect(muscles: muscles, fitness: fitness)
+        if !isDemo {
+            sisters.startObserving()
+            fitness.start()
+        }
+        // George AI. Demo: its own made-up chats, nothing sent or saved.
+        let georgeAI = GeorgeAIModel(store: store, library: library, health: health, scores: fitness, sisters: sisters,
+                                     demo: isDemo)
+        // Live mode tells the coach about each ticked set – also when the tick comes from the watch.
+        georgeAI.live.attach(to: live)
+        _georgeAI = State(initialValue: georgeAI)
+        // iPhone and iPad open the coach as a sheet (Go → Ask George…, ⌘J); the Mac shows the sidebar's Coach.
+        router.presentCoach = { [georgeAI] in georgeAI.present(.chat) }
+        // Partners: nothing runs for -Demo (a made-up circle), previews or a store that isn't in iCloud.
+        let partners = PartnerStore(store: store, scores: fitness, demo: isDemo)
+        _partners = State(initialValue: partners)
+        partners.start(mode: opened.mode, library: library, monitor: sync)
+        // A circle's notification tapped: Partners.
+        NotificationDelegate.shared.onOpenPartners = { [router] in router.showPartners() }
         AppLog.info("Launch \(AppVersion.main.display), storage: \(opened.mode.title)", category: "app")
     }
 
@@ -99,6 +140,10 @@ struct GeorgeApp: App {
                 .environment(muscles)
                 .environment(sync)
                 .environment(thalia)
+                .environment(sisters)
+                .environment(fitness)
+                .environment(georgeAI)
+                .environment(partners)
                 .environment(toasts)
                 .environment(router)
                 .appearanceFromSettings()
@@ -182,6 +227,10 @@ struct GeorgeApp: App {
                 .environment(muscles)
                 .environment(sync)
                 .environment(thalia)
+                .environment(sisters)
+                .environment(fitness)
+                .environment(georgeAI)
+                .environment(partners)
                 .environment(toasts)
                 .environment(router)
                 .modelContainer(container)
@@ -206,6 +255,10 @@ struct GeorgeApp: App {
             .environment(muscles)
             .environment(sync)
             .environment(thalia)
+            .environment(sisters)
+            .environment(fitness)
+            .environment(georgeAI)
+            .environment(partners)
             .environment(toasts)
             .environment(router)
             .modelContainer(container)
@@ -229,6 +282,8 @@ struct GeorgeCommands: Commands {
     let live: LiveWorkoutController
     /// The template or workout shown in the detail: ⌘↩ starts that one ("Start UPPER").
     @FocusedValue(\.startTarget) private var startTarget
+    /// George AI's message field has focus: its ⌘↩ sends, so the Workout menu's ⌘↩ gives way.
+    @FocusedValue(\.coachComposerFocused) private var coachComposerFocused
 
     /// One meaning for ⌘↩, said in the menu: show the running workout, start what's shown, or the
     /// suggested workout.
@@ -268,7 +323,8 @@ struct GeorgeCommands: Commands {
             }
         }
         CommandMenu("Workout") {
-            LiveMenuButton(title: startTitle, shortcut: KeyboardShortcut(.return, modifiers: .command), showsLive: live.isActive) {
+            LiveMenuButton(title: startTitle, shortcut: coachComposerFocused == true ? nil : KeyboardShortcut(.return, modifiers: .command),
+                           showsLive: live.isActive) {
                 startFromMenu()
             }
             .disabled(!live.isActive && startTarget?.isEnabled == false)
@@ -327,6 +383,11 @@ struct GeorgeCommands: Commands {
             goItem("Streak", "7", .streak)
             goItem("Exercise Library", "8", .library)
             goItem("Stretch & Yoga", "9", .routines)
+            goItem("Fitness Score", "0", .fitness)
+            Divider()
+            // The Mac: the sidebar's Coach; iPhone and iPad: the coach sheet (`Router.presentCoach`).
+            goItem("Ask George…", "j", .coach)
+            MainWindowMenuButton(title: "Partners", router: router) { router.showPartners() }
         }
         CommandGroup(replacing: .help) {
             MainWindowMenuButton(title: "George Tour", router: router) { router.startTour() }

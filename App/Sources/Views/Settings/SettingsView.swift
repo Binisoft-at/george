@@ -14,6 +14,9 @@ struct SettingsView: View {
     @Environment(Router.self) private var router
     @Environment(SyncMonitor.self) private var sync
     @Environment(ToastCenter.self) private var toasts
+    @Environment(FitnessScoreModel.self) private var fitness
+    @Environment(GeorgeAIModel.self) private var georgeAI: GeorgeAIModel?
+    @Environment(PartnerStore.self) private var partners
     @Environment(\.dismiss) private var dismiss
     #if os(macOS)
     @Environment(\.openWindow) private var openWindow
@@ -56,6 +59,12 @@ struct SettingsView: View {
             }
 
             Section {
+                NavigationLink { PartnersView() } label: {
+                    SettingsIndexRow(title: "Profile & Partners", symbol: "person.2.fill", value: partnersValue)
+                }
+            }
+
+            Section {
                 NavigationLink { trainingPage } label: {
                     SettingsIndexRow(title: "Workouts", symbol: "dumbbell")
                 }
@@ -65,8 +74,15 @@ struct SettingsView: View {
                 NavigationLink { SmartTrainerView() } label: {
                     SettingsIndexRow(title: "Smart Trainer", symbol: "sparkles", value: settings.extras.smartTrainerEnabled ? "On" : "Off")
                 }
+                NavigationLink { GeorgeAISettingsView() } label: {
+                    SettingsIndexRow(title: "George AI", symbol: "bubble.left.and.text.bubble.right", value: georgeAIValue)
+                }
                 NavigationLink { streakPage } label: {
                     SettingsIndexRow(title: "Streak", symbol: "flame.fill", tint: Tone.flame, value: streakValue)
+                }
+                NavigationLink { fitnessScorePage } label: {
+                    SettingsIndexRow(title: "Fitness Score", symbol: "chart.line.uptrend.xyaxis",
+                                     value: fitness.shownScore.map { "\($0)" } ?? "Not yet")
                 }
             }
 
@@ -184,6 +200,27 @@ struct SettingsView: View {
     private var streakPage: some View {
         page("Streak") {
             StreakSettingsSection()
+        }
+    }
+
+    /// What the score is made of, Your Body, the sources (Nina, Hera, Thalia's Planbasis) and Share with Hera.
+    private var fitnessScorePage: some View {
+        page("Fitness Score") {
+            FitnessScoreSettingsSection()
+        }
+    }
+
+    /// "On", "Set up" (a key but no consent or model yet) or "Off".
+    private var georgeAIValue: String? {
+        georgeAI.map { $0.isReady ? "On" : ($0.service.hasKey ? "Set up" : "Off") }
+    }
+
+    /// The partner name, "Gym crew" (the one circle), "2 circles" or nothing.
+    private var partnersValue: String? {
+        switch partners.circles.count {
+        case 0: return partners.displayName
+        case 1: return partners.circles[0].name
+        default: return "\(partners.circles.count) circles"
         }
     }
 
@@ -461,7 +498,11 @@ struct SettingsView: View {
                             set: { value in
                                 guard let value, value > 0 else { return }
                                 let kg = min(250, max(30, settings.unit.toKilograms(value)))
-                                store.updateSettings { $0.bodyMassKg = kg }
+                                store.updateSettings {
+                                    $0.bodyMassKg = kg
+                                    // The fitness score: a weight typed here is the person's own, not George's 75 kg default.
+                                    $0.extras.bodyMassTyped = true
+                                }
                             }
                         ),
                         width: 70

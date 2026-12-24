@@ -23,6 +23,7 @@ struct SidebarView: View {
         List(selection: $router.sidebar) {
             Section {
                 row(.today, title: "Today", symbol: "sun.max.fill", count: nil)
+                row(.coach, title: "Coach", symbol: "sparkles", count: nil)
             }
 
             Section("Workouts") {
@@ -70,7 +71,9 @@ struct SidebarView: View {
                 row(.muscles, title: "Muscles", symbol: "figure.strengthtraining.traditional", count: nil)
                 row(.stats, title: "Stats & Records", symbol: "chart.xyaxis.line", count: nil)
                 row(.energy, title: "Energy", symbol: "battery.75percent", count: nil)
+                row(.fitness, title: "Fitness Score", symbol: "chart.line.uptrend.xyaxis", count: nil)
                 row(.streak, title: "Streak", symbol: "flame.fill", count: nil, tint: Tone.flame)
+                row(.partners, title: "Partners", symbol: "person.3.fill", count: nil)
             }
         }
         .navigationTitle("George")

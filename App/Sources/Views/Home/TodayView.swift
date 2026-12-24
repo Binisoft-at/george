@@ -4,9 +4,10 @@ import SwiftData
 import TipKit
 import GeorgeCore
 
-/// Home in at most five blocks: the hero (what to do now – or the first-run checklist), What's New
-/// when there is something, This Week, energy and recovery at a glance, and the recent workouts. The
-/// date and how the week stands are in the subtitle. Everything comes from cached store reads.
+/// Home: the hero (what to do now – or the first-run checklist), What's New when there is something,
+/// This Week, George AI's coach card, the partners' week (only with a circle), energy and recovery at a
+/// glance, the fitness score and the recent workouts. The date and how the week stands are in the
+/// subtitle. Everything comes from cached store reads.
 struct TodayView: View {
     @Environment(GeorgeStore.self) private var store
     @Environment(Router.self) private var router
@@ -27,11 +28,14 @@ struct TodayView: View {
                         VStack(alignment: .leading, spacing: Space.l) {
                             TodayHeroBlock().reveal(0)
                             WeekAgendaCard(expanded: true).reveal(1)
+                            CoachTodayCard().reveal(2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         VStack(alignment: .leading, spacing: Space.l) {
                             TodayGlanceRow().reveal(1)
+                            FitnessScoreCard(onOpen: { router.show(.fitness) }).reveal(2)
                             WhatsNewCard().reveal(2)
+                            PartnerTodayCard { _ in router.show(.partners) }.reveal(2)
                             recentBlock.reveal(2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -41,7 +45,10 @@ struct TodayView: View {
                         TodayHeroBlock().reveal(0)
                         WhatsNewCard().reveal(1)
                         WeekAgendaCard().reveal(1)
+                        CoachTodayCard().reveal(2)
+                        PartnerTodayCard { _ in router.show(.partners) }.reveal(2)
                         TodayGlanceRow().reveal(2)
+                        FitnessScoreCard(onOpen: { router.show(.fitness) }).reveal(3)
                         recentBlock.reveal(3)
                     }
                 }
@@ -60,6 +67,10 @@ struct TodayView: View {
         .navigationSubtitle(subtitle)
         // The Mac sidebar has its own Create menu.
         .toolbar {
+            // George AI's coach (⌘J is Go → Ask George…).
+            ToolbarItem(placement: .georgeTrailing) {
+                CoachToolbarButton()
+            }
             ToolbarItem(placement: .georgeTrailing) {
                 Button {
                     router.showCreate = true

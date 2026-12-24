@@ -755,7 +755,32 @@ final class V2Tests: XCTestCase {
 
     func testTourV2CatalogAndMatchStep() {
         XCTAssertEqual(GeorgeTour.catalog.problems(), [])
-        XCTAssertEqual(GeorgeTour.catalog.steps(newerThan: 1).map(\.id), ["whats-new", "match", "finish"])
+        XCTAssertEqual(GeorgeTour.catalog.steps(newerThan: 1).map(\.id), ["whats-new", "match", "fitness", "finish"])
+        XCTAssertEqual(GeorgeTour.catalog.steps(newerThan: 2).map(\.id), ["whats-new", "fitness", "finish"])
+        XCTAssertEqual(GeorgeTour.catalog.steps(newerThan: 3).map(\.id), [], "nothing new after version 3")
+    }
+
+    /// George 2.0: one bump (3), the fitness score as a manual step, and What's new naming George AI and
+    /// partners, which have no practice step (option A).
+    func testTourV3FitnessStepAndWhatsNew() throws {
+        XCTAssertEqual(GeorgeTour.version, 3)
+        XCTAssertEqual(GeorgeTour.catalog.version, 3)
+        let fitness = try XCTUnwrap(GeorgeTour.catalog.steps.first { $0.id == "fitness" })
+        XCTAssertEqual(fitness.since, 3)
+        XCTAssertTrue(fitness.goal.isManual, "a Next step: the score isn't on the practice page")
+        XCTAssertEqual(GeorgeTour.catalog.allSteps.map(\.id),
+                       ["welcome", "add", "set", "numbers", "swap", "superset", "match", "fitness", "start", "finish"])
+        let whatsNew = GeorgeTour.catalog.whatsNew
+        XCTAssertEqual(whatsNew.id, "whats-new")
+        for text in [whatsNew.body, whatsNew.macBody] {
+            XCTAssertTrue(text.contains("George 2.0"), text)
+            XCTAssertTrue(text.contains("George AI"), text)
+            XCTAssertTrue(text.contains("Partners"), text)
+            XCTAssertTrue(text.contains("Anthropic key"), text)
+        }
+        XCTAssertTrue(whatsNew.body.contains("Settings → Profile & Partners"))
+        XCTAssertFalse(GeorgeTour.catalog.steps.contains { $0.id.contains("partner") || $0.id.contains("coach") },
+                       "partners and George AI get no hands-on step")
     }
 
     func testBodyReadinessFromHealthSignals() {

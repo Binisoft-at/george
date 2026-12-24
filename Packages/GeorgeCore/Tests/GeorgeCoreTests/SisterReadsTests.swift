@@ -304,7 +304,10 @@ final class SisterReadsTests: XCTestCase {
         XCTAssertEqual(json["stale"], false)
         XCTAssertEqual(json["generated_at"], "2026-12-23T21:05:00+01:00")
         XCTAssertEqual(json["latest"], ["day": "2026-12-23", "recovery": 68, "sleep": 74, "stress": 32, "energy": 64, "strain": 41,
-                                        "mood": 3.5, "sleep_min": 431, "hrv_ms": 48, "resting_hr": 56])
+                                        "mood": 3.5, "sleep_min": 431, "hrv_ms": 48, "resting_hr": 56,
+                                        "strain_low": 55, "strain_high": 73, "mode": "normal"])
+        XCTAssertEqual(json["today"], ["day": "2026-12-23", "in_file": true, "rest_or_sick_day": false, "mode": "normal",
+                                       "strain_target": ["low": 55, "high": 73]])
         XCTAssertEqual(json["average_7_days"]?["recovery"], 65.6)
         XCTAssertEqual(json["average_7_days"]?["sleep"], 73.7)
         XCTAssertEqual(json["average_7_days"]?["nutrition"], 71)
@@ -312,6 +315,59 @@ final class SisterReadsTests: XCTestCase {
         XCTAssertEqual(json["days"]?.arrayValue?.count, 13)
         XCTAssertNotNil(json["scales"]?.stringValue)
         XCTAssertEqual(json.jsonString, summary.aiSummary().jsonString, "byte-stable")
+    }
+
+    /// Hera's day modes and strain target ranges (format v1, added without a bump): the latest day's, today's and
+    /// whether today is a rest or sick day – for George AI's get_recovery and the brief, behind the Health switch.
+    func testHeraModesAndStrainTargets() throws {
+        let file = try heraFile()
+        XCTAssertEqual(file.days.first { $0.day == "2026-12-18" }?.mode, .rest)
+        let summary = HeraScoresSummary(file: file, today: "2026-12-23", now: written)
+        XCTAssertEqual(summary.latestMode, .normal)
+        XCTAssertEqual(summary.latestStrainTarget, HeraScoresSummary.StrainTarget(day: "2026-12-23", low: 55, high: 73))
+        XCTAssertEqual(summary.todayMode, .normal)
+        XCTAssertEqual(summary.todayStrainTarget, summary.latestStrainTarget)
+        XCTAssertFalse(summary.isRestOrSickToday)
+
+        // The rest day (its light range from 0) as "today".
+        let rest = HeraScoresSummary(file: file, today: "2026-12-18", now: written)
+        XCTAssertEqual(rest.todayMode, .rest)
+        XCTAssertEqual(rest.todayStrainTarget, HeraScoresSummary.StrainTarget(day: "2026-12-18", low: 0, high: 30))
+        XCTAssertTrue(rest.isRestOrSickToday)
+        let restJSON = rest.aiSummary()
+        XCTAssertEqual(restJSON["today"]?["rest_or_sick_day"], true)
+        XCTAssertEqual(restJSON["today"]?["mode"], "rest")
+        XCTAssertEqual(restJSON["latest"]?["strain_high"], 30)
+
+        // A day without mode or range says neither; a day Hera hasn't written yet isn't in the file.
+        let plain = HeraScoresSummary(file: file, today: "2026-12-22", now: written)
+        XCTAssertNil(plain.todayMode)
+        XCTAssertNil(plain.todayStrainTarget)
+        XCTAssertFalse(plain.isRestOrSickToday)
+        XCTAssertNil(plain.aiSummary()["latest"]?["mode"])
+        XCTAssertNil(plain.aiSummary()["today"]?["strain_target"])
+        let tomorrow = HeraScoresSummary(file: file, today: "2026-12-24", now: written)
+        XCTAssertNil(tomorrow.todayInFile)
+        XCTAssertEqual(tomorrow.latestMode, .normal, "the latest day is still the 23rd")
+        XCTAssertEqual(tomorrow.aiSummary()["today"], ["day": "2026-12-24", "in_file": false, "rest_or_sick_day": false])
+
+        // Sick and travel; a stale file never says rest or sick.
+        var sick = file
+        sick.days.append(HeraScoresFile.Day(day: "2026-12-24", strainLow: 0, strainHigh: 20, mode: .sick))
+        let sickToday = HeraScoresSummary(file: sick, today: "2026-12-24", now: written)
+        XCTAssertTrue(sickToday.isRestOrSickToday)
+        XCTAssertEqual(sickToday.latest?.day, "2026-12-24", "a day with only a mode and range counts")
+        let stale = HeraScoresSummary(file: sick, today: "2026-12-24", now: written.addingTimeInterval(3 * 86_400))
+        XCTAssertTrue(stale.isStale)
+        XCTAssertFalse(stale.isRestOrSickToday)
+        var travel = file
+        travel.days.append(HeraScoresFile.Day(day: "2026-12-24", recovery: 70, mode: .travel))
+        XCTAssertFalse(HeraScoresSummary(file: travel, today: "2026-12-24", now: written).isRestOrSickToday)
+
+        // A range needs both ends, low not above high.
+        XCTAssertNil(HeraScoresSummary.StrainTarget(HeraScoresFile.Day(day: "2026-12-24", strainLow: 40)))
+        XCTAssertNil(HeraScoresSummary.StrainTarget(HeraScoresFile.Day(day: "2026-12-24", strainLow: 60, strainHigh: 40)))
+        XCTAssertTrue(HeraScoresSummary.isHealthDerived, "modes and ranges are Hera's, so Health-derived too")
     }
 
     func testReadingHerasFile() throws {

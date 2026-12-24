@@ -13,7 +13,7 @@ final class GeorgeAIPromptTests: XCTestCase {
     func testSystemPromptIsPinned() {
         XCTAssertEqual(GeorgeAI.system.count, 6)
         XCTAssertEqual(ExchangeHash.hex(GeorgeAI.system.joined(separator: "\n\n")), "84f3170c236f53fb")
-        XCTAssertEqual(GeorgeAI.promptFingerprint, "e4ff667fc8d53989")
+        XCTAssertEqual(GeorgeAI.promptFingerprint, "ba7a6989d7bd5564")
     }
 
     func testSystemPromptIsStableText() {
