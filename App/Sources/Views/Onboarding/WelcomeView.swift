@@ -12,6 +12,7 @@ struct WelcomeView: View {
     @Environment(HealthKitManager.self) private var health
     @Environment(Router.self) private var router
     @Environment(SyncMonitor.self) private var sync
+    @Environment(PartnerStore.self) private var partners
     @Environment(\.dismiss) private var dismiss
     @AppStorage(Prefs.didOnboard) private var didOnboard = false
     @AppStorage(Prefs.welcomeVersion) private var welcomeVersion = 0
@@ -443,11 +444,9 @@ struct WelcomeView: View {
         }
         let pickedName = partnerName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !pickedName.isEmpty, PartnerNames.check(pickedName).name != nil, !store.settings.extras.hasPartnerProfile {
-            store.updateSettings { settings in
-                var extras = settings.extras
-                extras.setProfileDisplayName(pickedName)
-                settings.extras = extras
-            }
+            // Through the partner store: an invitation that waited for a name (an invite link opened
+            // George for the first time) is accepted now, and the profile reaches the circles.
+            partners.saveProfile(name: pickedName, avatar: partners.avatar)
         }
         didOnboard = true
         welcomeVersion = Prefs.currentWelcomeVersion

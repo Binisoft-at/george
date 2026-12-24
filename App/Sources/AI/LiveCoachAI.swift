@@ -89,6 +89,21 @@ final class LiveCoachAI {
         watchRecovery(after: state, enabled: enabled, in: live)
     }
 
+    /// "Share Apple Health values" turned off: the conversation that may hold heart rates goes, and the
+    /// next question starts over with a fresh brief (without them).
+    func healthSharingStopped() {
+        task?.cancel()
+        task = nil
+        isAsking = false
+        heartTask?.cancel()
+        heartTask = nil
+        if let conversation { Task { await conversation.cancel() } }
+        conversation = nil
+        chat = GeorgeAI.Chat(route: .live)
+        stateLines = []
+        proposedChange = nil
+    }
+
     /// The workout ended (finished, discarded, ended elsewhere): its conversation goes.
     func workoutEnded() {
         task?.cancel()

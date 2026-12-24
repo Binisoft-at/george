@@ -385,9 +385,10 @@ private struct FitnessSourcesCard: View {
                 Button {
                     Task { await fitness.requestHealthAccess() }
                 } label: {
-                    Text(fitness.hasAskedHealth ? "Review Apple Health Access" : "Connect Apple Health")
+                    // Asked before 2.0: the score's new types (cardio fitness, body values) still need a yes.
+                    Text(fitness.hasAskedHealth && !fitness.healthNeedsAsking ? "Review Apple Health Access" : "Connect Apple Health")
                 }
-                .buttonStyle(.georgeSecondary(prominent: !fitness.hasAskedHealth))
+                .buttonStyle(.georgeSecondary(prominent: !fitness.hasAskedHealth || fitness.healthNeedsAsking))
             }
         } else {
             VStack(alignment: .leading, spacing: Space.xs) {

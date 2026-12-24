@@ -119,19 +119,27 @@ struct InviteSheet: View {
 /// A QR code of `text`, sharp at any size (Core Image's generator, scaled without smoothing).
 struct QRCodeImage: View {
     let text: String
+    /// Made once per link, not on every redraw of the sheet.
+    @State private var image: CGImage?
+
+    /// One Core Image context for every code (Apple: don't make many).
+    private static let context = CIContext(options: nil)
 
     var body: some View {
-        if let image = Self.make(text) {
-            Image(decorative: image, scale: 1)
-                .interpolation(.none)
-                .resizable()
-                .aspectRatio(1, contentMode: .fit)
-        } else {
-            Image(systemName: "qrcode")
-                .resizable()
-                .aspectRatio(1, contentMode: .fit)
-                .foregroundStyle(Ink.tertiary)
+        Group {
+            if let image {
+                Image(decorative: image, scale: 1)
+                    .interpolation(.none)
+                    .resizable()
+                    .aspectRatio(1, contentMode: .fit)
+            } else {
+                Image(systemName: "qrcode")
+                    .resizable()
+                    .aspectRatio(1, contentMode: .fit)
+                    .foregroundStyle(Ink.tertiary)
+            }
         }
+        .task(id: text) { image = Self.make(text) }
     }
 
     static func make(_ text: String) -> CGImage? {
@@ -140,6 +148,6 @@ struct QRCodeImage: View {
         filter.correctionLevel = "M"
         guard let output = filter.outputImage else { return nil }
         let scaled = output.transformed(by: CGAffineTransform(scaleX: 10, y: 10))
-        return CIContext(options: nil).createCGImage(scaled, from: scaled.extent)
+        return context.createCGImage(scaled, from: scaled.extent)
     }
 }

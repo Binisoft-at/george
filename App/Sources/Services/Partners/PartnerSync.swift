@@ -5,10 +5,11 @@ import BinisoftKit
 import GeorgeCore
 
 /// Partner circles over CloudKit: two `CKSyncEngine`s – the private database for the circles this
-/// user made (fetches scoped to their circle zones, so SwiftData's `com.apple.coredata.cloudkit.zone`
-/// is never read), the shared database for the circles they joined. Records are last writer wins by
-/// `modifiedAt`; who wrote what is checked when reading (`PartnerCircleContent.assemble`). The engine
-/// states and every circle's records stay on this device (Application Support, no backup).
+/// user made (fetches leave out SwiftData's `com.apple.coredata.cloudkit.zone`, so it is never read;
+/// any other zone that isn't a circle is ignored), the shared database for the circles they joined.
+/// Records are last writer wins by `modifiedAt`; who wrote what is checked when reading
+/// (`PartnerCircleContent.assemble`). The engine states and every circle's records stay on this device
+/// (Application Support, no backup).
 ///
 /// Only made when the store syncs through iCloud (`StorageMode.iCloud`): a `CKContainer` for a
 /// container the build isn't entitled to traps (handbook lesson 15).
@@ -20,7 +21,8 @@ actor PartnerSync: CKSyncEngineDelegate {
     private let container: CKContainer
     private var privateEngine: CKSyncEngine?
     private var sharedEngine: CKSyncEngine?
-    private var cache: PartnerSyncCache
+    /// Read from the file at the first use – on the actor, not on the main thread while the app launches.
+    private lazy var cache: PartnerSyncCache = Self.loadCache(from: fileURL)
     private let fileURL: URL?
     private var saveTask: Task<Void, Never>?
     private var hasFetched = false
@@ -28,7 +30,6 @@ actor PartnerSync: CKSyncEngineDelegate {
     init(containerID: String) {
         container = CKContainer(identifier: containerID)
         fileURL = Self.cacheURL()
-        cache = Self.loadCache(from: fileURL)
         let (stream, continuation) = AsyncStream.makeStream(of: PartnerSyncSnapshot.self, bufferingPolicy: .bufferingNewest(1))
         updates = stream
         self.continuation = continuation
@@ -73,10 +74,17 @@ actor PartnerSync: CKSyncEngineDelegate {
         }
     }
 
-    /// Fetches both databases now (own circle zones only in the private one).
+    /// SwiftData's zone in the private database: never fetched by the partner engine. Everything else is
+    /// in scope (`.allExcluding`), so a circle made on another of this user's devices comes in by itself.
+    private static let swiftDataZone = CKRecordZone.ID(zoneName: "com.apple.coredata.cloudkit.zone", ownerName: CKCurrentUserDefaultName)
+
+    /// Invite links nobody used yet that a circle keeps besides the new one (`inviteLink`).
+    private static let unusedInviteLinks = 9
+
+    /// Fetches both databases now (everything but SwiftData's zone in the private one).
     func fetchNow() async {
         do {
-            try await privateEngine?.fetchChanges(CKSyncEngine.FetchChangesOptions(scope: .zoneIDs(ownZoneIDs())))
+            try await privateEngine?.fetchChanges(CKSyncEngine.FetchChangesOptions(scope: .allExcluding([Self.swiftDataZone])))
         } catch {
             AppLog.warning("Partners: fetching own circles failed (\(error.localizedDescription))", category: "partners")
         }
@@ -91,11 +99,16 @@ actor PartnerSync: CKSyncEngineDelegate {
 
     /// Sends what is waiting now (after a workout, so a partner sees it without waiting for the engine).
     func sendNow() async {
+        // Each on its own: a full iCloud (own circles) mustn't hold back the joined circles, or the other way round.
         do {
             try await privateEngine?.sendChanges()
+        } catch {
+            AppLog.warning("Partners: sending to own circles failed (\(error.localizedDescription))", category: "partners")
+        }
+        do {
             try await sharedEngine?.sendChanges()
         } catch {
-            AppLog.warning("Partners: sending failed (\(error.localizedDescription))", category: "partners")
+            AppLog.warning("Partners: sending to joined circles failed (\(error.localizedDescription))", category: "partners")
         }
     }
 
@@ -174,6 +187,12 @@ actor PartnerSync: CKSyncEngineDelegate {
             return fresh
         }()
         share[CKShare.SystemFieldKey.title] = title as CKRecordValue
+        // Each Invite makes a one-time link, and a share holds 100 participants at most: links nobody used
+        // (pending – George only ever adds one-time links) are kept for the last nine, older ones go.
+        let unused = share.participants
+            .filter { $0.role != .owner && $0.acceptanceStatus == .pending }
+            .sorted { ($0.dateAddedToShare ?? .distantPast) < ($1.dateAddedToShare ?? .distantPast) }
+        for old in unused.dropLast(Self.unusedInviteLinks) { share.removeParticipant(old) }
         let invitee = CKShare.Participant.oneTimeURLParticipant()
         invitee.permission = .readWrite
         share.addParticipant(invitee)
@@ -324,7 +343,7 @@ actor PartnerSync: CKSyncEngineDelegate {
         return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: sending) { id in provided[id] }
     }
 
-    /// The private database: only this user's circle zones – never SwiftData's zone.
+    /// The private database: everything but SwiftData's zone (circle zones only are read).
     func nextFetchChangesOptions(_ context: CKSyncEngine.FetchChangesContext,
                                  syncEngine: CKSyncEngine) async -> CKSyncEngine.FetchChangesOptions {
         var options = context.options
@@ -332,7 +351,7 @@ actor PartnerSync: CKSyncEngineDelegate {
             // A replaced engine (another account, "Delete partner data") fetches nothing.
             options.scope = .zoneIDs([])
         } else if syncEngine.database.databaseScope == .private {
-            options.scope = .zoneIDs(ownZoneIDs())
+            options.scope = .allExcluding([Self.swiftDataZone])
         }
         return options
     }
@@ -359,12 +378,10 @@ actor PartnerSync: CKSyncEngineDelegate {
     }
 
     private func handleDatabaseChanges(_ changes: CKSyncEngine.Event.FetchedDatabaseChanges, shared: Bool) {
-        var discovered: [CKRecordZone.ID] = []
         for modification in changes.modifications where PartnerRecords.Zone.isCircleZone(modification.zoneID.zoneName) {
             let ref = PartnerZoneRef(modification.zoneID, isShared: shared)
             if cache.zones[ref.key] == nil {
                 cache.zones[ref.key] = PartnerCachedZone(ref: ref, records: [:], participants: nil)
-                discovered.append(modification.zoneID)
             }
         }
         for deletion in changes.deletions where PartnerRecords.Zone.isCircleZone(deletion.zoneID.zoneName) {
@@ -378,20 +395,8 @@ actor PartnerSync: CKSyncEngineDelegate {
                 cache.zones[ref.key] = nil
             }
         }
-        // A circle made on another of this user's devices: the scoped fetch didn't know it yet.
-        if !shared, !discovered.isEmpty {
-            Task { await self.fetchOwnZones(discovered) }
-        }
         publish()
         scheduleSave()
-    }
-
-    private func fetchOwnZones(_ zoneIDs: [CKRecordZone.ID]) async {
-        do {
-            try await privateEngine?.fetchChanges(CKSyncEngine.FetchChangesOptions(scope: .zoneIDs(zoneIDs)))
-        } catch {
-            AppLog.warning("Partners: fetching a new circle failed (\(error.localizedDescription))", category: "partners")
-        }
     }
 
     private func handleRecordChanges(_ changes: CKSyncEngine.Event.FetchedRecordZoneChanges, shared: Bool) {
@@ -462,9 +467,12 @@ actor PartnerSync: CKSyncEngineDelegate {
             case .permissionFailure, .participantMayNeedVerification:
                 AppLog.warning("Partners: no permission to save in a circle (\(failure.error.code.rawValue))", category: "partners")
                 cache.zones[ref.key]?.records[id.recordName] = nil
+            case .operationCancelled:
+                // Not among the errors CKSyncEngine retries by itself: back on the list (it drops duplicates).
+                retry.append(.saveRecord(id))
             case .networkFailure, .networkUnavailable, .zoneBusy, .serviceUnavailable, .notAuthenticated,
-                 .operationCancelled, .requestRateLimited:
-                // The engine tries these again by itself.
+                 .requestRateLimited, .accountTemporarilyUnavailable:
+                // The engine tries these again by itself (its documented list).
                 break
             default:
                 AppLog.warning("Partners: a record couldn't be saved (\(failure.error.code.rawValue))", category: "partners")
@@ -486,10 +494,6 @@ actor PartnerSync: CKSyncEngineDelegate {
 
     private func isCurrent(_ engine: CKSyncEngine) -> Bool {
         engine === privateEngine || engine === sharedEngine
-    }
-
-    private func ownZoneIDs() -> [CKRecordZone.ID] {
-        cache.zones.values.filter { !$0.ref.isShared }.map(\.ref.zoneID).sorted { $0.zoneName < $1.zoneName }
     }
 
     private func zoneShare(in ref: PartnerZoneRef, database: CKDatabase) async throws -> CKShare? {

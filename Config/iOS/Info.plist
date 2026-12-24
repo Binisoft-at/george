@@ -31,7 +31,7 @@
 	<key>SharedAppGroup</key>
 	<string>$(SHARED_APP_GROUP)</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>George reads your workouts, heart rate, sleep, body measurements and cardio fitness to count Apple Watch sessions toward your streak, estimate calories, show your recovery and work out your fitness score. George never saves these values to iCloud.</string>
+	<string>George reads your workouts, heart rate, HRV, sleep, state of mind, cardio fitness, body measurements, age and sex to count Apple Watch sessions toward your streak, estimate calories, show your recovery and work out your fitness score. George never saves these values to iCloud. George AI sees them only if you turn on “Share Apple Health values” in Settings → George AI.</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>George saves your finished workouts, calories and effort to Apple Health so apps like Fitness and Bevel can use them.</string>
 	<key>NSSupportsLiveActivities</key>

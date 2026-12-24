@@ -114,6 +114,9 @@ final class FitnessScoreModel {
     var includesBody: Bool { store.settings.extras.fitnessIncludesBody }
     /// George asked for Apple Health access on this device.
     var hasAskedHealth: Bool { health.isAvailable && UserDefaults.standard.bool(forKey: Prefs.healthAsked) }
+    /// Apple Health has types George never asked for here (an update from 1.x added the score's): the
+    /// score page offers Connect Apple Health again.
+    private(set) var healthNeedsAsking = false
     var healthIsAvailable: Bool { health.isAvailable }
 
     // MARK: Switches
@@ -162,6 +165,7 @@ final class FitnessScoreModel {
     func requestHealthAccess() async {
         await health.requestAuthorization()
         UserDefaults.standard.set(true, forKey: Prefs.healthAsked)
+        healthNeedsAsking = await health.needsAuthorizationRequest()
         await health.loadSignals()
         await refresh()
     }
@@ -268,6 +272,7 @@ final class FitnessScoreModel {
     }
 
     private func computeOnce() async {
+        if health.isAvailable { healthNeedsAsking = await health.needsAuthorizationRequest() }
         let now = Date()
         let calendar = store.calendar
         let history = SessionHistory.shared

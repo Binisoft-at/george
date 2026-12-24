@@ -69,6 +69,10 @@ final class PartnerStore {
     private(set) var needsProfileForInvitation = false
     /// The circle joined last (the screen opens it).
     private(set) var justJoined: UUID?
+    /// Moves when an invitation tapped outside George (an iCloud link) was accepted or waits for a
+    /// name: the app brings up Partners. George's own Join with a Link doesn't move it – Partners is on
+    /// screen there already.
+    private(set) var outsideInvitations = 0
     /// Members whose news and cheers this device doesn't show ("<zone>|<user>", device-only).
     private(set) var muted: Set<String>
 
@@ -83,7 +87,8 @@ final class PartnerStore {
     @ObservationIgnored private var publishTask: Task<Void, Never>?
     @ObservationIgnored private var wantsFullPublish = false
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
-    @ObservationIgnored private var waitingInvitations: [CKShare.Metadata] = []
+    /// Invitations waiting for a profile name, and whether each came from outside George.
+    @ObservationIgnored private var waitingInvitations: [(metadata: CKShare.Metadata, fromOutside: Bool)] = []
     /// The circles as the last snapshot showed them (what news are compared with).
     @ObservationIgnored var previous: [String: PartnerCircleContent] = [:]
     @ObservationIgnored private var reportedProblem = false
@@ -175,7 +180,7 @@ final class PartnerStore {
             needsProfileForInvitation = false
             let waiting = waitingInvitations
             waitingInvitations = []
-            for metadata in waiting { Task { await self.accept(metadata) } }
+            for entry in waiting { Task { await self.accept(entry.metadata, fromOutside: entry.fromOutside) } }
         }
         return nil
     }
@@ -238,7 +243,7 @@ final class PartnerStore {
     /// "Join with a link": the link a friend sent (pasted, or typed from the QR code's text).
     func join(link text: String) async -> Bool {
         guard let url = Self.inviteURL(from: text) else {
-            problem = "That doesn't look like a George invite link. It starts with https://www.icloud.com/share/"
+            problem = "That doesn't look like an invite link. Paste the whole iCloud link your friend sent – it starts with https://"
             return false
         }
         if isDemo { return true }
@@ -252,11 +257,13 @@ final class PartnerStore {
     }
 
     /// Accepts an invitation (a tapped link or a pasted one). Without a profile name it waits for one.
+    /// `fromOutside`: a link tapped outside George (the app brings up Partners, `outsideInvitations`).
     @discardableResult
-    func accept(_ metadata: CKShare.Metadata) async -> Bool {
+    func accept(_ metadata: CKShare.Metadata, fromOutside: Bool = false) async -> Bool {
         guard hasProfile else {
-            waitingInvitations.append(metadata)
+            waitingInvitations.append((metadata: metadata, fromOutside: fromOutside))
             needsProfileForInvitation = true
+            if fromOutside { outsideInvitations += 1 }
             return false
         }
         guard let sync else {
@@ -273,6 +280,7 @@ final class PartnerStore {
         AppLog.info("Partners: joined a circle", category: "partners")
         await publish(full: true, only: ref)
         justJoined = ref.circleID
+        if fromOutside { outsideInvitations += 1 }
         _ = await PartnerNotifications.requestPermission()
         return true
     }
@@ -459,6 +467,12 @@ final class PartnerStore {
 
     private func apply(_ snapshot: PartnerSyncSnapshot) {
         me = snapshot.user
+        // Signed in (or out) of iCloud after launch: the screen follows without a relaunch.
+        switch availability {
+        case .noAccount, .ready: availability = snapshot.user == nil ? .noAccount : .ready
+        case .starting: if snapshot.user != nil { availability = .ready }
+        case .needsICloud, .demo: break
+        }
         guard let user = snapshot.user else {
             circles = []
             return
@@ -507,7 +521,8 @@ final class PartnerStore {
     private func publish(full: Bool, only: PartnerZoneRef?) async {
         guard let sync, !isDemo else { return }
         apply(await sync.snapshot())
-        guard let me, hasProfile else { return }
+        // No circle: nothing to rebuild (the whole history isn't read for nobody).
+        guard let me, hasProfile, !circles.isEmpty else { return }
         let now = Date()
         let calendar = store.calendar
         let range = full ? PartnerSummary.fullRange(now: now, calendar: calendar) : PartnerSummary.recentRange(now: now, calendar: calendar)
@@ -646,7 +661,7 @@ final class PartnerStore {
     private func drainInbox() {
         guard sync != nil else { return }
         for metadata in PartnerShareInbox.shared.take() {
-            Task { await self.accept(metadata) }
+            Task { await self.accept(metadata, fromOutside: true) }
         }
     }
 
@@ -697,11 +712,13 @@ final class PartnerStore {
         return "Something went wrong with iCloud. Try again in a moment."
     }
 
-    /// An iCloud share link (`https://www.icloud.com/share/…`) from pasted or scanned text.
+    /// An iCloud share link (`https://www.icloud.com/…`) from pasted or scanned text.
     static func inviteURL(from text: String) -> URL? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Any https link on icloud.com: CloudKit checks the rest (`shareMetadata(for:)`, then `accept` that it's
+        // a circle) – one-time links' exact form isn't documented.
         guard let url = URL(string: trimmed), url.scheme == "https", let host = url.host?.lowercased(),
-              host == "www.icloud.com" || host == "icloud.com", url.path.hasPrefix("/share/") else { return nil }
+              host == "icloud.com" || host.hasSuffix(".icloud.com") else { return nil }
         return url
     }
 

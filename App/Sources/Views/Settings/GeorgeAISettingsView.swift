@@ -57,7 +57,11 @@ private struct GeorgeAISettingsForm: View {
                 chatsSection
             }
         }
-        .onAppear { stored = ai.storedChats() }
+        .onAppear {
+            // A key added or removed in another Binisoft app shows at once.
+            if !ai.isDemo { ai.service.reload() }
+            stored = ai.storedChats()
+        }
         .sheet(isPresented: $addingNote) {
             MemoryNoteEditor { note in
                 ai.updateExtras { $0.addMemoryNote(note) }

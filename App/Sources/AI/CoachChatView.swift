@@ -39,6 +39,8 @@ struct CoachChatView: View {
                     .sheet(isPresented: $showChats) { CoachChatsSheet(ai: ai) }
                     .sheet(isPresented: $showSettings) { GeorgeAISettingsSheet() }
                     .onAppear {
+                        // A key added or removed in another Binisoft app shows at once.
+                        if !ai.isDemo { ai.service.reload() }
                         if ai.chat.items.isEmpty, ai.chat.route != route, !ai.isRunning { ai.newChat(route: route) }
                     }
             } else {
@@ -159,10 +161,13 @@ struct CoachChatView: View {
 
     private func readOnlyCard(_ ai: GeorgeAIModel) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Label("From an earlier George", systemImage: "clock.arrow.circlepath")
+            Label(ai.isHealthLocked ? "Apple Health values are off" : "From an earlier George",
+                  systemImage: ai.isHealthLocked ? "heart.slash" : "clock.arrow.circlepath")
                 .font(.cardTitle)
                 .foregroundStyle(Ink.primary)
-            Text("George has learned new things since this chat. You can read it here; to keep going, continue in a new chat – George gets the gist.")
+            Text(ai.isHealthLocked
+                 ? "This chat has Apple Health values in it, and you've stopped sharing them – going on here would send them again. You can read it here; a new chat starts without them, and George gets the gist."
+                 : "George has learned new things since this chat. You can read it here; to keep going, continue in a new chat – George gets the gist.")
                 .font(.subheadline)
                 .foregroundStyle(Ink.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -226,7 +231,17 @@ struct CoachChatView: View {
             switch CoachApply.add(proposal, store: store, live: live) {
             case .success(let done):
                 finish(done, proposal: proposal, ai: ai)
-                if card.saveAs == .todayOnly, inSheet { dismiss() }
+                if let start = done.start {
+                    // Live mode opens once the sheet is gone (two presentations at once can fail on iOS).
+                    if inSheet {
+                        dismiss()
+                        router.afterDismiss(start)
+                    } else {
+                        start()
+                    }
+                } else if card.saveAs == .todayOnly, inSheet {
+                    dismiss()
+                }
             case .failure(.needsPreview):
                 openPreview(proposal, ai: ai)
             case .failure(.problem(let text)):
@@ -298,11 +313,15 @@ struct CoachChatView: View {
 /// The chat in its own navigation stack (iPhone, iPad and Mac sheets).
 struct CoachChatSheet: View {
     var route: GeorgeAI.Route = .chat
+    @Environment(ToastCenter.self) private var toasts
 
     var body: some View {
         NavigationStack {
             CoachChatView(route: route, inSheet: true)
         }
+        // Add, Start and the rest say so with Undo on the sheet itself (the root's toasts are behind it),
+        // above the message field.
+        .toasts(toasts, bottomPadding: 96)
         .macSheet(width: 640, height: 720)
     }
 }

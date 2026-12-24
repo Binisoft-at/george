@@ -299,6 +299,24 @@ final class GeorgeAIContextTests: XCTestCase {
         XCTAssertTrue(carry.contains("“Build me an upper body day for Mondays.”"), carry)
         XCTAssertTrue(carry.contains("Your last answer began: Here it is."))
         XCTAssertTrue(carry.contains("p-1 Upper A (added)"))
+        // Health sharing turned off since: George's last answer (it may name Health values) stays behind.
+        let withoutAnswer = chat.carryOver(includesAnswer: false)
+        XCTAssertFalse(withoutAnswer.contains("Your last answer began"), withoutAnswer)
+        XCTAssertTrue(withoutAnswer.contains("“Build me an upper body day for Mondays.”"), withoutAnswer)
+    }
+
+    /// `sharedHealth` is optional: chats saved before it read as nil, and true survives a save.
+    func testChatSharedHealthIsReadFromOlderFiles() throws {
+        var chat = GeorgeAI.Chat(route: .chat, createdAt: now)
+        chat.addUser("How was my week?", at: now)
+        let encoder = JSONEncoder()
+        let older = try encoder.encode(chat)
+        XCTAssertFalse(String(decoding: older, as: UTF8.self).contains("sharedHealth"))
+        XCTAssertNil(try JSONDecoder().decode(GeorgeAI.Chat.self, from: older).sharedHealth)
+        chat.sharedHealth = true
+        let saved = try JSONDecoder().decode(GeorgeAI.Chat.self, from: encoder.encode(chat))
+        XCTAssertEqual(saved.sharedHealth, true)
+        XCTAssertEqual(saved, chat)
     }
 
     func testChatTitles() {

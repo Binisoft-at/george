@@ -57,6 +57,10 @@ extension GeorgeAI {
         public var pendingNotes: [String]
         /// When the context was last sent: "Since your last message" counts from here.
         public var contextSentAt: Date?
+        /// Apple Health (or Hera) values may have gone out in this chat: a turn ran with "Share Apple Health
+        /// values" on. Its history would send them again with every message, so the app keeps it read-only
+        /// once the switch is off. Optional: chats saved before it read as nil.
+        public var sharedHealth: Bool?
 
         public init(id: UUID = UUID(), route: Route, createdAt: Date = Date(), title: String = "", fingerprint: String = GeorgeAI.promptFingerprint,
                     model: String? = nil, messages: [AIMessage] = [], items: [ChatItem] = [], proposals: [Proposal] = [],
@@ -160,7 +164,9 @@ extension GeorgeAI {
 
         /// The start of "Continue in a new chat": what the old chat was about, as a note for the
         /// new chat's first message (the person's last questions and George's last answer).
-        public func carryOver(limit: Int = 1_500) -> String {
+        /// `includesAnswer: false` leaves George's last answer out (it may name Apple Health values the person
+        /// no longer shares).
+        public func carryOver(limit: Int = 1_500, includesAnswer: Bool = true) -> String {
             var questions: [String] = []
             var answer: String?
             for item in items.reversed() {
@@ -172,7 +178,7 @@ extension GeorgeAI {
             }
             var lines = ["The person continues an earlier chat (\(title.isEmpty ? route.title : title))."]
             if !questions.isEmpty { lines.append("Their last questions: " + questions.map { "“\($0)”" }.joined(separator: " ")) }
-            if let answer { lines.append("Your last answer began: " + String(answer.prefix(600))) }
+            if includesAnswer, let answer { lines.append("Your last answer began: " + String(answer.prefix(600))) }
             let decided = proposals.filter { $0.state != .pending }.map { "\($0.id) \($0.title) (\($0.state.rawValue))" }
             if !decided.isEmpty { lines.append("Cards: " + decided.joined(separator: ", ")) }
             return String(lines.joined(separator: "\n").prefix(limit))

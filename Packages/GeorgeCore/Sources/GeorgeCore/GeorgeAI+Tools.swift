@@ -118,7 +118,8 @@ extension GeorgeAI {
             Call this when the person tells you something lasting that helps coaching – an injury or pain \
             to work around, their equipment, schedule, a preference or a goal – to suggest it for "What \
             George remembers". Nothing is kept until they tap Add; they can edit or delete it in Settings. \
-            Never for other people or passing moods.
+            Never for other people or passing moods. Never put Apple Health or Hera values in a note (heart \
+            rate, HRV, sleep, VO2max, weight, body fat, measurements) – notes sync through iCloud.
             """
         case .proposeCoachRules:
             """

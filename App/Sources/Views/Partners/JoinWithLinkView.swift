@@ -15,7 +15,7 @@ struct JoinWithLinkView: View {
     var body: some View {
         GroundedForm {
             Section {
-                TextField("https://www.icloud.com/share/…", text: $text, axis: .vertical)
+                TextField("https://www.icloud.com/…", text: $text, axis: .vertical)
                     .lineLimit(1...3)
                     .urlKeyboard()
                     .onSubmit(join)

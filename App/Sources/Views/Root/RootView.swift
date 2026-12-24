@@ -149,6 +149,8 @@ final class Router {
     var draftSessionID: UUID?
     /// Opens George AI's coach sheet (set in `GeorgeApp.init`): `show(.coach)` on iPhone and iPad.
     @ObservationIgnored var presentCoach: (@MainActor () -> Void)?
+    /// Closes the coach sheet (set in `GeorgeApp.init`); true when it was open. One sheet at a time.
+    @ObservationIgnored var dismissCoach: (@MainActor () -> Bool)?
 
     func request(_ request: Request) { pendingRequest = request }
 
@@ -236,7 +238,7 @@ final class Router {
         case .coach:
             // iPhone and iPad: Today with the coach sheet on top (`GeorgeAIModel.present`) – one sheet at a time.
             select(.today)
-            if closeRootSheets() {
+            if closeRootSheets(keepingCoach: true) {
                 afterDismiss { [weak self] in self?.presentCoach?() }
             } else {
                 presentCoach?()
@@ -265,16 +267,31 @@ final class Router {
         }
     }
 
-    /// Closes Settings, Create, Import, New Program and a demo sheet; true when one was open (what comes next
-    /// waits for `afterDismiss`).
-    private func closeRootSheets() -> Bool {
+    /// Partners is the screen on top, or under a circle opened from it, with no root sheet over it (an
+    /// invitation needn't bring it up).
+    var isShowingPartners: Bool {
+        #if os(macOS)
+        return sidebar == .partners
+        #else
+        let covered = showSettings || showCreate || showImport || showNewProgram || demoSheet != nil
+        return !covered && tab == .today && paths[.today]?.last == .screen(.partners)
+        #endif
+    }
+
+    /// Welcome or the tour covers the window (a sheet on the Mac): what would open under it waits.
+    var hasCover: Bool { showWelcome || tour != nil }
+
+    /// Closes Settings, Create, Import, New Program, the coach (unless `keepingCoach`) and a demo sheet;
+    /// true when one was open (what comes next waits for `afterDismiss`).
+    private func closeRootSheets(keepingCoach: Bool = false) -> Bool {
+        let hadCoach = keepingCoach ? false : (dismissCoach?() ?? false)
         let hadSheet = showSettings || showCreate || showImport || showNewProgram || demoSheet != nil
         showSettings = false
         showCreate = false
         showImport = false
         showNewProgram = false
         demoSheet = nil
-        return hadSheet
+        return hadSheet || hadCoach
     }
 
     private func select(_ tab: AppTab, path: [Route] = []) {
@@ -293,7 +310,8 @@ final class Router {
     /// Opens Welcome & Setup (Help menu). Other sheets close first – one sheet at a time.
     func openWelcome() {
         // The tour too (on the same view: two covers at once fail), as `startTour` closes Welcome.
-        let hadSheet = showSettings || showCreate || showImport || showNewProgram || tour != nil || demoSheet != nil
+        let hadCoach = dismissCoach?() ?? false
+        let hadSheet = showSettings || showCreate || showImport || showNewProgram || tour != nil || demoSheet != nil || hadCoach
         showSettings = false
         showCreate = false
         showImport = false
@@ -312,7 +330,8 @@ final class Router {
     /// Opens the hands-on tour (all steps). Sheets close first – one sheet at a time.
     func startTour(at step: String? = nil) {
         let request = TourRequest(steps: GeorgeTour.catalog.allSteps, startAt: step)
-        let hadSheet = showSettings || showCreate || showImport || showNewProgram || showWelcome
+        let hadCoach = dismissCoach?() ?? false
+        let hadSheet = showSettings || showCreate || showImport || showNewProgram || showWelcome || hadCoach
         showSettings = false
         showCreate = false
         showImport = false
@@ -1088,7 +1107,9 @@ struct RootPresentation: ViewModifier {
                 TourView(request: request) { router.finishTour() }
             }
             .sheet(isPresented: $router.showSettings) {
+                // Partners (join, leave, cheer) and other Settings changes show their toasts here.
                 NavigationStack { SettingsView() }
+                    .toasts(toasts, bottomPadding: 24)
             }
             #else
             // Live mode: a window of its own on the Mac (`LiveWindowPresenter` on `SplitRootView`).
@@ -1225,12 +1246,21 @@ struct RootPresentation: ViewModifier {
                 toasts.show(message, symbol: "iphone.and.arrow.forward")
                 live.handOverNotice = nil
             }
-            // A tapped invite link: Partners opens the circle, or asks for a name first.
-            .onChange(of: partners.justJoined) { _, joined in
-                if joined != nil { router.showPartners() }
+            // An invite link tapped outside George: Partners opens the circle, or asks for a name first.
+            // Not under Welcome (it asks for the name itself) or the tour, and not when Partners is on
+            // screen already (it opens the circle by itself).
+            .onChange(of: partners.outsideInvitations) { _, _ in
+                guard !router.hasCover, !router.isShowingPartners else { return }
+                router.showPartners()
             }
-            .onChange(of: partners.needsProfileForInvitation) { _, needs in
-                if needs { router.showPartners() }
+            // Welcome or the tour closed with an invitation still waiting for a name, or a circle joined
+            // meanwhile: Partners, once the cover is gone.
+            .onChange(of: router.hasCover) { _, covered in
+                guard !covered, partners.needsProfileForInvitation || partners.justJoined != nil else { return }
+                router.afterDismiss {
+                    guard !router.isShowingPartners else { return }
+                    router.showPartners()
+                }
             }
             .onOpenURL { url in
                 if url.pathExtension.lowercased() == "csv" {

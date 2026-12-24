@@ -18,6 +18,9 @@ enum CoachApply {
         var undo: () -> Void
         /// The program the import went into (the card opens it).
         var programID: UUID?
+        /// Starts what was added (a workout for today): the caller runs it once a sheet it closes is gone,
+        /// so live mode doesn't open while the sheet is still going away.
+        var start: (@MainActor () -> Void)? = nil
     }
 
     /// An Add that can't go through as it is: why, in plain words – or the preview has to decide.
@@ -108,8 +111,12 @@ enum CoachApply {
                              programID: outcome.programs.first?.id))
     }
 
-    /// A workout for today only: planned for today (not a template) and started.
+    /// A workout for today only: planned for today (not a template) and started (`Done.start`). Not
+    /// while a workout runs here or on another device – that start would only ask about the running one.
     private static func startToday(_ card: GeorgeAI.WorkoutCard, store: GeorgeStore, live: LiveWorkoutController) -> Result<Done, Failure> {
+        if live.session != nil || live.workoutOnOtherDevice != nil {
+            return .failure(.problem("A workout is running. Finish it first, then start this one."))
+        }
         let workout: ImportedWorkout
         do {
             guard let first = try card.importResult().programs.first?.workouts.first else {
@@ -122,7 +129,6 @@ enum CoachApply {
         let session = store.makeEmptySession(program: nil, kind: workout.kind, title: workout.name, start: false)
         session.content = workout.content
         store.save()
-        live.requestStart(.session(session))
         let id = session.id
         return .success(Done(
             message: "Started \u{201C}\(workout.name)\u{201D}", symbol: "play.fill", decision: .startedToday(workout.name),
@@ -133,7 +139,12 @@ enum CoachApply {
                 } else if let planned = store.session(id: id), planned.status == .planned {
                     store.delete(planned)
                 }
-            }, programID: nil
+            }, programID: nil,
+            start: { [weak store, weak live] in
+                // Undone (or deleted) in the moment before: nothing starts.
+                guard let store, let live, let planned = store.session(id: id), planned.status == .planned else { return }
+                live.requestStart(.session(planned))
+            }
         ))
     }
 

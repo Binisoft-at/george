@@ -111,6 +111,18 @@ final class HealthKitManager {
     }
     #endif
 
+    /// Some types were never asked for on this device – an update added the fitness score's (cardio
+    /// fitness, body values, sex): `requestAuthorization` would show Apple Health's sheet again. False
+    /// when that can't be told.
+    func needsAuthorizationRequest() async -> Bool {
+        #if os(iOS)
+        guard isAvailable else { return false }
+        return (try? await healthStore.statusForAuthorizationRequest(toShare: shareTypes, read: readTypes)) == .shouldRequest
+        #else
+        return false
+        #endif
+    }
+
     func requestAuthorization() async {
         #if os(iOS)
         guard isAvailable else { return }

@@ -57,7 +57,16 @@ final class GeorgeAIModel {
 
     /// "Share Apple Health values" – off until turned on, on this device only.
     var shareHealth: Bool {
-        didSet { if !isDemo { defaults.set(shareHealth, forKey: GeorgeAI.DeviceKey.shareHealth) } }
+        didSet {
+            if !isDemo { defaults.set(shareHealth, forKey: GeorgeAI.DeviceKey.shareHealth) }
+            guard oldValue != shareHealth else { return }
+            if shareHealth {
+                // A turn under way reads the switch live: its tools may send Health values from now on.
+                if isRunning { chat.sharedHealth = true }
+            } else {
+                healthSharingStopped()
+            }
+        }
     }
     /// "Share Nina data" – on this device only.
     var shareNina: Bool {
@@ -174,8 +183,23 @@ final class GeorgeAIModel {
     /// Ready to send: a key, the consent on this device and a model (always in the demo).
     var isReady: Bool { isDemo || service.readiness == .ready }
 
-    /// A chat saved under another prompt or tool list: read it, continue in a new chat.
-    var isReadOnly: Bool { chat.isReadOnly() }
+    /// A chat saved under another prompt or tool list, or one that sent Apple Health values while
+    /// "Share Apple Health values" is off now (`isHealthLocked`): read it, continue in a new chat.
+    var isReadOnly: Bool { chat.isReadOnly() || isHealthLocked }
+
+    /// The chat on screen sent Apple Health values, and the switch is off now: its history would send
+    /// them again with every message, so it isn't continued (a new chat starts without them).
+    var isHealthLocked: Bool { chat.sharedHealth == true && !shareHealth }
+
+    /// "Share Apple Health values" turned off: a chat that sent them stops here, and the live coach starts
+    /// over without them.
+    private func healthSharingStopped() {
+        live.healthSharingStopped()
+        guard chat.sharedHealth == true else { return }
+        if isRunning, let conversation { Task { await conversation.cancel() } }
+        conversation = nil
+        revision += 1
+    }
 
     /// The cards still waiting for Add or Discard in the chat on screen.
     var pendingCards: Int { chat.pendingProposals.count }
@@ -247,7 +271,7 @@ final class GeorgeAIModel {
     /// Try Again after an error: the question that wasn't answered – or, when it was kept (the
     /// tools had answered), the rest of the answer, without sending the question twice.
     func retry() {
-        guard !isRunning else { return }
+        guard !isRunning, !isReadOnly else { return }
         guard let sent else {
             guard keptUnanswered, let conversation = prepare() else { return }
             if chat.messages.last?.role == .user {
@@ -273,7 +297,7 @@ final class GeorgeAIModel {
 
     /// Continue after a cut-off answer or too many tool rounds.
     func continueAnswer() {
-        guard !isRunning, ending?.canContinue == true, let conversation = prepare() else { return }
+        guard !isRunning, !isReadOnly, ending?.canContinue == true, let conversation = prepare() else { return }
         sent = nil
         run(conversation, route: chat.route) { $0.continueAnswer() }
     }
@@ -333,6 +357,13 @@ final class GeorgeAIModel {
 
     /// The conversation of the chat on screen, or nil with the reason shown (`ending`).
     private func prepare() -> AIConversation? {
+        // Never a history with Apple Health values once the switch is off (the chat is read-only then).
+        guard !isHealthLocked else {
+            conversation = nil
+            return nil
+        }
+        // From this turn on, the tools may read Apple Health: the chat remembers it.
+        if sharing.healthValues { chat.sharedHealth = true }
         if let conversation { return conversation }
         do {
             let toolbox = makeToolbox(route: chat.route)
@@ -547,7 +578,8 @@ final class GeorgeAIModel {
 
     /// "Continue in a new chat": a new chat that starts from what the old one was about.
     func continueInNewChat() {
-        let carry = chat.carryOver()
+        // George's last answer may name Apple Health values the person doesn't share any more.
+        let carry = chat.carryOver(includesAnswer: !isHealthLocked)
         let route = chat.route == .live ? GeorgeAI.Route.chat : chat.route
         newChat(route: route)
         // Goes with the first message as an <app_note> (`takePendingNotes` wraps it).

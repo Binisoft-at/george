@@ -769,14 +769,17 @@ struct ProgramEditorSheet: View {
     }
 }
 
-/// George's "Where your data lives" page: the standard Binisoft facts plus Apple Health and the Watch.
+/// George's "Where your data lives" page: the standard Binisoft facts plus Apple Health, the Watch,
+/// partners, George AI and the files for Thalia and Hera.
 enum GeorgeDataFacts {
     static var sections: [DataSection] {
         var sections = DataSection.standard(appName: AppInfo.name, dataNoun: AppInfo.dataNoun)
-        sections.insert(DataSection("Apple Health, Watch and exercises", [
-            DataFact("heart.fill", "Apple Health", "Heart rate and measured calories are read from Apple Health and stay on the device – George never puts them in iCloud. Finished workouts go into Health, where Fitness and Bevel can see them."),
+        sections.insert(DataSection("Apple Health, Watch, partners and AI", [
+            DataFact("heart.fill", "Apple Health", "Workouts, heart rate, HRV, sleep, cardio fitness, body measurements, age, sex and measured calories are read from Apple Health and stay on this device. George never puts them in iCloud, in partner circles or in the notes for Thalia. George AI gets them only while Settings → George AI → Share Apple Health values is on. Finished workouts go into Health, where Fitness and Bevel can see them."),
             DataFact("applewatch", "Apple Watch", "The Watch gets the running workout straight from your iPhone and records heart rate into Health."),
-            DataFact("arrow.left.arrow.right", "Thalia", "If you use Thalia, George leaves a small note in the shared folder on this device for each finished workout (when, which template, its name). Thalia reads it there; nothing from Apple Health is in it. Settings → iCloud & Backups → Thalia turns it off."),
+            DataFact("person.2.fill", "Training partners", "In a circle, the George details you share go to its members through iCloud sharing – everything is on until you switch it off in Settings → Profile & Partners. Apple Health values never go there."),
+            DataFact("bubble.left.and.text.bubble.right", "George AI", "Off until you add your own Anthropic key and agree. A question goes from this device straight to Anthropic, together with the workouts it needs. Nina, Thalia and Apple Health values go only with their switches on in Settings → George AI. Chats stay on this device; What George remembers syncs through your iCloud."),
+            DataFact("arrow.left.arrow.right", "Thalia and Hera", "If you use Thalia, George leaves a small note in the shared folder on this device for each finished workout (when, which template, its name, your rating, hard sets and volume) and your daily George-only fitness score (strength and consistency). Nothing from Apple Health is in it. Settings → iCloud & Backups → Thalia turns it off. If Hera is set up on this iPhone, George also leaves it your full fitness score there, which includes values from Apple Health; Settings → Fitness Score → Share with Hera turns that off."),
             DataFact("photo", "Exercise pictures", "The exercise library is built into the app. Its pictures load from the open-source library online and are cached; tutorial links open YouTube or the site you added."),
         ]), at: 1)
         // The standard "Export" line promises a CSV of everything; George's CSV is a readable log.

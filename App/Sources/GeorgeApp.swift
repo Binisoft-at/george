@@ -118,6 +118,12 @@ struct GeorgeApp: App {
         _georgeAI = State(initialValue: georgeAI)
         // iPhone and iPad open the coach as a sheet (Go → Ask George…, ⌘J); the Mac shows the sidebar's Coach.
         router.presentCoach = { [georgeAI] in georgeAI.present(.chat) }
+        // Partners, Welcome and the tour close the coach sheet first – one sheet at a time.
+        router.dismissCoach = { [weak georgeAI] in
+            guard let georgeAI, georgeAI.showsChat else { return false }
+            georgeAI.showsChat = false
+            return true
+        }
         // Partners: nothing runs for -Demo (a made-up circle), previews or a store that isn't in iCloud.
         let partners = PartnerStore(store: store, scores: fitness, demo: isDemo)
         _partners = State(initialValue: partners)
@@ -186,6 +192,9 @@ struct GeorgeApp: App {
                     // A workout started in the background (from the watch) couldn't open its Live
                     // Activity there, and one may have ended by itself: it comes back now.
                     if phase == .active, live.isActive { LiveActivityBridge.shared.ensureActivity(live.liveState()) }
+                    // George AI's key is shared with the other Binisoft apps (and iCloud Keychain): it may
+                    // have been added or removed meanwhile, or not been readable at a locked launch.
+                    if phase == .active, !launch.isDemo { georgeAI.service.reload() }
                     // Back in the app: a match recorded on the watch since then counts toward streak and
                     // load (at most every ten minutes).
                     if phase == .active, !launch.isDemo, health.isAvailable, UserDefaults.standard.bool(forKey: Prefs.healthAsked) {
@@ -247,6 +256,8 @@ struct GeorgeApp: App {
                 SettingsView()
             }
             .frame(minWidth: 520, minHeight: 600)
+            // Partners (join, leave, cheer) and other Settings changes show their toasts in this window too.
+            .toasts(toasts, bottomPadding: 24)
             .environment(store)
             .environment(library)
             .environment(health)

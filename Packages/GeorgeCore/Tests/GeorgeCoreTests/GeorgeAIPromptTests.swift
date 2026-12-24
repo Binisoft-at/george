@@ -12,8 +12,8 @@ final class GeorgeAIPromptTests: XCTestCase {
     /// tool, raise `GeorgeAI.promptVersion` if old chats should stop continuing, then pin the new hashes.
     func testSystemPromptIsPinned() {
         XCTAssertEqual(GeorgeAI.system.count, 6)
-        XCTAssertEqual(ExchangeHash.hex(GeorgeAI.system.joined(separator: "\n\n")), "84f3170c236f53fb")
-        XCTAssertEqual(GeorgeAI.promptFingerprint, "ba7a6989d7bd5564")
+        XCTAssertEqual(ExchangeHash.hex(GeorgeAI.system.joined(separator: "\n\n")), "3bab7b1160517646")
+        XCTAssertEqual(GeorgeAI.promptFingerprint, "64c770175b5ddf2e")
     }
 
     func testSystemPromptIsStableText() {
