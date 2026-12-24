@@ -224,7 +224,8 @@ public struct NinaNutritionSummary: Equatable, Sendable {
     public var days: [NinaNutritionDay]
     /// Days before today that count for the food averages (`NinaNutritionDay.countsForAverages`).
     public var averagedDays: Int
-    /// Averages per day over `averagedDays`.
+    /// Averages per day over the `averagedDays` – each over those of them that have it (a day of quick entries with
+    /// calories only has no protein).
     public var kcal: Double?
     public var proteinG: Double?
     public var carbsG: Double?

@@ -180,7 +180,8 @@ public enum ThaliaExport {
     /// when the strength part was performed and a `cardio.done` (`cardio-<UUID>`) when the cardio
     /// part was – adapted or stopped early too, never for a part that wasn't performed. Never a fact
     /// for the whole workout and its parts at once. Each carries its part's whole minutes (`value`,
-    /// `unit` "min"; left out at 0), then come the workout's details for Hera (`detailFacts`).
+    /// `unit` "min"; left out at 0), then come the workout's details for Hera (`detailFacts`) – none
+    /// for a workout that writes neither fact (no part performed): Hera joins them to a workout.
     public static func facts(for workout: ThaliaWorkout, timeZone: TimeZone = .current) -> [ExchangeFact] {
         guard workout.isFinished, workout.source != .appleHealth else { return [] }
         let ref: String
@@ -207,6 +208,7 @@ public enum ThaliaExport {
                                       refTitle: refTitle, title: title + " · Cardio", value: minutes > 0 ? Double(minutes) : nil,
                                       unit: minutes > 0 ? minuteUnit : nil, at: at, origin: .app))
         }
+        guard !facts.isEmpty else { return [] }
         return facts + detailFacts(for: workout, ref: ref, refTitle: refTitle, at: at)
     }
 
@@ -219,7 +221,9 @@ public enum ThaliaExport {
     /// each day in file order. Days in the future are left out; a fact that sync duplicated (the same
     /// workout twice: the same fact id) counts once. A day with finished workouts also gets its
     /// minutes: `training_min` (all of them) and `cardio_min` (their cardio), each only when above 0.
-    /// `fitness`: the George-only fitness score of each day (`fitnessFacts`), in the same window.
+    /// A workout's details come from the copy whose minutes count (its latest finished one), never
+    /// mixed from two copies. `fitness`: the George-only fitness score of each day (`fitnessFacts`),
+    /// in the same window, the first entry of a day counts.
     public static func factsByDay(_ workouts: [ThaliaWorkout], fitness: [FitnessDayFacts] = [], today: String,
                                   timeZone: TimeZone = .current) -> [String: [ExchangeFact]] {
         guard let oldest = BinisoftExchange.day(today, adding: -BinisoftExchange.keepDays) else { return [:] }
@@ -233,7 +237,10 @@ public enum ThaliaExport {
         for workout in ordered {
             let day = ExchangeDate.day(workout.endedAt, timeZone: timeZone)
             guard day >= oldest, day <= today else { continue }
-            for fact in facts(for: workout, timeZone: timeZone) where seen.insert(fact.id).inserted {
+            // A later copy of a counted workout adds no details of its own (an effort only one copy has).
+            let isCounted = counted.contains(workout.id)
+            for fact in facts(for: workout, timeZone: timeZone)
+            where !(isCounted && isDetail(fact)) && seen.insert(fact.id).inserted {
                 result[day, default: []].append(fact)
             }
             // Minutes of every finished George workout, once per workout (its latest copy).

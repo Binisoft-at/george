@@ -46,7 +46,7 @@ public struct HeraScoresSummary: Equatable, Sendable {
     public var generatedAt: String
     /// Hera hasn't written for two days: show it as old, don't coach from it.
     public var isStale: Bool
-    /// The file's days from 13 days before `today` up to `today`, ascending.
+    /// The file's days with a number, from 13 days before `today` up to `today`, ascending.
     public var days: [HeraScoresFile.Day]
 
     public init(file: HeraScoresFile, today: String, now: Date) {
@@ -54,7 +54,7 @@ public struct HeraScoresSummary: Equatable, Sendable {
         generatedAt = file.generatedAt
         isStale = file.isStale(at: now)
         let oldest = HeraScores.oldestDay(today: today) ?? today
-        days = file.days.filter { $0.day >= oldest && $0.day <= today }.sorted { $0.day < $1.day }
+        days = file.days.filter { $0.day >= oldest && $0.day <= today && !$0.isEmpty }.sorted { $0.day < $1.day }
     }
 
     /// Reads the file in `groupFolder` (the App Group's container): nil without a file or with one that can't be
@@ -73,9 +73,9 @@ public struct HeraScoresSummary: Equatable, Sendable {
     /// No day in the window.
     public var isEmpty: Bool { days.isEmpty }
 
-    /// Today and the `windowDays` − 1 days before (today's strain and energy may still change).
+    /// Today and the `windowDays` − 1 days before, at most the file's 14 (today's strain and energy may still change).
     public func averages(days windowDays: Int) -> Averages {
-        let window = max(1, windowDays)
+        let window = min(HeraScores.keepDays, max(1, windowDays))
         let start = BinisoftExchange.day(today, adding: -(window - 1)) ?? today
         let inWindow = days.filter { $0.day >= start }
         var counts: [String: Int] = [:]
@@ -153,6 +153,9 @@ public struct HeraScoresSummary: Equatable, Sendable {
 /// Hera's recovery and sleep for the fitness score's recovery part (0–100 averages). Health-derived: only the full,
 /// on-device score may use it.
 public struct HeraRecoveryInputs: Equatable, Sendable {
+    /// Always true – the reminder in the type for whoever passes these values on.
+    public static let isHealthDerived = true
+
     public var windowDays: Int
     public var recovery: Double?
     /// Days with a recovery score in the window.

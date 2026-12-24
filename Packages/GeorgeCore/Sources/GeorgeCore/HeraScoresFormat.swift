@@ -10,9 +10,10 @@ import Foundation
 // The way: the shared App Group `group.at.binisoft.shared`. Hera writes one rolling file per device into its own
 // folder, next to its snapshot and deliberately outside an `exchange/` folder (Thalia never sees it):
 //
-//     <group>/Hera/sisters/scores.json   written anew whenever a day's scores change, atomically (temp + rename),
-//                                        only when the content changed – else once a day as a heartbeat; then
-//                                        the Darwin notification `at.binisoft.hera.sisters.changed`
+//     <group>/Hera/sisters/scores.json   `HeraScoresFile.trimmed(today:)`, written anew whenever a day's scores
+//                                        change, atomically (temp + rename), only when the content changed – else
+//                                        once a day as a heartbeat (`HeraScores.needsWrite`); then the Darwin
+//                                        notification `at.binisoft.hera.sisters.changed`
 //
 // Only while a reader is set up: one of the folders `<group>/<App>` in `HeraScores.readerFolderNames` exists
 // (George creates `<group>/George` at its first start on iPhone, iPad and Mac). Without one Hera writes nothing and
@@ -206,17 +207,9 @@ public struct HeraScoresFile: Codable, Equatable, Sendable {
         public init(day: String, recovery: Int? = nil, sleep: Int? = nil, stress: Int? = nil, energy: Int? = nil,
                     strain: Int? = nil, nutrition: Int? = nil, mood: Double? = nil, sleepMin: Int? = nil, hrvMs: Int? = nil,
                     restingHR: Int? = nil) {
-            self.day = day
-            self.recovery = recovery
-            self.sleep = sleep
-            self.stress = stress
-            self.energy = energy
-            self.strain = strain
-            self.nutrition = nutrition
-            self.mood = mood
-            self.sleepMin = sleepMin
-            self.hrvMs = hrvMs
-            self.restingHR = restingHR
+            (self.day, self.recovery, self.sleep, self.stress, self.energy) = (day, recovery, sleep, stress, energy)
+            (self.strain, self.nutrition, self.mood) = (strain, nutrition, mood)
+            (self.sleepMin, self.hrvMs, self.restingHR) = (sleepMin, hrvMs, restingHR)
         }
 
         /// Missing or null stays nil; a value that isn't a number or lies outside its range throws, so the day is skipped.
@@ -257,6 +250,17 @@ public struct HeraScoresFile: Codable, Equatable, Sendable {
             HeraScoresKind.allCases.allSatisfy { score($0) == nil } && mood == nil && sleepMin == nil && hrvMs == nil
                 && restingHR == nil
         }
+
+        /// The day as Hera writes it: a value outside its range is left out (one odd reading never costs the reader
+        /// the whole day), the mood to one decimal – exactly what reading it back gives.
+        public var normalized: Day {
+            func kept(_ value: Int?, _ range: ClosedRange<Int>) -> Int? { value.flatMap { range.contains($0) ? $0 : nil } }
+            let scores = HeraScores.scoreRange
+            return Day(day: day, recovery: kept(recovery, scores), sleep: kept(sleep, scores), stress: kept(stress, scores),
+                       energy: kept(energy, scores), strain: kept(strain, scores), nutrition: kept(nutrition, scores),
+                       mood: HeraScores.mood(mood), sleepMin: kept(sleepMin, HeraScores.sleepMinRange),
+                       hrvMs: kept(hrvMs, HeraScores.hrvMsRange), restingHR: kept(restingHR, HeraScores.restingHRRange))
+        }
     }
 
     public var v: Int
@@ -274,13 +278,8 @@ public struct HeraScoresFile: Codable, Equatable, Sendable {
 
     public init(v: Int = HeraScores.version, source: String = HeraScores.source, app: String = "Hera", appVersion: String,
                 generatedAt: String, timeZone: String, days: [Day] = []) {
-        self.v = v
-        self.source = source
-        self.app = app
-        self.appVersion = appVersion
-        self.generatedAt = generatedAt
-        self.timeZone = timeZone
-        self.days = days
+        (self.v, self.source, self.app, self.appVersion) = (v, source, app, appVersion)
+        (self.generatedAt, self.timeZone, self.days) = (generatedAt, timeZone, days)
     }
 
     public init(from decoder: Decoder) throws {
@@ -322,12 +321,13 @@ public struct HeraScoresFile: Codable, Equatable, Sendable {
             && timeZone == other.timeZone && days == other.days
     }
 
-    /// The days as Hera writes them for `today`: the window only (no day after today), ascending, one per day
-    /// (the last one given wins), days with nothing left out.
+    /// The file as Hera writes it for `today`: the window only (no day after today), ascending, one per day (the last
+    /// one given wins), each day `normalized`, days with nothing left out. Hera writes this, never `self` as built.
     public func trimmed(today: String) -> HeraScoresFile {
         guard let oldest = HeraScores.oldestDay(today: today) else { return self }
         var byDay: [String: Day] = [:]
-        for entry in days where HeraScores.isDay(entry.day) && entry.day >= oldest && entry.day <= today && !entry.isEmpty {
+        for entry in days.map(\.normalized)
+        where HeraScores.isDay(entry.day) && entry.day >= oldest && entry.day <= today && !entry.isEmpty {
             byDay[entry.day] = entry
         }
         var copy = self

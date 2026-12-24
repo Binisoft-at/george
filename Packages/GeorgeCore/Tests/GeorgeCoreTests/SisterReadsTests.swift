@@ -262,6 +262,20 @@ final class SisterReadsTests: XCTestCase {
         XCTAssertEqual(later.last7.counts, [:])
     }
 
+    func testHeraEmptyDaysAndLongWindows() throws {
+        var file = try heraFile()
+        file.days.append(HeraScoresFile.Day(day: "2026-12-24")) // read from a file with only the day
+        let summary = HeraScoresSummary(file: file, today: "2026-12-24", now: written)
+        XCTAssertEqual(summary.latest?.day, "2026-12-23", "the newest day with a number")
+        XCTAssertEqual(summary.days.map(\.day).first, "2026-12-11", "13 days before the 24th")
+        XCTAssertEqual(summary.days.count, 12, "the empty 24th left out")
+        let month = summary.averages(days: 30)
+        XCTAssertEqual(month.windowDays, 14, "the file holds 14 days")
+        XCTAssertEqual(month, summary.averages(days: 14))
+        XCTAssertEqual(summary.averages(days: 0).windowDays, 1)
+        XCTAssertTrue(HeraRecoveryInputs.isHealthDerived)
+    }
+
     func testHeraFitnessInputs() throws {
         let summary = HeraScoresSummary(file: try heraFile(), today: "2026-12-23", now: written)
         let inputs = summary.fitnessInputs()

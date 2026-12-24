@@ -204,6 +204,30 @@ final class HeraScoresTests: XCTestCase {
         XCTAssertFalse(HeraScoresFile.Day(day: "2026-12-22", restingHR: 55).isEmpty)
     }
 
+    /// What Hera writes reads back exactly: one odd value is left out on writing instead of the reader skipping the day.
+    func testTrimmedNormalizesSoTheReaderSkipsNothing() throws {
+        let odd = HeraScoresFile.Day(day: "2026-12-23", recovery: 68, sleep: 101, stress: -3, energy: 64, strain: 41, nutrition: 70,
+                                     mood: 3.46, sleepMin: 1500, hrvMs: 320, restingHR: 19)
+        XCTAssertEqual(odd.normalized, HeraScoresFile.Day(day: "2026-12-23", recovery: 68, energy: 64, strain: 41, nutrition: 70, mood: 3.5))
+        XCTAssertEqual(HeraScoresFile.Day(day: "2026-12-22", mood: 0.4).normalized, HeraScoresFile.Day(day: "2026-12-22"))
+        let edges = HeraScoresFile.Day(day: "2026-12-21", recovery: 0, sleep: 100, mood: 5, sleepMin: 0, hrvMs: 300, restingHR: 20)
+        XCTAssertEqual(edges.normalized, edges, "the edges stay")
+
+        let built = HeraScoresFile(appVersion: "1.2.0", generatedAt: "2026-12-23T07:00:00+01:00", timeZone: "Europe/Vienna", days: [
+            odd, .init(day: "2026-12-22", hrvMs: 0), edges,
+        ])
+        let file = built.trimmed(today: "2026-12-23")
+        XCTAssertEqual(file.days.map(\.day), ["2026-12-21", "2026-12-23"], "a day with only an odd value has nothing left")
+        let data = try file.encoded()
+        guard case .success(let read) = HeraScoresReader.read(data) else { return XCTFail("Hera's own file") }
+        XCTAssertEqual(read.skipped, [])
+        XCTAssertEqual(read.file, file, "reads back as written")
+        var evening = file
+        evening.generatedAt = "2026-12-23T21:00:00+01:00"
+        XCTAssertFalse(HeraScores.needsWrite(evening, existing: data), "no rewrite on every pass")
+        XCTAssertTrue(HeraScores.needsWrite(built, existing: data), "the raw file differs from what was written")
+    }
+
     func testNeedsWriteWhenTheContentChangesOrOnceADay() throws {
         let morning = HeraScoresFile(appVersion: "1.2.0", generatedAt: "2026-12-23T07:00:00+01:00", timeZone: "Europe/Vienna",
                                      days: [.init(day: "2026-12-23", recovery: 68, sleep: 74)])

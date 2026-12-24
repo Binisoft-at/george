@@ -258,6 +258,40 @@ final class HeraExchangeTests: XCTestCase {
         XCTAssertEqual(load.hardSets, 3, "each set once, not once per muscle")
     }
 
+    /// Hera joins the details to a workout: a finished workout with no part performed writes none of either.
+    func testNoDetailsForAWorkoutWithoutAWorkoutFact() {
+        let end = date(2026, 11, 22, 9)
+        let nothing = workout(1, template: upper, end: end, minutes: 12, parts: ThaliaParts(strength: false, cardio: false),
+                              effort: 6, energy: 3, load: ThaliaWorkoutLoad(hardSets: 0, volumeKg: 0, muscleLoad: [.quads: 0.2]))
+        XCTAssertEqual(ThaliaExport.facts(for: nothing, timeZone: vienna), [])
+        let byDay = ThaliaExport.factsByDay([nothing], today: "2026-11-22", timeZone: vienna)
+        XCTAssertEqual(byDay["2026-11-22"]?.map(\.id), ["training_min-2026-11-22"], "its minutes still count, as before")
+        // Only the cardio part performed: the details go with its cardio.done.
+        let cardio = workout(2, template: upper, end: end, minutes: 30, parts: ThaliaParts(strength: false, cardio: true, cardioSeconds: 1800),
+                             effort: 6)
+        XCTAssertEqual(ThaliaExport.facts(for: cardio, timeZone: vienna).map(\.kind), ["cardio.done", "value"])
+    }
+
+    /// A sync duplicate never mixes its details into the copy that counts (the latest finished one), not even onto
+    /// another day.
+    func testDetailsOfASyncDuplicateComeFromOneCopy() throws {
+        let late = workout(1, template: upper, end: date(2026, 11, 22, 0, 10), minutes: 50, effort: 0,
+                           load: ThaliaWorkoutLoad(hardSets: 12, volumeKg: 4_000, muscleLoad: [.chest: 4]))
+        let early = workout(1, template: upper, end: date(2026, 11, 21, 23, 50), minutes: 50, effort: 8, energy: 4,
+                            load: ThaliaWorkoutLoad(hardSets: 12, volumeKg: 4_000, muscleLoad: [.chest: 4]))
+        for order in [[late, early], [early, late]] {
+            let byDay = ThaliaExport.factsByDay(order, today: "2026-11-22", timeZone: vienna)
+            XCTAssertNil(byDay["2026-11-21"], "nothing of the older copy on its day")
+            let facts = try XCTUnwrap(byDay["2026-11-22"])
+            XCTAssertEqual(facts.compactMap(\.metric).sorted(), ["hard_sets", "muscle_load", "training_min", "volume_kg"],
+                           "no effort or energy the counted copy doesn't have")
+        }
+        // Without a counted copy in the window the other one is the workout, details and all.
+        let alone = ThaliaExport.factsByDay([early], today: "2026-11-22", timeZone: vienna)
+        XCTAssertEqual(alone["2026-11-21"]?.compactMap(\.metric).sorted(),
+                       ["energy_before", "hard_sets", "muscle_load", "session_effort", "training_min", "volume_kg"])
+    }
+
     // MARK: The day files
 
     func testIdsAreStableAcrossTwoRunsAndOldFactsStayTheSame() throws {

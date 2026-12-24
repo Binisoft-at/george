@@ -86,8 +86,8 @@ extension ThaliaExport {
     /// The `ref` of the three fitness facts.
     public static let fitnessRef = "george-fitness"
     public static let fitnessRefTitle = "Fitnesswert"
-    /// One `muscle_load` per muscle George knows, never more.
-    public static let maxMuscleFacts = MuscleGroup.allCases.count
+    /// At most this many `muscle_load` facts per workout – Hera's limit, fixed even if George learns a muscle more.
+    public static let maxMuscleFacts = 19
 
     /// "muscle-upperBack"
     public static func muscleRef(_ group: MuscleGroup) -> String { "muscle-" + group.rawValue }
@@ -123,8 +123,12 @@ extension ThaliaExport {
         return (value * 100).rounded() / 100
     }
 
+    /// A detail fact (`value`) among a workout's facts – not its `workout.done` or `cardio.done`.
+    static func isDetail(_ fact: ExchangeFact) -> Bool { fact.kind == ExchangeKind.value.rawValue }
+
     /// A workout's details for Hera (called by `facts(for:)`, which already checked it is a finished
-    /// George workout): effort and energy only when given in range, the rest only above 0.
+    /// George workout with a `workout.done` or `cardio.done`): effort and energy only when given in
+    /// range, the rest only above 0.
     static func detailFacts(for workout: ThaliaWorkout, ref: String, refTitle: String, at: String) -> [ExchangeFact] {
         let uuid = workout.id.uuidString
         func value(_ metric: String, _ number: Double, title: String, unit: String? = nil) -> ExchangeFact {
