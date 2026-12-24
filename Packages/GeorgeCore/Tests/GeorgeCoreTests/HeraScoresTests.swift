@@ -43,7 +43,11 @@ final class HeraScoresTests: XCTestCase {
         XCTAssertNil(file.day("2026-12-15"), "a gap is unknown, never 0")
         XCTAssertEqual(file.days.map(\.day), file.days.map(\.day).sorted())
         XCTAssertEqual(file.latest, HeraScoresFile.Day(day: "2026-12-23", recovery: 68, sleep: 74, stress: 32, energy: 64, strain: 41,
-                                                       nutrition: nil, mood: 3.5, sleepMin: 431, hrvMs: 48, restingHR: 56))
+                                                       nutrition: nil, mood: 3.5, sleepMin: 431, hrvMs: 48, restingHR: 56,
+                                                       strainLow: 55, strainHigh: 73, mode: .normal))
+        XCTAssertEqual(file.day("2026-12-18")?.mode, .rest)
+        XCTAssertEqual(file.day("2026-12-18")?.strainLow, 0, "a rest day's light range starts at 0")
+        XCTAssertNil(file.day("2026-12-17")?.mode, "no mode = Hera doesn't say")
         XCTAssertEqual(file.day("2026-12-13")?.mood, nil)
         XCTAssertEqual(file.day("2026-12-12")?.mood, 4)
         XCTAssertEqual(file.latest?.score(.recovery), 68)
@@ -77,10 +81,15 @@ final class HeraScoresTests: XCTestCase {
         try Data("x".utf8).write(to: group.appendingPathComponent("George"))
         XCTAssertFalse(HeraScores.isReaderSetUp(groupFolder: group), "a file named George is no folder")
         try FileManager.default.removeItem(at: group.appendingPathComponent("George"))
+        try FileManager.default.createDirectory(at: group.appendingPathComponent("Serena", isDirectory: true), withIntermediateDirectories: true)
+        XCTAssertFalse(HeraScores.isReaderSetUp(groupFolder: group), "Serena doesn't read the file")
         try FileManager.default.createDirectory(at: group.appendingPathComponent("Nina", isDirectory: true), withIntermediateDirectories: true)
-        XCTAssertFalse(HeraScores.isReaderSetUp(groupFolder: group), "Nina doesn't read the file")
+        XCTAssertTrue(HeraScores.isReaderSetUp(groupFolder: group), "Nina reads it too")
+        try FileManager.default.removeItem(at: group.appendingPathComponent("Nina"))
+        XCTAssertFalse(HeraScores.isReaderSetUp(groupFolder: group))
         try FileManager.default.createDirectory(at: group.appendingPathComponent("George", isDirectory: true), withIntermediateDirectories: true)
         XCTAssertTrue(HeraScores.isReaderSetUp(groupFolder: group))
+        XCTAssertEqual(HeraScores.readerFolderNames, ["George", "Nina"])
     }
 
     func testReadingTheFileOnDisk() throws {
@@ -184,6 +193,40 @@ final class HeraScoresTests: XCTestCase {
         XCTAssertNil(HeraScores.mood(.infinity))
     }
 
+    func testStrainRangeAndModeAreReadTolerantly() throws {
+        func day(_ fields: String) -> HeraScoresRead? {
+            let data = Data(("{" + head + #","days":[{"day":"2026-12-23","recovery":60"# + fields + "}]}").utf8)
+            guard case .success(let read) = HeraScoresReader.read(data) else { return nil }
+            return read
+        }
+        let both = try XCTUnwrap(day(#","strainLow":40,"strainHigh":70,"mode":"SICK""#))
+        XCTAssertEqual(both.file.latest?.strainLow, 40)
+        XCTAssertEqual(both.file.latest?.strainHigh, 70)
+        XCTAssertEqual(both.file.latest?.mode, .sick, "mode is read case-insensitively")
+        let unknownMode = try XCTUnwrap(day(#","mode":"holiday""#))
+        XCTAssertNil(unknownMode.file.latest?.mode, "a mode from a newer Hera reads as none, the day stays")
+        XCTAssertEqual(unknownMode.skipped, [])
+        let upsideDown = try XCTUnwrap(day(#","strainLow":80,"strainHigh":20"#))
+        XCTAssertNil(upsideDown.file.latest?.strainLow, "a range upside down is no range")
+        XCTAssertNil(upsideDown.file.latest?.strainHigh)
+        let half = try XCTUnwrap(day(#","strainLow":30"#))
+        XCTAssertNil(half.file.latest?.strainLow, "one end alone is no range")
+        let outside = try XCTUnwrap(day(#","strainHigh":140"#))
+        XCTAssertEqual(outside.file.days.count, 0, "a range end outside 0–100 skips the day like a score does")
+        XCTAssertEqual(outside.skipped.count, 1)
+        // A day with only a mode is not empty: a sick day without numbers still tells the reader something.
+        let sickOnly = HeraScoresFile.Day(day: "2026-12-23", mode: .sick)
+        XCTAssertFalse(sickOnly.isEmpty)
+        let built = HeraScoresFile(appVersion: "1.2.0", generatedAt: "2026-12-23T21:05:00+01:00", timeZone: "Europe/Vienna",
+                                   days: [sickOnly, HeraScoresFile.Day(day: "2026-12-22", strain: 50, strainLow: 90, strainHigh: 10)])
+        let trimmed = built.trimmed(today: "2026-12-23")
+        XCTAssertEqual(trimmed.days.map(\.day), ["2026-12-22", "2026-12-23"])
+        XCTAssertNil(trimmed.days.first?.strainLow, "Hera never writes an upside-down range")
+        guard case .success(let back) = HeraScoresReader.read(try trimmed.encoded()) else { return XCTFail("round trip") }
+        XCTAssertEqual(back.file.days, trimmed.days)
+        XCTAssertEqual(back.skipped, [])
+    }
+
     // MARK: Hera's writing helpers
 
     func testTrimmedKeepsTheWindowOneDayEachAndNoEmptyDays() {
@@ -275,7 +318,7 @@ final class HeraScoresTests: XCTestCase {
             guard let keyword = keywords.first(where: { line.hasPrefix($0) }) else { continue }
             names.append(String(line.dropFirst(keyword.count).prefix { $0.isLetter || $0.isNumber }))
         }
-        XCTAssertEqual(names, ["HeraScores", "HeraScoresKind", "HeraScoresFile", "HeraScoresReadError", "HeraScoresRead", "HeraScoresReader",
+        XCTAssertEqual(names, ["HeraScores", "HeraScoresKind", "HeraScoresMode", "HeraScoresFile", "HeraScoresReadError", "HeraScoresRead", "HeraScoresReader",
                                "HeraScoresLossy", "HeraScoresField"])
         let code = lines.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }.joined(separator: "\n")
         for word in ["Exchange", "MuscleGroup", "AIJSON", "George" + "Core", "UIKit", "SwiftUI", "HealthKit"] {

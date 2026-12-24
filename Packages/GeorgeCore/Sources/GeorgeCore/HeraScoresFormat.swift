@@ -16,7 +16,7 @@ import Foundation
 //                                        notification `at.binisoft.hera.sisters.changed`
 //
 // Only while a reader is set up: one of the folders `<group>/<App>` in `HeraScores.readerFolderNames` exists
-// (George creates `<group>/George` at its first start on iPhone, iPad and Mac). Without one Hera writes nothing and
+// (George creates `<group>/George` at its first start on iPhone, iPad and Mac; Nina has `<group>/Nina`). Without one Hera writes nothing and
 // removes a file it wrote earlier (`HeraScores.isReaderSetUp`).
 //
 // Health-derived: the scores come from Apple Health (heart rate, HRV, sleep, workouts) and Hera's journal. So the
@@ -41,7 +41,9 @@ import Foundation
 // 0-filled): Hera's six scores as Hera shows them, whole numbers 0–100 – `recovery`, `sleep` (the sleep score),
 // `stress` (lower is calmer), `energy`, `strain` (the day's load), `nutrition`; `mood` (the journal's mood, 1 = very
 // low … 5 = very good, one decimal: an average when answered more than once); `sleepMin` (minutes asleep in the night
-// that ended that day), `hrvMs` (HRV asleep, ms), `restingHR` (resting heart rate, bpm) – whole numbers. Today's
+// that ended that day), `hrvMs` (HRV asleep, ms), `restingHR` (resting heart rate, bpm) – whole numbers;
+// `strainLow` and `strainHigh` (the day's target range for `strain`, whole numbers 0–100; on rest and sick days a
+// light range from 0) and `mode` ("normal", "rest", "sick" or "travel" – an unknown mode reads as none). Today's
 // scores may still change while the day runs.
 //
 // Days: a night counts for the day it ends (the wake-up day), as in Serena's file. The window is today and the 13
@@ -51,8 +53,9 @@ import Foundation
 // Reading (`HeraScoresReader`): `v` and `source` are checked first. Then `days` must be there and be a list (else the
 // file is refused). A day is skipped – the rest stays – when its day is missing or no calendar day, it repeats an
 // earlier day (the first counts), a score isn't a number or lies outside 0–100 (decimals are rounded first; missing
-// or null = no number), `mood` lies outside 1–5, or `sleepMin` (0–1440), `hrvMs` (1–300) or `restingHR` (20–250) lie
-// outside their range. The reason (English: George shows it) names the day when it is readable ("Day 2026-12-21:
+// or null = no number), `strainLow`/`strainHigh` lie outside 0–100, `mood` lies outside 1–5, or `sleepMin` (0–1440),
+// `hrvMs` (1–300) or `restingHR` (20–250) lie outside their range. A range whose low end lies above its high end is
+// read as no range. The reason (English: George shows it) names the day when it is readable ("Day 2026-12-21:
 // recovery 140 is not between 0 and 100."), else its position ("Day 3: The field “day” is missing.").
 
 /// Constants and file helpers of Hera's scores file.
@@ -76,7 +79,7 @@ public enum HeraScores {
     /// Larger files are refused unread.
     public static let maxFileSize = 256 * 1024
     /// The apps that read the file – Hera writes it only while one of their folders `<group>/<App>` exists.
-    public static let readerFolderNames = ["George"]
+    public static let readerFolderNames = ["George", "Nina"]
 
     public static let scoreRange = 0...100
     public static let moodRange = 1.0...5.0
@@ -180,6 +183,11 @@ public enum HeraScoresKind: String, CaseIterable, Sendable {
     case recovery, sleep, stress, energy, strain, nutrition
 }
 
+/// What kind of day Hera counts it as: the person said they rest, are sick or travel, or none of these.
+public enum HeraScoresMode: String, Codable, CaseIterable, Sendable {
+    case normal, rest, sick, travel
+}
+
 /// The whole file: Hera's day scores of the last two weeks.
 public struct HeraScoresFile: Codable, Equatable, Sendable {
     /// One day; every value is optional (nil = Hera has no number that day).
@@ -203,13 +211,19 @@ public struct HeraScoresFile: Codable, Equatable, Sendable {
         public var hrvMs: Int?
         /// Resting heart rate, beats per minute.
         public var restingHR: Int?
+        /// The day's target range for `strain` (0–100); both nil when Hera has none.
+        public var strainLow: Int?
+        public var strainHigh: Int?
+        /// Rest, sick or travel day – nil when Hera doesn't say.
+        public var mode: HeraScoresMode?
 
         public init(day: String, recovery: Int? = nil, sleep: Int? = nil, stress: Int? = nil, energy: Int? = nil,
                     strain: Int? = nil, nutrition: Int? = nil, mood: Double? = nil, sleepMin: Int? = nil, hrvMs: Int? = nil,
-                    restingHR: Int? = nil) {
+                    restingHR: Int? = nil, strainLow: Int? = nil, strainHigh: Int? = nil, mode: HeraScoresMode? = nil) {
             (self.day, self.recovery, self.sleep, self.stress, self.energy) = (day, recovery, sleep, stress, energy)
             (self.strain, self.nutrition, self.mood) = (strain, nutrition, mood)
             (self.sleepMin, self.hrvMs, self.restingHR) = (sleepMin, hrvMs, restingHR)
+            (self.strainLow, self.strainHigh, self.mode) = (strainLow, strainHigh, mode)
         }
 
         /// Missing or null stays nil; a value that isn't a number or lies outside its range throws, so the day is skipped.
@@ -228,10 +242,15 @@ public struct HeraScoresFile: Codable, Equatable, Sendable {
             sleepMin = try HeraScoresField.int(c, .sleepMin, in: HeraScores.sleepMinRange)
             hrvMs = try HeraScoresField.int(c, .hrvMs, in: HeraScores.hrvMsRange)
             restingHR = try HeraScoresField.int(c, .restingHR, in: HeraScores.restingHRRange)
+            let low = try HeraScoresField.int(c, .strainLow, in: HeraScores.scoreRange)
+            let high = try HeraScoresField.int(c, .strainHigh, in: HeraScores.scoreRange)
+            (strainLow, strainHigh) = HeraScoresField.range(low, high)
+            mode = HeraScoresField.text(c, .mode).flatMap { HeraScoresMode(rawValue: $0.lowercased()) }
         }
 
         enum CodingKeys: String, CodingKey {
             case day, recovery, sleep, stress, energy, strain, nutrition, mood, sleepMin, hrvMs, restingHR
+            case strainLow, strainHigh, mode
         }
 
         public func score(_ kind: HeraScoresKind) -> Int? {
@@ -248,7 +267,7 @@ public struct HeraScoresFile: Codable, Equatable, Sendable {
         /// Nothing but the day.
         public var isEmpty: Bool {
             HeraScoresKind.allCases.allSatisfy { score($0) == nil } && mood == nil && sleepMin == nil && hrvMs == nil
-                && restingHR == nil
+                && restingHR == nil && strainLow == nil && strainHigh == nil && mode == nil
         }
 
         /// The day as Hera writes it: a value outside its range is left out (one odd reading never costs the reader
@@ -256,10 +275,12 @@ public struct HeraScoresFile: Codable, Equatable, Sendable {
         public var normalized: Day {
             func kept(_ value: Int?, _ range: ClosedRange<Int>) -> Int? { value.flatMap { range.contains($0) ? $0 : nil } }
             let scores = HeraScores.scoreRange
+            let range = HeraScoresField.range(kept(strainLow, scores), kept(strainHigh, scores))
             return Day(day: day, recovery: kept(recovery, scores), sleep: kept(sleep, scores), stress: kept(stress, scores),
                        energy: kept(energy, scores), strain: kept(strain, scores), nutrition: kept(nutrition, scores),
                        mood: HeraScores.mood(mood), sleepMin: kept(sleepMin, HeraScores.sleepMinRange),
-                       hrvMs: kept(hrvMs, HeraScores.hrvMsRange), restingHR: kept(restingHR, HeraScores.restingHRRange))
+                       hrvMs: kept(hrvMs, HeraScores.hrvMsRange), restingHR: kept(restingHR, HeraScores.restingHRRange),
+                       strainLow: range.low, strainHigh: range.high, mode: mode)
         }
     }
 
@@ -509,6 +530,12 @@ enum HeraScoresField {
         guard let value = whole(c, key) else { throw BadValue(name: key.stringValue, value: nil, range: label) }
         guard range.contains(value) else { throw BadValue(name: key.stringValue, value: String(value), range: label) }
         return value
+    }
+
+    /// A strain range: both ends, or neither when one is missing or the low end lies above the high end.
+    static func range(_ low: Int?, _ high: Int?) -> (low: Int?, high: Int?) {
+        guard let low, let high, low <= high else { return (nil, nil) }
+        return (low, high)
     }
 
     /// The mood, one decimal in 1–5: nil when missing or null; throws `BadValue` when it isn't a number or lies outside.
