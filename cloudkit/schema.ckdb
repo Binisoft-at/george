@@ -346,14 +346,17 @@ DEFINE SCHEMA
         GRANT READ TO "_world"
     );
 
-    RECORD TYPE cloudkit.share (
+    // A dot needs the double quotes (CloudKit's own exports write it this way).
+    RECORD TYPE "cloudkit.share" (
         "___createTime" TIMESTAMP,
         "___createdBy"  REFERENCE,
         "___etag"       STRING,
         "___modTime"    TIMESTAMP,
         "___modifiedBy" REFERENCE,
         "___recordID"   REFERENCE QUERYABLE,
+        "cloudkit.thumbnailImageData" BYTES,
         "cloudkit.title" STRING,
+        "cloudkit.type" STRING,
         GRANT WRITE TO "_creator",
         GRANT CREATE TO "_icloud",
         GRANT READ TO "_world"
