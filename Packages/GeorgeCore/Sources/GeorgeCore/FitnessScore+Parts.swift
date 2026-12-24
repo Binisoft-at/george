@@ -37,6 +37,12 @@ extension FitnessScore {
         mass.source == .appleHealth ? bodyMassRecency(mass.daysAgo) : 1
     }
 
+    /// A weight that can be scored: measured and not too old.
+    static func scoredBodyMass(_ inputs: Inputs) -> BodyMass? {
+        guard let mass = validBodyMass(inputs), massRecency(mass) > 0 else { return nil }
+        return mass
+    }
+
     // MARK: Cardio = 0.8 VO₂ max + 0.2 resting heart rate
 
     static func cardio(_ inputs: Inputs) -> PartResult {
@@ -54,8 +60,12 @@ extension FitnessScore {
             if let age { used.add(.age, age.origin) }
             if let sex { used.add(.sex, sex.origin) }
         }
+        // A heart-rate-lowering medicine leaves resting heart rate out – and out of the part's weight, so
+        // VO₂ max alone (Apple's estimate allows for the medicine) can still be trusted fully.
+        var totalWeight = 1.0
         if let medication = inputs.heartRateMedication, medication.value {
             used.add(.heartRateMedication, medication.origin)
+            totalWeight = 0.8
         } else if let rhr = inputs.restingHeartRate, rhr.value.days >= 3 {
             let bpm = rhr.value.baselineBpm ?? rhr.value.recentBpm
             if (30...120).contains(bpm) {
@@ -64,7 +74,7 @@ extension FitnessScore {
                 used.add(.restingHeartRate, rhr.origin)
             }
         }
-        return combine(.cardio, components, totalWeight: 1, inputs: used.inputs, usesHealthData: used.health)
+        return combine(.cardio, components, totalWeight: totalWeight, inputs: used.inputs, usesHealthData: used.health)
     }
 
     // MARK: Strength = best lifts (best 3 of 4 patterns) + push-ups
@@ -74,7 +84,7 @@ extension FitnessScore {
 
     /// The lifts component alone (also tells Body whether a BMI may be muscle).
     static func liftsComponent(_ inputs: Inputs, used: inout Used) -> Component? {
-        guard let mass = validBodyMass(inputs), massRecency(mass) > 0 else { return nil }
+        guard let mass = scoredBodyMass(inputs) else { return nil }
         let sex = inputs.sex
         let age = validAge(inputs)
         var scored: [(pattern: LiftPattern, points: Double, recency: Double, origin: Origin)] = []
@@ -115,9 +125,14 @@ extension FitnessScore {
             if let age { used.add(.age, age.origin) }
             if let sex = inputs.sex { used.add(.sex, sex.origin) }
         }
-        // Push-ups are an extra: best lifts alone are trusted fully, push-ups alone only for their share.
+        // Push-ups are an extra: best lifts alone are trusted fully, push-ups alone only for their share –
+        // and adding push-ups never makes the part less trusted than the lifts alone.
         let total = (1 - pushUpWeight(inputs.goal)) + (components.contains { $0.measure == .pushUps } ? pushUpWeight(inputs.goal) : 0)
-        return combine(.strength, components, totalWeight: total, inputs: used.inputs, usesHealthData: used.health)
+        var result = combine(.strength, components, totalWeight: total, inputs: used.inputs, usesHealthData: used.health)
+        if let lifts = components.first(where: { $0.measure == .lifts }), result.points != nil {
+            result.confidence = max(result.confidence, min(1, lifts.confidence))
+        }
+        return result
     }
 
     // MARK: Consistency (4 weeks) = aerobic minutes + strength days + plan done
@@ -166,25 +181,33 @@ extension FitnessScore {
     // MARK: Body = waist to height, else body fat, else BMI
 
     static func body(_ inputs: Inputs) -> PartResult {
-        var used = Used()
         let height = validHeight(inputs)
+        // Waist to height first – unless body fat is the fresher (more trusted) measurement.
+        var measured: [(component: Component, used: Used)] = []
         if let waist = inputs.waistCm, (40...200).contains(waist.value.value), let height,
            measurementRecency(waist.value.daysAgo) > 0 {
+            var used = Used()
             used.add(.waist, waist.origin)
             used.add(.height, height.origin)
-            let component = Component(measure: .waistToHeight, points: waistToHeightPoints(waist.value.value / height.value.value),
-                                      confidence: measurementRecency(waist.value.daysAgo), weight: 1)
-            return combine(.body, [component], totalWeight: 1, inputs: used.inputs, usesHealthData: used.health)
+            measured.append((Component(measure: .waistToHeight, points: waistToHeightPoints(waist.value.value / height.value.value),
+                                       confidence: measurementRecency(waist.value.daysAgo), weight: 1), used))
         }
         if let fat = inputs.bodyFatPercent, (3...70).contains(fat.value.value), measurementRecency(fat.value.daysAgo) > 0 {
+            var used = Used()
             used.add(.bodyFat, fat.origin)
             var confidence = measurementRecency(fat.value.daysAgo)
             if let sex = inputs.sex { used.add(.sex, sex.origin) } else { confidence *= noSexConfidence }
-            let component = Component(measure: .bodyFat, points: bodyFatPoints(fat.value.value, sex: inputs.sex?.value),
-                                      confidence: confidence, weight: 1)
-            return combine(.body, [component], totalWeight: 1, inputs: used.inputs, usesHealthData: used.health)
+            measured.append((Component(measure: .bodyFat, points: bodyFatPoints(fat.value.value, sex: inputs.sex?.value),
+                                       confidence: confidence, weight: 1), used))
         }
-        if let mass = validBodyMass(inputs), let height, massRecency(mass) > 0 {
+        if let best = measured.enumerated().max(by: { a, b in
+            a.element.component.confidence != b.element.component.confidence
+                ? a.element.component.confidence < b.element.component.confidence : a.offset > b.offset
+        })?.element {
+            return combine(.body, [best.component], totalWeight: 1, inputs: best.used.inputs, usesHealthData: best.used.health)
+        }
+        var used = Used()
+        if let mass = scoredBodyMass(inputs), let height {
             used.add(.bodyMass, mass.origin)
             used.add(.height, height.origin)
             let meters = height.value.value / 100
@@ -202,61 +225,86 @@ extension FitnessScore {
     // MARK: Recovery (2 weeks) = 0.4 sleep duration + 0.2 regularity + 0.25 HRV + 0.15 resting HR
 
     /// Hera's sleep score stands in for duration and regularity, its recovery score for HRV and resting
-    /// heart rate, when Hera shares at least this many days of the last 14.
+    /// heart rate, when Hera shares at least this many days of the last 14 – and is trusted at least as
+    /// much as George's own reading (a few first Hera days don't push two weeks of nights aside).
     static let heraMinimumDays = 3
 
     static func recovery(_ inputs: Inputs) -> PartResult {
-        var used = Used()
-        var components: [Component] = []
         let hera = inputs.heraDays
         let heraSleep = (hera?.value ?? []).compactMap(\.sleep).filter { (0...100).contains($0) }
         let heraRecovery = (hera?.value ?? []).compactMap(\.recovery).filter { (0...100).contains($0) }
-        if let hera, heraSleep.count >= heraMinimumDays {
-            components.append(Component(measure: .heraSleep, points: mean(heraSleep.map(Double.init)),
-                                        confidence: min(1, Double(heraSleep.count) / 10), weight: 0.6))
-            used.add(.heraScores, hera.origin)
-        } else if let sleep = inputs.sleep {
+        func weighted(_ components: [Component]) -> Double { components.reduce(0) { $0 + $1.weight * $1.confidence } }
+
+        // Sleep (60 %): the nights from Health, or Hera's sleep score.
+        var sleepUsed = Used()
+        var sleepParts: [Component] = []
+        if let sleep = inputs.sleep {
             let nights = sleep.value.filter { $0.asleepMinutes.isFinite && (0...1200).contains($0.asleepMinutes) }
             if nights.count >= 3 {
                 let hours = mean(nights.map(\.asleepMinutes)) / 60
-                components.append(Component(measure: .sleepDuration, points: sleepPoints(hours: hours),
+                sleepParts.append(Component(measure: .sleepDuration, points: sleepPoints(hours: hours),
                                             confidence: min(1, Double(nights.count) / 10), weight: 0.4))
-                used.add(.sleep, sleep.origin)
+                sleepUsed.add(.sleep, sleep.origin)
             }
             // Mid-sleep counted from noon, so 23:30 and 00:30 are an hour apart, not 23.
             let mids = nights.compactMap(\.midSleepMinute).filter { $0.isFinite && (0..<1440).contains($0) }
                 .map { ($0 + 720).truncatingRemainder(dividingBy: 1440) }
             if mids.count >= 5 {
-                components.append(Component(measure: .sleepRegularity, points: regularityPoints(sdMinutes: standardDeviation(mids)),
+                sleepParts.append(Component(measure: .sleepRegularity, points: regularityPoints(sdMinutes: standardDeviation(mids)),
                                             confidence: min(1, Double(mids.count) / 10), weight: 0.2))
-                used.add(.sleepTiming, sleep.origin)
+                sleepUsed.add(.sleepTiming, sleep.origin)
             }
         }
-        let medication = inputs.heartRateMedication?.value == true
+        if let hera, heraSleep.count >= heraMinimumDays {
+            let score = Component(measure: .heraSleep, points: mean(heraSleep.map(Double.init)),
+                                  confidence: min(1, Double(heraSleep.count) / 10), weight: 0.6)
+            if weighted([score]) >= weighted(sleepParts) - 1e-9 {
+                sleepParts = [score]
+                sleepUsed = Used()
+                sleepUsed.add(.heraScores, hera.origin)
+            }
+        }
+
+        // HRV and resting heart rate (40 %), or Hera's recovery score. Resting heart rate left out for a
+        // heart-rate-lowering medicine doesn't count against the part.
+        var heartUsed = Used()
+        var heartParts: [Component] = []
+        var heartWeight = 0.4
+        if let hrv = inputs.hrv, hrv.value.days >= 7, (5...300).contains(hrv.value.recentMs), (5...300).contains(hrv.value.baselineMs) {
+            let spread = max(0.03, hrv.value.baselineLogSD ?? 0.1)
+            let z = (log(hrv.value.recentMs) - log(hrv.value.baselineMs)) / spread
+            heartParts.append(Component(measure: .hrv, points: hrvPoints(z: z), confidence: min(1, Double(hrv.value.days) / 21),
+                                        weight: 0.25))
+            heartUsed.add(.hrv, hrv.origin)
+        }
+        if let flag = inputs.heartRateMedication, flag.value {
+            heartUsed.add(.heartRateMedication, flag.origin)
+            heartWeight = 0.25
+        } else if let rhr = inputs.restingHeartRate, let baseline = rhr.value.baselineBpm, rhr.value.days >= 7,
+                  (30...120).contains(rhr.value.recentBpm), (30...120).contains(baseline) {
+            heartParts.append(Component(measure: .restingHeartRateChange,
+                                        points: restingHeartRateChangePoints(rhr.value.recentBpm - baseline),
+                                        confidence: min(1, Double(rhr.value.days) / 14), weight: 0.15))
+            heartUsed.add(.restingHeartRate, rhr.origin)
+        }
         if let hera, heraRecovery.count >= heraMinimumDays {
-            components.append(Component(measure: .heraRecovery, points: mean(heraRecovery.map(Double.init)),
-                                        confidence: min(1, Double(heraRecovery.count) / 10), weight: 0.4))
-            used.add(.heraScores, hera.origin)
-        } else {
-            if let hrv = inputs.hrv, hrv.value.days >= 7, hrv.value.recentMs > 0, hrv.value.baselineMs > 0,
-               (5...300).contains(hrv.value.recentMs), (5...300).contains(hrv.value.baselineMs) {
-                let spread = max(0.03, hrv.value.baselineLogSD ?? 0.1)
-                let z = (log(hrv.value.recentMs) - log(hrv.value.baselineMs)) / spread
-                components.append(Component(measure: .hrv, points: hrvPoints(z: z), confidence: min(1, Double(hrv.value.days) / 21),
-                                            weight: 0.25))
-                used.add(.hrv, hrv.origin)
-            }
-            if medication, let flag = inputs.heartRateMedication {
-                used.add(.heartRateMedication, flag.origin)
-            } else if let rhr = inputs.restingHeartRate, let baseline = rhr.value.baselineBpm, rhr.value.days >= 7,
-                      (30...120).contains(rhr.value.recentBpm), (30...120).contains(baseline) {
-                components.append(Component(measure: .restingHeartRateChange,
-                                            points: restingHeartRateChangePoints(rhr.value.recentBpm - baseline),
-                                            confidence: min(1, Double(rhr.value.days) / 14), weight: 0.15))
-                used.add(.restingHeartRate, rhr.origin)
+            let score = Component(measure: .heraRecovery, points: mean(heraRecovery.map(Double.init)),
+                                  confidence: min(1, Double(heraRecovery.count) / 10), weight: 0.4)
+            // Compared as the whole part's trust, so Hera's scores never make the part less trusted.
+            let sleep = weighted(sleepParts)
+            if (sleep + weighted([score])) / 1 >= (sleep + weighted(heartParts)) / (0.6 + heartWeight) - 1e-9 {
+                heartParts = [score]
+                heartUsed = Used()
+                heartUsed.add(.heraScores, hera.origin)
+                heartWeight = 0.4
             }
         }
-        return combine(.recovery, components, totalWeight: 1, inputs: used.inputs, usesHealthData: used.health)
+
+        var used = sleepUsed
+        heartUsed.inputs.forEach { used.inputs.append($0) }
+        used.health = used.health || heartUsed.health
+        return combine(.recovery, sleepParts + heartParts, totalWeight: 0.6 + heartWeight, inputs: used.inputs,
+                       usesHealthData: used.health)
     }
 
     static func mean(_ values: [Double]) -> Double {

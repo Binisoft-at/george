@@ -12,9 +12,18 @@ extension SettingsExtras.Key {
 
 extension SettingsExtras {
     /// Whether the body weight in George was typed; nil when George never recorded it (before 2.0 –
-    /// `FitnessScore.BodyMass.fromSettings` then counts any value but 75 kg as typed).
-    public var bodyMassTyped: Bool? { bool(Key.bodyMassTyped) }
+    /// `FitnessScore.BodyMass.fromSettings` then counts any value but 75 kg as typed). Set it to true
+    /// whenever the person types a weight in Settings; nil removes the key.
+    public var bodyMassTyped: Bool? {
+        get { bool(Key.bodyMassTyped) }
+        set {
+            if let newValue { self.set(newValue, for: Key.bodyMassTyped) } else { remove(Key.bodyMassTyped) }
+        }
+    }
 
     /// "Include body measurements" in the fitness score; on unless switched off.
-    public var fitnessIncludesBody: Bool { bool(Key.fitnessIncludesBody) ?? true }
+    public var fitnessIncludesBody: Bool {
+        get { bool(Key.fitnessIncludesBody) ?? true }
+        set { self.set(newValue, for: Key.fitnessIncludesBody) }
+    }
 }

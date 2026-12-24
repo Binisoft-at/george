@@ -120,7 +120,7 @@ public enum FitnessScore {
 
 extension FitnessScore {
     /// One scored piece inside a part ("VO₂ max", "Sleep duration").
-    public struct Component: Equatable, Sendable {
+    public struct Component: Codable, Equatable, Sendable {
         public var measure: Measure
         /// 0–100.
         public var points: Double
@@ -167,7 +167,7 @@ extension FitnessScore {
     }
 
     /// One part of a result.
-    public struct PartResult: Equatable, Sendable {
+    public struct PartResult: Codable, Equatable, Sendable, Identifiable {
         public var part: Part
         /// 0–100; nil without data (never 0-filled).
         public var points: Double?
@@ -196,13 +196,15 @@ extension FitnessScore {
             self.components = components
         }
 
+        public var id: Part { part }
         /// Whole points as shown.
         public var rounded: Int? { points.map { Int($0.rounded()) } }
         public var hasData: Bool { points != nil && confidence > 0 }
     }
 
-    /// A day's score.
-    public struct Result: Equatable, Sendable {
+    /// A day's score. Codable for a cache on the device – a `.full` result is Health-derived, so never into
+    /// iCloud, SwiftData, the exchange or partners.
+    public struct Result: Codable, Equatable, Sendable {
         public var version: String
         public var variant: Variant
         public var goal: TrainingGoal
@@ -229,17 +231,48 @@ extension FitnessScore {
             self.hints = hints
         }
 
+        enum CodingKeys: String, CodingKey { case version, variant, goal, score, exactScore, coverage, parts, hints }
+
+        // By hand: `TrainingGoal` is no Codable type of its own, so the goal goes as its raw value.
+        public init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            let raw = try c.decode(String.self, forKey: .goal)
+            guard let goal = TrainingGoal(rawValue: raw) else {
+                throw DecodingError.dataCorruptedError(forKey: .goal, in: c, debugDescription: "unknown goal \(raw)")
+            }
+            self.init(version: try c.decode(String.self, forKey: .version), variant: try c.decode(Variant.self, forKey: .variant),
+                      goal: goal, score: try c.decodeIfPresent(Int.self, forKey: .score),
+                      exactScore: try c.decodeIfPresent(Double.self, forKey: .exactScore),
+                      coverage: try c.decode(Double.self, forKey: .coverage), parts: try c.decode([PartResult].self, forKey: .parts),
+                      hints: try c.decodeIfPresent([Hint].self, forKey: .hints) ?? [])
+        }
+
+        public func encode(to encoder: Encoder) throws {
+            var c = encoder.container(keyedBy: CodingKeys.self)
+            try c.encode(version, forKey: .version)
+            try c.encode(variant, forKey: .variant)
+            try c.encode(goal.rawValue, forKey: .goal)
+            try c.encodeIfPresent(score, forKey: .score)
+            try c.encodeIfPresent(exactScore, forKey: .exactScore)
+            try c.encode(coverage, forKey: .coverage)
+            try c.encode(parts, forKey: .parts)
+            try c.encode(hints, forKey: .hints)
+        }
+
         public var band: Band? { score.map(Band.init(score:)) }
         public var hasScore: Bool { score != nil }
         public func part(_ part: Part) -> PartResult? { parts.first { $0.part == part } }
         /// Whether any Apple Health or Hera value went into it – never for `.georgeOnly`.
         public var usesHealthData: Bool { parts.contains { $0.usesHealthData } }
-        /// Coverage as shown: "85 %".
-        public var coveragePercent: Int { Int((coverage * 100).rounded()) }
+        /// The one check before iCloud, the exchange or partners: only a George-only score without any
+        /// Health-derived value may leave the device (guideline 5.1.3(ii)).
+        public var mayLeaveDevice: Bool { variant == .georgeOnly && !usesHealthData }
+        /// Coverage as shown: "85 %". Rounded down, so "50 %" always comes with a score.
+        public var coveragePercent: Int { Int((coverage * 100 + 1e-6).rounded(.down)) }
     }
 
     /// Something to add that would make the score fuller – plain and kind.
-    public struct Hint: Equatable, Sendable, Identifiable {
+    public struct Hint: Codable, Equatable, Sendable, Identifiable {
         /// Stable key ("add_vo2max").
         public var id: String
         public var part: Part

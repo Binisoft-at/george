@@ -128,6 +128,8 @@ final class FitnessVariantTests: XCTestCase {
             XCTAssertEqual(ownA, FS.compute(b, variant: .georgeOnly), "round \(round)")
             XCTAssertEqual(ownA, FS.compute(a.withoutHealthData(), variant: .georgeOnly), "round \(round)")
             XCTAssertFalse(ownA.usesHealthData, "round \(round)")
+            XCTAssertTrue(ownA.mayLeaveDevice, "round \(round)")
+            XCTAssertFalse(FS.compute(a).mayLeaveDevice, "round \(round): the full score never leaves the device")
             XCTAssertEqual(ownA.parts.map(\.part), [.strength, .consistency])
             XCTAssertFalse(a.withoutHealthData().hasHealthData)
             for part in ownA.parts {
@@ -176,6 +178,16 @@ final class FitnessVariantTests: XCTestCase {
         XCTAssertEqual(FS.compute(healthOnly, variant: .georgeOnly).coverage, 0)
         XCTAssertTrue(healthOnly.hasHealthData)
         XCTAssertEqual(healthOnly.withoutHealthData(), FS.Inputs())
+    }
+
+    func testOnlyAGeorgeOnlyResultWithoutHealthDataMayLeaveTheDevice() {
+        let part = FS.PartResult(part: .strength, points: 60, confidence: 1, weight: 1, share: 1, inputs: [.bodyMass], usesHealthData: true)
+        // Put together by hand with a Health value inside: still refused.
+        XCTAssertFalse(FS.Result(variant: .georgeOnly, goal: .fitness, score: 60, exactScore: 60, coverage: 1, parts: [part]).mayLeaveDevice)
+        var own = part
+        own.usesHealthData = false
+        XCTAssertTrue(FS.Result(variant: .georgeOnly, goal: .fitness, score: 60, exactScore: 60, coverage: 1, parts: [own]).mayLeaveDevice)
+        XCTAssertFalse(FS.Result(variant: .full, goal: .fitness, score: 60, exactScore: 60, coverage: 1, parts: [own]).mayLeaveDevice)
     }
 
     func testOriginsSayWhatIsHealthDerived() {

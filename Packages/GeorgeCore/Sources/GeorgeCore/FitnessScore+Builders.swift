@@ -119,7 +119,9 @@ extension FitnessScore {
     /// `sessions`: George's performed sessions. Cardio minutes are a workout's cardio part, or all of a
     /// workout without parts that counts as cardio (cardio, HIIT) – like the Thalia minutes; `vigorous`
     /// counts a session's minutes twice (Life's Essential 8). A strength day has a performed gym unit.
-    /// `firstRecord`: the first George record when older than the sessions passed. Nil without any record.
+    /// Rates are per week over the last 4 weeks, or over the weeks since the first record when that is
+    /// newer. `firstRecord`: the first George record when older than the sessions passed. Nil without any
+    /// record.
     public static func consistency(of sessions: [SessionRecord], asOf now: Date, calendar: Calendar, firstRecord: Date? = nil,
                                    timeZone: TimeZone? = nil,
                                    vigorous: (SessionRecord) -> Bool = { _ in false }) -> GeorgeConsistency? {
@@ -146,9 +148,13 @@ extension FitnessScore {
             minutes += cardio * (vigorous(session) ? 2 : 1)
             if session.units.gym > 0 { strengthDays.insert(ExchangeDate.day(session.date, timeZone: zone)) }
         }
-        let tracked = calendar.daysBetween(earliest, end) + 1
-        return GeorgeConsistency(aerobicMinutesPerWeek: minutes / 4, strengthDaysPerWeek: Double(strengthDays.count) / 4,
-                                 activeWeeksShare: Double(activeWeeks.count) / 8, trackedDays: max(1, tracked),
+        let tracked = max(1, calendar.daysBetween(earliest, end) + 1)
+        // A newer user's rates are over the weeks they have used George, not over four empty ones (their
+        // shorter history already counts less, by `trackedDays`).
+        let weeks = min(4, max(1, Double(tracked) / 7))
+        let weeksOfEight = min(8, max(1, (tracked + 6) / 7))
+        return GeorgeConsistency(aerobicMinutesPerWeek: minutes / weeks, strengthDaysPerWeek: Double(strengthDays.count) / weeks,
+                                 activeWeeksShare: min(1, Double(activeWeeks.count) / Double(weeksOfEight)), trackedDays: tracked,
                                  strengthDays: strengthDays)
     }
 
@@ -228,6 +234,19 @@ extension FitnessScore {
         let nights = window(signals, days: 14, asOf: now, calendar: calendar) { $0.sleepHours }
             .filter { $0.value > 0 }.map { SleepNight(asleepMinutes: $0.value * 60) }
         return nights.isEmpty ? nil : .health(nights)
+    }
+
+    /// Hera's days of the 14 days up to `today` ("2026-12-22"), one per day (the last given wins), ascending –
+    /// so a Hera file that went stale stops counting. Nil when none is recent. Always Health-derived.
+    public static func recentHeraDays(_ days: [HeraDay], today: String, window: Int = 14) -> Sourced<[HeraDay]>? {
+        guard let now = BinisoftExchange.civilDays(today) else { return nil }
+        var byDay: [String: HeraDay] = [:]
+        for entry in days {
+            guard let ordinal = BinisoftExchange.civilDays(entry.day), now - ordinal >= 0, now - ordinal < window else { continue }
+            byDay[entry.day] = entry
+        }
+        let recent = byDay.values.sorted { $0.day < $1.day }
+        return recent.isEmpty ? nil : .hera(recent)
     }
 
     /// Values of the `days` days up to `now` with how many days back they are (one per day, the last wins).

@@ -21,8 +21,8 @@ extension FitnessScore {
     /// A week's change shows an arrow from this many points.
     public static let weekArrowPoints = 2.0
 
-    /// One day's result.
-    public struct DayResult: Equatable, Sendable {
+    /// One day's result (Codable like `Result`, for a cache on the device).
+    public struct DayResult: Codable, Equatable, Sendable {
         /// "2026-12-22"
         public var day: String
         public var result: Result
@@ -44,7 +44,7 @@ extension FitnessScore {
     }
 
     /// A day as shown.
-    public struct ShownDay: Equatable, Sendable {
+    public struct ShownDay: Codable, Equatable, Sendable, Identifiable {
         public var day: String
         /// The day's own score; nil when it had none.
         public var raw: Int?
@@ -53,7 +53,8 @@ extension FitnessScore {
         public var coverage: Double
         /// Set when the shown score started again at the day's score.
         public var restart: Restart?
-        /// Shown score minus the shown score 7 days before; nil without both.
+        /// Shown score minus the shown score 7 days before; nil without both or when the shown score started
+        /// again in between (new data is never shown as progress).
         public var weekChange: Double?
 
         public init(day: String, raw: Int?, shown: Double?, coverage: Double, restart: Restart? = nil, weekChange: Double? = nil) {
@@ -65,6 +66,7 @@ extension FitnessScore {
             self.weekChange = weekChange
         }
 
+        public var id: String { day }
         public var shownScore: Int? { shown.map { Int($0.rounded()) } }
         public var band: Band? { shownScore.map(Band.init(score:)) }
         /// "Updated with new data" instead of "improved".
@@ -107,6 +109,7 @@ extension FitnessScore {
         var current: Double?
         var lastOrdinal: Int?
         var lastCoverage = 0.0
+        var restartOrdinal = Int.min
         var byOrdinal: [Int: Double] = [:]
         for entry in ordered {
             guard let ordinal = BinisoftExchange.civilDays(entry.day) else { continue }
@@ -135,8 +138,11 @@ extension FitnessScore {
             }
             lastOrdinal = ordinal
             lastCoverage = result.coverage
+            if restart != nil { restartOrdinal = ordinal }
             byOrdinal[ordinal] = current
-            let weekChange = byOrdinal[ordinal - 7].flatMap { before in current.map { $0 - before } }
+            // A week that spans a restart has no change: a jump from new data is "updated", never "improved".
+            let weekChange = ordinal - 7 >= restartOrdinal
+                ? byOrdinal[ordinal - 7].flatMap { before in current.map { $0 - before } } : nil
             shownDays.append(ShownDay(day: entry.day, raw: result.score, shown: current, coverage: result.coverage,
                                       restart: restart, weekChange: weekChange))
         }
@@ -153,6 +159,17 @@ extension FitnessScore {
         return Baseline(score: mean, firstDay: start.day, lastDay: end.day, days: first.count)
     }
 
+    /// The baseline to keep, from the one the app stored before: a settled baseline of this formula never
+    /// moves; a provisional one grows from its own first day (so a shorter history can't shift its start).
+    /// Without a stored one, or one of another formula version, it is made anew from `days`.
+    public static func baseline(_ days: [DayResult], keeping stored: Baseline?) -> Baseline? {
+        guard let stored, stored.version == version else { return baseline(days) }
+        if stored.isSettled { return stored }
+        guard let fresh = baseline(days.filter { $0.day >= stored.firstDay }),
+              fresh.firstDay == stored.firstDay, fresh.days >= stored.days else { return stored }
+        return fresh
+    }
+
     /// The top two parts behind a change between two results (by weight × confidence × points), with
     /// their change in score points; parts that didn't move are left out.
     public static func whyChanged(from old: Result, to new: Result, limit: Int = 2) -> [PartChange] {
@@ -165,7 +182,7 @@ extension FitnessScore {
     }
 
     /// A part's move in score points ("why it changed").
-    public struct PartChange: Equatable, Sendable {
+    public struct PartChange: Codable, Equatable, Sendable {
         public var part: Part
         /// Signed: up is positive.
         public var points: Double

@@ -126,10 +126,12 @@ final class FitnessBuildersTests: XCTestCase {
         // Days with strength work: 21, 14, 7 Dec and the workout with parts on 17 Dec – 4 days in 4 weeks.
         XCTAssertEqual(c.strengthDaysPerWeek, 1, accuracy: 1e-9)
         XCTAssertEqual(c.strengthDays, ["2026-12-21", "2026-12-14", "2026-12-07", "2026-12-17"])
-        // Weeks back 0, 1, 2 and 5 of the last 8 had a workout.
-        XCTAssertEqual(c.activeWeeksShare, 0.5, accuracy: 1e-9)
+        // Weeks back 0, 1, 2 and 5 had a workout – of the 6 weeks since the first record (41 days).
+        XCTAssertEqual(c.activeWeeksShare, 4.0 / 6, accuracy: 1e-9)
         XCTAssertEqual(c.trackedDays, 41)
-        XCTAssertEqual(FS.consistency(of: sessions, asOf: now, calendar: calendar, firstRecord: date(2025, 12, 22))?.trackedDays, 366)
+        let longer = try XCTUnwrap(FS.consistency(of: sessions, asOf: now, calendar: calendar, firstRecord: date(2025, 12, 22)))
+        XCTAssertEqual(longer.trackedDays, 366)
+        XCTAssertEqual(longer.activeWeeksShare, 0.5, accuracy: 1e-9, "a year with George: weeks 0, 1, 2 and 5 of the last 8")
         XCTAssertNil(FS.consistency(of: [], asOf: now, calendar: calendar))
         XCTAssertNil(FS.consistency(of: [session(daysBack(-3), gym)], asOf: now, calendar: calendar), "only future workouts")
         // Into the inputs: George's own entries replaced, Health's kept.
@@ -137,7 +139,7 @@ final class FitnessBuildersTests: XCTestCase {
         c.apply(to: &inputs)
         XCTAssertEqual(inputs.aerobicMinutesPerWeek, [.health(30), .george(25)])
         XCTAssertEqual(inputs.strengthDaysPerWeek, [.george(1)])
-        XCTAssertEqual(inputs.activeWeeksShare, .george(0.5))
+        XCTAssertEqual(inputs.activeWeeksShare, .george(4.0 / 6))
         XCTAssertEqual(inputs.trackedDays, .george(41))
         XCTAssertFalse(inputs.withoutHealthData().aerobicMinutesPerWeek.contains { $0.origin == .health })
     }

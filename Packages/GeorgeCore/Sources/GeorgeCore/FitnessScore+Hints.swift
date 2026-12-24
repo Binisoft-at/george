@@ -17,16 +17,17 @@ extension FitnessScore {
             hints.append(Hint(id: id, part: part, text: text, gain: gain))
         }
 
-        // Cardio
+        // Cardio (VO₂ max is all of it with a heart-rate-lowering medicine)
         let cardio = weight(.cardio)
+        let medication = inputs.heartRateMedication?.value == true
+        let vo2Share = medication ? 1 : 0.8
         if component(.cardio, .vo2max) == nil {
-            add("add_vo2max", .cardio, cardio * 0.8,
+            add("add_vo2max", .cardio, cardio * vo2Share,
                 "Take your Apple Watch on an outdoor walk, run or hike now and then – it estimates your cardio fitness (VO₂ max), the main piece of the cardio part.")
         } else if validAge(inputs) == nil {
-            add("add_age", .cardio, cardio * 0.8 * (1 - noAgeConfidence),
+            add("add_age", .cardio, cardio * vo2Share * (1 - noAgeConfidence),
                 "Add your birth year in Settings → Your Training, so George compares your cardio fitness with people your age.")
         }
-        let medication = inputs.heartRateMedication?.value == true
         let heraRecovery = component(.recovery, .heraRecovery) != nil
         if !medication, component(.cardio, .restingHeartRate) == nil {
             add("add_resting_hr", .cardio, cardio * 0.2 + (heraRecovery ? 0 : weight(.recovery) * 0.15),
@@ -37,22 +38,23 @@ extension FitnessScore {
         let strength = weight(.strength)
         let liftWeight = 1 - pushUpWeight(inputs.goal)
         if let lifts = component(.strength, .lifts) {
-            let missing = LiftPattern.allCases.filter { inputs.lifts[$0] == nil }
-            let patterns = Set(LiftPattern.allCases).subtracting(missing).count
-            if patterns < 3, !missing.isEmpty {
+            // The patterns that scored (a lift too old to count is as good as missing).
+            let scored = Set(parts.first { $0.part == .strength }?.inputs ?? [])
+            let missing = LiftPattern.allCases.filter { !scored.contains(InputID($0)) }
+            if LiftPattern.allCases.count - missing.count < 3, !missing.isEmpty {
                 let names = missing.map { $0.title.lowercased() }
                 let list = names.count > 1 ? names.dropLast().joined(separator: ", ") + " or " + (names.last ?? "") : names[0]
                 add("add_more_lifts", .strength, strength * liftWeight * (1 - lifts.confidence),
                     "Add a \(list) to your training now and then for a fuller strength picture.")
             }
-        } else if !inputs.lifts.isEmpty, validBodyMass(inputs) == nil {
+        } else if !inputs.lifts.isEmpty, scoredBodyMass(inputs) == nil {
             add("add_body_mass", .strength, strength * liftWeight, georgeOnly
                 ? "Type your body weight in Settings → Your Training – the George-only score uses only what you enter in George."
                 : "Add your body weight in Settings → Your Training or in the Health app – your lifts are measured against it.")
         } else {
             add("add_lifts", .strength, strength * liftWeight,
                 "Log a squat, deadlift, bench press or barbell row with 1–10 reps – your best sets of the last 12 weeks make up the strength part. No barbell? One set of as many push-ups as you can counts too.")
-            if inputs.lifts.isEmpty, validBodyMass(inputs) == nil {
+            if inputs.lifts.isEmpty, scoredBodyMass(inputs) == nil {
                 add("add_body_mass", .strength, strength * liftWeight * 0.5, georgeOnly
                     ? "Type your body weight in Settings → Your Training – the George-only score uses only what you enter in George."
                     : "Add your body weight in Settings → Your Training or in the Health app – your lifts are measured against it.")

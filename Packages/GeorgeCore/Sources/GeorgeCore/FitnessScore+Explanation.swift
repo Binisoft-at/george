@@ -40,15 +40,25 @@ extension FitnessScore {
 
     public static let disclaimer = "For training guidance and motivation, not a medical assessment."
 
-    /// The explanation, with `goal` marked in the weights. `variant` adds what the George-only score leaves out.
-    public static func explanation(goal: TrainingGoal = .fitness, variant: Variant = .full) -> Explanation {
+    /// The explanation, with `goal` marked in the weights. Only the parts the score is made of are listed
+    /// (the George-only score: strength and consistency; without the body part when it is switched off),
+    /// with the weights as that score uses them – whole percents that add up to 100 for every goal.
+    public static func explanation(goal: TrainingGoal = .fitness, variant: Variant = .full,
+                                   includesBody: Bool = true) -> Explanation {
+        let included = parts(variant, includesBody: includesBody)
+        let percents = Dictionary(uniqueKeysWithValues: TrainingGoal.allCases.map { g in
+            (g, wholePercents(FitnessScore.weights(for: g, parts: included), order: included))
+        })
         func weights(_ part: Part) -> [Explanation.GoalWeight] {
             TrainingGoal.allCases.map { g in
-                Explanation.GoalWeight(goal: g, percent: Int(((FitnessScore.weights(for: g)[part] ?? 0) * 100).rounded()),
-                                       isCurrent: g == goal)
+                Explanation.GoalWeight(goal: g, percent: percents[g]?[part] ?? 0, isCurrent: g == goal)
             }
         }
-        let parts: [Explanation.Section] = [
+        let georgeOnly = variant == .georgeOnly
+        let titles = included.map { $0.title.lowercased() }
+        let names = titles.count > 1 ? titles.dropLast().joined(separator: ", ") + " and " + (titles.last ?? "") : titles.joined()
+        let count = ["no", "one", "two", "three", "four", "five"][min(5, included.count)]
+        let all: [Explanation.Section] = [
             Explanation.Section(
                 id: Part.cardio.rawValue, part: .cardio, title: Part.cardio.title,
                 summary: "How fit your heart and lungs are, compared with people of your age and sex.",
@@ -56,7 +66,7 @@ extension FitnessScore {
                     "VO₂ max from Apple Watch (80 %): the median of the last 30 days against the FRIEND 2022 median for your age and sex. At the median you get 60 points, at about the 90th percentile around 90.",
                     "Resting heart rate (20 %): your usual of the last 60 days – 50 bpm gives 100 points, 70 bpm 70, 90 bpm 20.",
                     "An estimate older than a month counts less; one older than half a year not at all.",
-                    "With a heart-rate-lowering medicine noted in Health, resting heart rate is left out.",
+                    "With a heart-rate-lowering medicine noted in Health, resting heart rate is left out – VO₂ max then counts for the whole part.",
                 ],
                 weights: weights(.cardio),
                 sources: [
@@ -72,7 +82,8 @@ extension FitnessScore {
                     "Each lift divided by your body weight and compared with strength standards: beginner 20, novice 40, intermediate 60, advanced 80, elite 100 points. The best three of the four count.",
                     "From 40 on, lifts count 1 % more for every year, at most 30 % more.",
                     "Most push-ups in one set: 20 % of the part, 50 % with the goal Muscular endurance.",
-                    "Body weight from Apple Health or typed in George – never George's 75 kg placeholder.",
+                    georgeOnly ? "Body weight typed in George – never George's 75 kg placeholder, never one from Apple Health."
+                        : "Body weight from Apple Health or typed in George – never George's 75 kg placeholder.",
                 ],
                 weights: weights(.strength),
                 sources: [
@@ -84,7 +95,8 @@ extension FitnessScore {
                 id: Part.consistency.rawValue, part: .consistency, title: Part.consistency.title,
                 summary: "How regularly you trained over the last four weeks.",
                 uses: [
-                    "Active minutes a week (vigorous minutes count twice), with the Life's Essential 8 points: 150 minutes or more give 100.",
+                    georgeOnly ? "Active minutes a week of your cardio in George (vigorous minutes count twice), with the Life's Essential 8 points: 150 minutes or more give 100."
+                        : "Active minutes a week (vigorous minutes count twice), with the Life's Essential 8 points: 150 minutes or more give 100.",
                     "Strength days a week: 1 gives 50 points, 2 gives 90, 3 or more 100.",
                     "How much of your plan you did; without a plan, the weeks with a workout among the last eight.",
                     "For the goals Get stronger and Build muscle strength days count more (45 %), active minutes less (25 %).",
@@ -117,7 +129,7 @@ extension FitnessScore {
                     "Sleep regularity (20 %): how much the middle of your sleep moves from night to night.",
                     "Heart rate variability (25 %): your last week against your own usual of 60 days – never against other people.",
                     "Resting heart rate (15 %): your last week against your own usual.",
-                    "When Hera shares its scores, its sleep score stands in for sleep and its recovery score for heart rate variability and resting heart rate.",
+                    "When Hera shares its scores (and has enough days), its sleep score stands in for sleep and its recovery score for heart rate variability and resting heart rate.",
                 ],
                 weights: weights(.recovery),
                 sources: [
@@ -164,7 +176,25 @@ extension FitnessScore {
         }
         return Explanation(
             version: version,
-            intro: "Your fitness score sums up five parts – cardio, strength, consistency, body and recovery – from 0 to 100. It changes over weeks, not days.",
-            sections: parts + general, disclaimer: disclaimer)
+            intro: "Your \(georgeOnly ? "George-only " : "")fitness score sums up \(count) parts – \(names) – from 0 to 100. It changes over weeks, not days.",
+            sections: all.filter { $0.part.map(included.contains) ?? true } + general, disclaimer: disclaimer)
+    }
+
+    /// Whole percents of `weights` that add up to 100: rounded down, the rest to the largest remainders
+    /// (in `order` on a tie) – so a renormalised 35.3 / 23.5 / 23.5 / 17.6 shows as 35 / 24 / 23 / 18.
+    static func wholePercents(_ weights: [Part: Double], order: [Part]) -> [Part: Int] {
+        let exact = order.map { ($0, (weights[$0] ?? 0) * 100) }
+        var result = Dictionary(uniqueKeysWithValues: exact.map { ($0.0, Int(($0.1 + 1e-9).rounded(.down))) })
+        let total = Int(exact.reduce(0) { $0 + $1.1 }.rounded())
+        var rest = total - result.values.reduce(0, +)
+        let byRemainder = exact.enumerated().sorted { a, b in
+            let ra = a.element.1 - Double(result[a.element.0] ?? 0), rb = b.element.1 - Double(result[b.element.0] ?? 0)
+            return abs(ra - rb) > 1e-9 ? ra > rb : a.offset < b.offset
+        }
+        for entry in byRemainder where rest > 0 {
+            result[entry.element.0, default: 0] += 1
+            rest -= 1
+        }
+        return result
     }
 }
