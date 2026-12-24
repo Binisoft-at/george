@@ -42,12 +42,12 @@ State, next to the other `@State` lines (anchor: `@State private var router: Rou
     @State private var georgeAI: GeorgeAIModel
 ```
 
-In `init()`, after the score lane has made `scores: FitnessScoreModel` and `sisters: SisterData`
-(anchor: right after `_thalia = State(initialValue: thalia)`):
+In `init()`, after the score lane has made `fitness: FitnessScoreModel` and `sisters: SisterData`
+(HOOKUPS-score-app.md 1c; anchor: right after its `if !isDemo { sisters.startObserving(); fitness.start() }`):
 
 ```swift
         // George AI: the coach chat, live coaching and reviews (iPhone, iPad, Mac – never the watch).
-        let georgeAI = GeorgeAIModel(store: store, library: library, health: health, scores: scores, sisters: sisters,
+        let georgeAI = GeorgeAIModel(store: store, library: library, health: health, scores: fitness, sisters: sisters,
                                      demo: LaunchOptions.current.isDemo)
         // Live mode tells the coach about each ticked set – also when the tick comes from the watch.
         georgeAI.live.attach(to: live)
@@ -64,7 +64,7 @@ Environment – add one line to each of the three chains, right after `.environm
                 .environment(georgeAI)
 ```
 
-(The score lane adds `.environment(scores)` / `.environment(sisters)` there too; order doesn't matter.)
+(The score lane adds `.environment(sisters)` / `.environment(fitness)` there too; order doesn't matter.)
 
 ## 2. App/Sources/Views/Root/RootView.swift
 
@@ -111,16 +111,19 @@ No other switch needs it (`emptyMessage` has a `default:`; the compiler names an
 Anchor `case "live-drop", "live-swap":` – becomes:
 
 ```swift
-        case "live-drop", "live-swap", "live-ask":
+        case "live-drop", "live-swap", "live-ask", "live-ask-sheet":
             if let template = store.suggestedTemplate(in: store.activeProgram) {
                 live.start(template: template)
                 let screen = launch.screen ?? ""
+                let requests = ["live-drop": "drop", "live-ask": "ask", "live-ask-sheet": "ask-sheet"]
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 1_400_000_000)
-                    live.demoSheetRequest = screen == "live-drop" ? "drop" : (screen == "live-ask" ? "ask" : "swap")
+                    live.demoSheetRequest = requests[screen] ?? "swap"
                 }
             }
 ```
+
+(`ask`: George's demo answer line above the coach bar; `ask-sheet`: the Ask George sheet.)
 
 Anchor `case "finish":` – becomes `case "finish", "finish-review":` (the body stays; the finish
 screen's `GeorgeReviewCard` writes the demo review by itself on `finish-review`).
@@ -205,14 +208,15 @@ and saves no chat files.
 Add to `SCREENSHOT_SCREENS`:
 
 ```
-coach coach-empty ai-settings live-ask finish-review
+coach coach-empty ai-settings live-ask live-ask-sheet finish-review
 ```
 
 - `coach` – the demo chat: a question, George's answer, the workout card with Add / Edit in Preview /
   Discard, and the review card.
 - `coach-empty` – a new chat: George's hello and the four starter questions.
 - `ai-settings` – Settings → George AI (demo: no key yet, so the key step shows first).
-- `live-ask` – live mode with the Ask George sheet up.
+- `live-ask` – live mode with George's answer line above the coach bar (the demo answer).
+- `live-ask-sheet` – live mode with the Ask George sheet up.
 - `finish-review` – the finish screen with George's review card filled in.
 
 ## 9. PrivacyInfo.xcprivacy

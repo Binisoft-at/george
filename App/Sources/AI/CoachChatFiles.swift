@@ -22,7 +22,7 @@ struct CoachChatFiles {
     /// Nothing on disk.
     static let none = CoachChatFiles(folder: nil)
 
-    private func fileURL(for id: UUID) -> URL? {
+    nonisolated private func fileURL(for id: UUID) -> URL? {
         folder?.appendingPathComponent(id.uuidString + ".json", isDirectory: false)
     }
 
@@ -63,13 +63,13 @@ struct CoachChatFiles {
     }
 
     /// One chat, or nil when it's gone or unreadable.
-    func chat(_ id: UUID) -> GeorgeAI.Chat? {
+    nonisolated func chat(_ id: UUID) -> GeorgeAI.Chat? {
         guard let url = fileURL(for: id), let data = try? Data(contentsOf: url) else { return nil }
         return try? GeorgeAI.decodeChat(data)
     }
 
-    /// Every readable chat's row, newest first.
-    func summaries() -> [GeorgeAI.ChatSummary] {
+    /// Every readable chat's row, newest first. Decodes every file: call it off the main thread.
+    nonisolated func summaries() -> [GeorgeAI.ChatSummary] {
         guard let folder, let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return [] }
         var rows: [GeorgeAI.ChatSummary] = []
         for name in names where name.hasSuffix(".json") {

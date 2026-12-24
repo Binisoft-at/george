@@ -135,7 +135,10 @@ struct LiveWorkoutView: View {
             live.demoSheetRequest = nil
             if request == "drop" { dropRequest = DropWeightRequest(setID: set.id, itemID: item.id) }
             if request == "swap" { swapItem = URLItemID(id: item.id) }
-            if request == "ask" { showAsk = true }
+            // `live-ask`: George's answer line above the coach bar (the demo answer, no network);
+            // `live-ask-sheet`: the Ask George sheet itself.
+            if request == "ask" { ai?.live.ask(LiveCoachAI.quickQuestions[0]) }
+            if request == "ask-sheet" { showAsk = true }
         }
         .sheet(isPresented: $showAsk) {
             LiveAskSheet()
@@ -1139,7 +1142,7 @@ struct ExerciseAvatar: View {
         }
         if let ai {
             Button {
-                ai.askTutorial(name: item.name, exerciseID: item.exerciseID)
+                ai.askTutorial(name: item.name, exerciseID: item.exerciseID ?? exercise?.id)
                 showsCoach = true
             } label: {
                 Label("Ask George for a Tutorial", systemImage: "sparkles")
@@ -1163,9 +1166,15 @@ struct ExerciseHowToSheet: View {
     @State private var playing: URL?
     @State private var showsCoach = false
 
-    /// The tutorial kept for the exercise (George AI's, Exercise Library → Your Tutorial).
+    /// The tutorial kept for the exercise (George AI's, Exercise Library → Your Tutorial): under the
+    /// item's library id, the matched library exercise's id, else the name key – the keys Add saves under.
     private var savedTutorial: String {
-        store.userExercise(forKey: item.exerciseKey)?.instructions.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let keys = [item.exerciseID, exercise?.id, item.exerciseKey].compactMap { $0 }.filter { !$0.isEmpty }
+        for key in keys {
+            let text = store.userExercise(forKey: key)?.instructions.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !text.isEmpty { return text }
+        }
+        return ""
     }
 
     var body: some View {
@@ -1233,7 +1242,7 @@ struct ExerciseHowToSheet: View {
                         }
                         if let ai {
                             Button {
-                                ai.askTutorial(name: item.name, exerciseID: item.exerciseID)
+                                ai.askTutorial(name: item.name, exerciseID: item.exerciseID ?? exercise?.id)
                                 showsCoach = true
                             } label: {
                                 Label("Ask George for a Tutorial", systemImage: "sparkles")

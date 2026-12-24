@@ -220,8 +220,14 @@ final class GeorgeAIModel {
             revision += 1
             return
         }
-        start(.postWorkout)
+        newChat(route: .postWorkout)
         reviewSessionID = sessionID
+        // Which workout: the opening note says "just finished"; this names it (no Apple Health values).
+        if let record = store.session(id: sessionID)?.record() {
+            chat.pendingNotes.append("The workout to review: \(ExchangeDate.day(record.date, timeZone: .current)), "
+                                     + GeorgeAI.loggedEvent(record) + ".")
+        }
+        begin(question: nil, since: Date())
     }
 
     /// The review of `sessionID`, once George has written it.
@@ -238,9 +244,20 @@ final class GeorgeAIModel {
         Task { await conversation.cancel() }
     }
 
-    /// Try Again after an error: the question that wasn't answered.
+    /// Try Again after an error: the question that wasn't answered – or, when it was kept (the
+    /// tools had answered), the rest of the answer, without sending the question twice.
     func retry() {
-        guard !isRunning, let sent else { return }
+        guard !isRunning else { return }
+        guard let sent else {
+            guard keptUnanswered, let conversation = prepare() else { return }
+            if chat.messages.last?.role == .user {
+                // The tools answered, the assistant didn't yet: ask for the answer.
+                run(conversation, route: chat.route) { $0.send([AIJSON]()) }
+            } else {
+                run(conversation, route: chat.route) { $0.continueAnswer() }
+            }
+            return
+        }
         if let question = sent.question {
             if draft == question { draft = "" }
             if case .user(let last)? = chat.items.last, last == question {
@@ -257,6 +274,7 @@ final class GeorgeAIModel {
     /// Continue after a cut-off answer or too many tool rounds.
     func continueAnswer() {
         guard !isRunning, ending?.canContinue == true, let conversation = prepare() else { return }
+        sent = nil
         run(conversation, route: chat.route) { $0.continueAnswer() }
     }
 
@@ -301,6 +319,8 @@ final class GeorgeAIModel {
     }
 
     @ObservationIgnored private var pendingFirstContext: [String]?
+    /// The last turn failed after its question was kept (tools had answered): Try Again continues it.
+    @ObservationIgnored private var keptUnanswered = false
     /// The last answer was stopped by a safety classifier: the next message says so.
     @ObservationIgnored private var refusedLast = false
     /// When the last answer came in this session (what was logged since goes with the next message).
@@ -357,6 +377,7 @@ final class GeorgeAIModel {
                      prepare: (@MainActor () async -> Void)? = nil) {
         isRunning = true
         ending = nil
+        keptUnanswered = false
         turn = Turn()
         revision += 1
         let chatID = chat.id
@@ -430,7 +451,11 @@ final class GeorgeAIModel {
             }
             chat.pendingNotes = sent.notes + chat.pendingNotes
             chat.contextSentAt = sent.contextSentAt
+        } else if result.keptUserMessage {
+            // The question (and its notes) are part of the chat now: Try Again asks for the rest.
+            sent = nil
         }
+        keptUnanswered = result.keptUserMessage && result.ending != .completed
         switch result.ending {
         case .completed:
             ending = nil
@@ -496,6 +521,7 @@ final class GeorgeAIModel {
         conversation = nil
         ending = nil
         sent = nil
+        keptUnanswered = false
         refusedLast = false
         lastExchangeAt = nil
         chatUsage = AITokenCount()
@@ -511,6 +537,7 @@ final class GeorgeAIModel {
         conversation = nil
         ending = nil
         sent = nil
+        keptUnanswered = false
         refusedLast = false
         lastExchangeAt = nil
         chatUsage = AITokenCount()
@@ -530,6 +557,7 @@ final class GeorgeAIModel {
     func delete(_ id: UUID) {
         if id == chat.id { newChat(route: .chat) }
         files.delete(id)
+        chats.removeAll { $0.id == id }
         reloadChats()
     }
 
@@ -537,6 +565,7 @@ final class GeorgeAIModel {
     func deleteAllChats() {
         newChat(route: .chat)
         files.deleteAll()
+        chats = []
         reloadChats()
     }
 
@@ -554,18 +583,37 @@ final class GeorgeAIModel {
     private func save() {
         guard !isDemo else { return }
         files.save(chat)
-        reloadChats()
+        updateChatList()
     }
 
+    /// The chat on screen in the list (newest first) – without reading every file again.
+    private func updateChatList() {
+        guard !chat.items.isEmpty else { return }
+        let summary = chat.summary
+        var rows = chats.filter { $0.id != summary.id }
+        rows.append(summary)
+        chats = rows.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// Reads the list from disk (off the main thread: every file is decoded) and keeps the chat on screen in it.
     private func reloadChats() {
         if isDemo {
             chats = chat.items.isEmpty ? [] : [chat.summary]
             return
         }
-        var rows = files.summaries()
-        if !chat.items.isEmpty, !rows.contains(where: { $0.id == chat.id }) { rows.insert(chat.summary, at: 0) }
-        chats = rows
+        chatListLoad += 1
+        let load = chatListLoad
+        let files = self.files
+        Task { [weak self] in
+            let rows = await Task.detached(priority: .utility) { files.summaries() }.value
+            guard let self, self.chatListLoad == load else { return }
+            self.chats = rows
+            self.updateChatList()
+        }
     }
+
+    /// Moves with every read of the list, so an older read never replaces a newer one.
+    @ObservationIgnored private var chatListLoad = 0
 
     // MARK: Demo
 
