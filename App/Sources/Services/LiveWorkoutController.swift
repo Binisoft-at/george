@@ -1928,6 +1928,25 @@ final class LiveWorkoutController {
         }
     }
 
+    /// Screenshots (`-DemoScreen live-complete`): every set done in one edit and one save. Ticking all
+    /// 17 one by one (each with its save, haptics, voice and notifications) held the main thread for
+    /// seconds on the CI simulator, and the screenshot caught the first frame instead.
+    func demoCompleteAll() {
+        guard session != nil, !isFinishing else { return }
+        let now = Date()
+        let open = content.allItems.flatMap(\.sets).filter { !$0.isDone }.map(\.id)
+        guard let last = open.last else { return }
+        for id in open { content.toggleSet(id: id, at: now) }
+        cancelRest()
+        currentRef = nil
+        lastCompletedSetID = last
+        if let ref = content.locate(setID: last), let item = content.item(at: ref) {
+            lastCompletedItemID = item.id
+            focusedItemID = item.id
+        }
+        persist()
+    }
+
     /// A value edit (keypad, steppers): saved after a short pause in typing, so typing "62.5"
     /// doesn't save, sync and recompute four times.
     func updateSet(_ id: UUID, _ body: (inout WorkoutSet) -> Void) {

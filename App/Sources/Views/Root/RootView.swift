@@ -412,7 +412,13 @@ final class Router {
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 1_200_000_000)
                     let sets = screen == "live-feedback" ? (live.currentItem?.sets.count ?? 4) : 3
-                    live.demoProgress(sets: sets, focusSuperset: screen == "live-superset", keepFeedback: screen == "live-feedback")
+                    // Without animation: a crossfade from the fresh screen to the ticked one was caught
+                    // half-way once (two "now" cards on top of each other).
+                    var still = Transaction()
+                    still.disablesAnimations = true
+                    withTransaction(still) {
+                        live.demoProgress(sets: sets, focusSuperset: screen == "live-superset", keepFeedback: screen == "live-feedback")
+                    }
                     if screen == "live-panel" {
                         try? await Task.sleep(nanoseconds: 600_000_000)
                         live.showPanel = true
@@ -549,7 +555,7 @@ final class Router {
                 live.start(template: template)
                 Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 1_200_000_000)
-                    live.demoProgress(sets: live.content.totalSets, focusSuperset: false)
+                    live.demoCompleteAll()
                 }
             }
         case "progress":
@@ -569,7 +575,9 @@ final class Router {
             var content = WorkoutContent(blocks: LiveCardioDemo.blocks())
             let steps = Array(content.phaseSteps().prefix(3))
             let ran = steps.reduce(0) { $0 + $1.seconds }
-            var clock = Date().addingTimeInterval(-Double(ran) - 20)
+            // The three done phases end now, so the session clock and the phase line agree (round 2
+            // starts from here when the screen is up).
+            var clock = Date().addingTimeInterval(-Double(ran))
             let began = clock
             for step in steps {
                 let start = clock

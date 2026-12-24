@@ -158,6 +158,7 @@ struct FinishCelebrationView: View {
 
     /// George's review card, for scrolling to it.
     private static let reviewID = "george-review"
+    private static let lastTimeID = "finish-last-time"
 
     /// `-Demo -DemoScreen finish-review`: the demo review is on its card (the screen scrolls to it).
     private var demoReviewWritten: Bool {
@@ -192,11 +193,13 @@ struct FinishCelebrationView: View {
                 // effect, and never under the ✕ (it sat on the review's cards once scrolled).
                 .safeAreaBar(edge: .top) { closeBar }
                 .safeAreaBar(edge: .bottom) { bottomBar }
-                // The demo's finish-review screen shows the review it is named for; a real finish stays at the top.
+                // The demo's finish-review screen shows the review it is named for, with "vs. last time"
+                // above it whole, right under the ✕ bar; a real finish stays at the top.
                 .task(id: demoReviewWritten) {
                     guard demoReviewWritten else { return }
                     try? await Task.sleep(for: .milliseconds(400))
-                    withAnimation(.snappy) { proxy.scrollTo(Self.reviewID, anchor: .center) }
+                    let target = summary.comparison != nil ? Self.lastTimeID : Self.reviewID
+                    withAnimation(.snappy) { proxy.scrollTo(target, anchor: .top) }
                 }
             }
         }
@@ -297,7 +300,7 @@ struct FinishCelebrationView: View {
     @ViewBuilder
     private func resultCards(_ recap: WorkoutRecap) -> some View {
         if !cardioSteps.isEmpty { cardioCard }
-        if let comparison = summary.comparison { comparisonCard(comparison) }
+        if let comparison = summary.comparison { comparisonCard(comparison).id(Self.lastTimeID) }
         // George AI's review of the saved workout (hidden without an Anthropic key).
         if savedID != nil { GeorgeReviewCard(sessionID: summary.sessionID).id(Self.reviewID) }
         templateCard
