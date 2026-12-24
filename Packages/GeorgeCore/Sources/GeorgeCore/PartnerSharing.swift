@@ -1,10 +1,11 @@
 import Foundation
 
 // What a member shares with their circle, and the small value types a day record carries. Partners
-// only ever see numbers from George's own workouts – nothing from Apple Health, Hera or Nina.
+// only ever see what George's own workouts hold – nothing from Apple Health, Hera or Nina. Everything
+// is shared unless the person turns it off (owner decision, 2026-12-24).
 
 /// The sharing choices (Settings → Profile & Partners → What you share). Synced across the person's
-/// own devices in `SettingsExtras` and copied into each circle's `GMember`.
+/// own devices in `SettingsExtras` and copied into each circle's `GMember`. All on by default.
 public struct PartnerSharing: Codable, Hashable, Sendable {
     public var workoutDays: Bool
     public var minutes: Bool
@@ -13,16 +14,20 @@ public struct PartnerSharing: Codable, Hashable, Sendable {
     public var goalStatus: Bool
     /// Record count and highlights.
     public var records: Bool
-    /// Off by default: it says more about body size than effort.
+    /// Working volume (weight × reps).
     public var volume: Bool
-    /// Off by default; only ever the George-only score.
+    /// Only ever the George-only score (strength and consistency from George's own records).
     public var fitnessScore: Bool
+    /// Each workout's details (`GSession`): title, exercises, best set per exercise, sets done and the
+    /// effort when rated. Its duration, hard sets, volume and records follow their own choices.
+    public var workoutDetails: Bool
 
-    /// Days, minutes, workouts, hard sets, the weekly goal and records on; volume and the score off.
+    /// Everything on – each person turns off what they want to keep to themselves.
     public static let defaults = PartnerSharing()
 
     public init(workoutDays: Bool = true, minutes: Bool = true, sessions: Bool = true, hardSets: Bool = true,
-                goalStatus: Bool = true, records: Bool = true, volume: Bool = false, fitnessScore: Bool = false) {
+                goalStatus: Bool = true, records: Bool = true, volume: Bool = true, fitnessScore: Bool = true,
+                workoutDetails: Bool = true) {
         self.workoutDays = workoutDays
         self.minutes = minutes
         self.sessions = sessions
@@ -31,10 +36,11 @@ public struct PartnerSharing: Codable, Hashable, Sendable {
         self.records = records
         self.volume = volume
         self.fitnessScore = fitnessScore
+        self.workoutDetails = workoutDetails
     }
 
     enum CodingKeys: String, CodingKey {
-        case workoutDays, minutes, sessions, hardSets, goalStatus, records, volume, fitnessScore
+        case workoutDays, minutes, sessions, hardSets, goalStatus, records, volume, fitnessScore, workoutDetails
     }
 
     /// A choice missing from the JSON (an older app's) reads as its default.
@@ -49,11 +55,12 @@ public struct PartnerSharing: Codable, Hashable, Sendable {
         records = try c.decodeIfPresent(Bool.self, forKey: .records) ?? d.records
         volume = try c.decodeIfPresent(Bool.self, forKey: .volume) ?? d.volume
         fitnessScore = try c.decodeIfPresent(Bool.self, forKey: .fitnessScore) ?? d.fitnessScore
+        workoutDetails = try c.decodeIfPresent(Bool.self, forKey: .workoutDetails) ?? d.workoutDetails
     }
 
     /// One row of the "What you share" list.
     public enum Choice: String, CaseIterable, Hashable, Sendable, Identifiable {
-        case workoutDays, minutes, sessions, hardSets, goalStatus, records, volume, fitnessScore
+        case workoutDays, minutes, sessions, hardSets, goalStatus, records, volume, fitnessScore, workoutDetails
 
         public var id: String { rawValue }
 
@@ -67,6 +74,7 @@ public struct PartnerSharing: Codable, Hashable, Sendable {
             case .records: return "Records"
             case .volume: return "Volume"
             case .fitnessScore: return "Fitness score"
+            case .workoutDetails: return "Workout details"
             }
         }
 
@@ -77,9 +85,10 @@ public struct PartnerSharing: Codable, Hashable, Sendable {
             case .sessions: return "How many workouts you finished."
             case .hardSets: return "Done working sets of strength exercises."
             case .goalStatus: return "Your weekly goal and how your week is going."
-            case .records: return "New records, with exercise names from George's library only."
-            case .volume: return "Weight × reps. It depends a lot on body size, so it's off unless you turn it on."
+            case .records: return "New records and the exercises they were on."
+            case .volume: return "Weight × reps of your working sets."
             case .fitnessScore: return "Your George-only score from strength and consistency – never the one that uses Apple Health."
+            case .workoutDetails: return "Each workout's title, exercises, best set, sets done and effort."
             }
         }
     }
@@ -95,6 +104,7 @@ public struct PartnerSharing: Codable, Hashable, Sendable {
             case .records: return records
             case .volume: return volume
             case .fitnessScore: return fitnessScore
+            case .workoutDetails: return workoutDetails
             }
         }
         set {
@@ -107,6 +117,7 @@ public struct PartnerSharing: Codable, Hashable, Sendable {
             case .records: records = newValue
             case .volume: volume = newValue
             case .fitnessScore: fitnessScore = newValue
+            case .workoutDetails: workoutDetails = newValue
             }
         }
     }
@@ -183,8 +194,8 @@ public struct PartnerGoal: Codable, Hashable, Sendable {
     }
 }
 
-/// A new record in a day record: the exercise's library name and what kind of record – never a
-/// name the person typed.
+/// A new record in a day or workout record: the exercise's name (the library's, else the name the
+/// person gave it when it passes `PartnerNames`) and what kind of record.
 public struct PartnerHighlight: Codable, Hashable, Sendable {
     /// What custom exercises show as.
     public static let customName = "Custom exercise"

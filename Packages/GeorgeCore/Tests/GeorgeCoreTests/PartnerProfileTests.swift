@@ -67,20 +67,22 @@ final class PartnerProfileTests: XCTestCase {
         extras.set(true, for: "partners.share.later")   // a newer app's choice
         var sharing = PartnerSharing.defaults
         sharing.minutes = false
-        sharing.volume = true
+        sharing.volume = false
         extras.partnerSharing = sharing
         XCTAssertEqual(extras.bool(SettingsExtras.Key.partnerShareMinutes), false)
-        XCTAssertEqual(extras.bool(SettingsExtras.Key.partnerShareVolume), true)
+        XCTAssertEqual(extras.bool(SettingsExtras.Key.partnerShareVolume), false)
+        XCTAssertEqual(extras.bool(SettingsExtras.Key.partnerShareWorkoutDetails), true)
         XCTAssertEqual(extras.bool("partners.share.later"), true, "unknown keys survive")
         let back = SettingsExtras(data: try XCTUnwrap(extras.encoded()))
         XCTAssertEqual(back.partnerSharing, sharing)
         // A single stored choice; the rest stay at their defaults.
         var one = SettingsExtras()
-        one.set(true, for: SettingsExtras.Key.partnerShareFitnessScore)
-        XCTAssertTrue(one.partnerSharing.fitnessScore)
+        one.set(false, for: SettingsExtras.Key.partnerShareFitnessScore)
+        XCTAssertFalse(one.partnerSharing.fitnessScore)
         XCTAssertTrue(one.partnerSharing.workoutDays)
-        XCTAssertFalse(one.partnerSharing.volume)
-        XCTAssertEqual(Set(PartnerSharing.Choice.allCases.map(SettingsExtras.key(for:))).count, 8)
+        XCTAssertTrue(one.partnerSharing.volume)
+        XCTAssertTrue(one.partnerSharing.workoutDetails)
+        XCTAssertEqual(Set(PartnerSharing.Choice.allCases.map(SettingsExtras.key(for:))).count, 9)
         XCTAssertTrue(PartnerSharing.Choice.allCases.allSatisfy { SettingsExtras.key(for: $0).hasPrefix("partners.share.") })
     }
 
@@ -90,7 +92,7 @@ final class PartnerProfileTests: XCTestCase {
         extras.smartTrainerEnabled = true
         extras.setProfileDisplayName("Sam")
         extras.profileAvatar = .symbol("bolt.fill")
-        extras.partnerSharing = PartnerSharing(volume: true)
+        extras.partnerSharing = PartnerSharing(volume: false)
         let cleared = extras.removingPartnerProfile()
         XCTAssertNil(cleared.profileDisplayName)
         XCTAssertNil(cleared[SettingsExtras.Key.profileAvatar])
@@ -120,7 +122,13 @@ final class PartnerProfileTests: XCTestCase {
         let decoded = try JSONDecoder().decode(PartnerSharing.self, from: Data(#"{"workoutDays":false}"#.utf8))
         XCTAssertFalse(decoded.workoutDays)
         XCTAssertTrue(decoded.minutes)
-        XCTAssertFalse(decoded.fitnessScore)
+        XCTAssertTrue(decoded.fitnessScore, "missing choices read as on")
+        XCTAssertTrue(decoded.workoutDetails)
         XCTAssertEqual(try JSONDecoder().decode(PartnerSharing.self, from: Data("{}".utf8)), .defaults)
+        // A 2.0 beta's choices without workout details: the details are on.
+        let older = try JSONDecoder().decode(PartnerSharing.self, from: Data(#"{"volume":false,"fitnessScore":false}"#.utf8))
+        XCTAssertFalse(older.volume)
+        XCTAssertFalse(older.fitnessScore)
+        XCTAssertTrue(older.workoutDetails)
     }
 }

@@ -96,6 +96,7 @@ public extension SettingsExtras.Key {
     static let partnerShareRecords = "partners.share.records"
     static let partnerShareVolume = "partners.share.volume"
     static let partnerShareFitnessScore = "partners.share.fitnessScore"
+    static let partnerShareWorkoutDetails = "partners.share.workoutDetails"
 }
 
 public extension SettingsExtras {
@@ -110,6 +111,7 @@ public extension SettingsExtras {
         case .records: return Key.partnerShareRecords
         case .volume: return Key.partnerShareVolume
         case .fitnessScore: return Key.partnerShareFitnessScore
+        case .workoutDetails: return Key.partnerShareWorkoutDetails
         }
     }
 

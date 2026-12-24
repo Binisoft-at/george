@@ -31,6 +31,10 @@ public enum PartnerRecords {
         case challenge = "GChallenge"
         case entry = "GEntry"
         case cheer = "GCheer"
+        /// One finished workout with its details (`PartnerRecords.Session`).
+        case session = "GSession"
+        /// A workout template one member sends to the circle or to one partner (`SharedWorkout`).
+        case workout = "GWorkout"
     }
 
     // MARK: - Names
@@ -55,6 +59,12 @@ public enum PartnerRecords {
         /// "cheer-<UUID>"
         public static func cheer(_ id: UUID) -> String { "cheer-" + id.uuidString }
 
+        /// "session-<user>-<workout UUID>" – one record per finished workout, rewritten after an edit.
+        public static func session(_ user: String, workout: UUID) -> String { "session-" + user + "-" + workout.uuidString }
+
+        /// "workout-<UUID>"
+        public static func workout(_ id: UUID) -> String { "workout-" + id.uuidString }
+
         /// What a record name stands for.
         public enum Parsed: Hashable, Sendable {
             case circle
@@ -63,6 +73,8 @@ public enum PartnerRecords {
             case challenge(UUID)
             case entry(challenge: UUID, user: String)
             case cheer(UUID)
+            case session(user: String, workout: UUID)
+            case workout(UUID)
 
             public var recordType: RecordType {
                 switch self {
@@ -72,6 +84,8 @@ public enum PartnerRecords {
                 case .challenge: return .challenge
                 case .entry: return .entry
                 case .cheer: return .cheer
+                case .session: return .session
+                case .workout: return .workout
                 }
             }
         }
@@ -95,18 +109,26 @@ public enum PartnerRecords {
                 return .entry(challenge: id, user: user)
             }
             if let rest = name.dropPrefix("cheer-"), let id = UUID(uuidString: rest) { return .cheer(id) }
+            if let rest = name.dropPrefix("session-"), rest.count > 37 {
+                let idText = String(rest.suffix(36))
+                let user = String(rest.dropLast(37))
+                guard rest.dropLast(36).hasSuffix("-"), let id = UUID(uuidString: idText), isUser(user) else { return nil }
+                return .session(user: user, workout: id)
+            }
+            if let rest = name.dropPrefix("workout-"), let id = UUID(uuidString: rest) { return .workout(id) }
             return nil
         }
 
-        /// Whether the record named `name` is one of `user`'s by its name alone: their member, day and
-        /// entry records. Nil when the name can't tell (the circle, challenges and cheers name no user –
-        /// look at the payload's `author`).
+        /// Whether the record named `name` is one of `user`'s by its name alone: their member, day,
+        /// entry and workout-detail records. Nil when the name can't tell (the circle, challenges,
+        /// cheers and shared workouts name no user – look at the payload's `author`).
         public static func belongs(_ name: String, to user: String) -> Bool? {
             switch parse(name) {
             case .member(let owner)?: return owner == user
             case .day(let owner, _)?: return owner == user
             case .entry(_, let owner)?: return owner == user
-            case .circle?, .challenge?, .cheer?, nil: return nil
+            case .session(let owner, _)?: return owner == user
+            case .circle?, .challenge?, .cheer?, .workout?, nil: return nil
             }
         }
 

@@ -15,11 +15,14 @@ public struct PartnerSession: Hashable, Sendable {
     /// A rescue mini workout (counts as a training day with less time, double once a week).
     public var isRescue: Bool
     public var origin: Origin
+    /// How hard it felt (1–10) when the person rated it; nil when not rated.
+    public var effort: Int?
 
-    public init(record: SessionRecord, isRescue: Bool = false, origin: Origin = .george) {
+    public init(record: SessionRecord, isRescue: Bool = false, origin: Origin = .george, effort: Int? = nil) {
         self.record = record
         self.isRescue = isRescue
         self.origin = origin
+        self.effort = effort
     }
 
     /// From George's own store: the only sessions a partner summary reads.
@@ -82,8 +85,8 @@ public enum PartnerSummary {
     /// exercise id (`ExerciseCatalog.exercise(id:)?.name`), nil for anything else.
     public static func days(_ input: Input, user: String, sharing: PartnerSharing, from: Date, through: Date,
                             calendar: Calendar, now: Date, libraryName: (String) -> String?) -> [PartnerRecords.Day] {
-        // Sharing nothing writes nothing (not even empty days).
-        guard PartnerSharing.Choice.allCases.contains(where: { sharing[$0] }) else { return [] }
+        // Sharing nothing writes nothing (not even empty days). Workout details are `GSession` records.
+        guard PartnerSharing.Choice.allCases.contains(where: { $0 != .workoutDetails && sharing[$0] }) else { return [] }
         let todayKey = PartnerRecords.dayKey(for: now, calendar: calendar)
         guard let keys = dayKeys(from: from, through: through, calendar: calendar, now: now),
               var day = PartnerRecords.date(fromDayKey: keys.first, calendar: calendar) else { return [] }
@@ -273,19 +276,30 @@ public enum PartnerSummary {
         return found.mapValues { StatsEngine.collapsedPerExercise(Array($0.values)) }
     }
 
-    /// Up to three highlights: library names only.
-    static func highlights(_ records: [PersonalRecord], libraryName: (String) -> String?) -> [PartnerHighlight] {
+    /// Up to `limit` highlights: the library's names, else the names the person gave their exercises
+    /// (`exerciseName(_:typedName:libraryName:)`).
+    static func highlights(_ records: [PersonalRecord], libraryName: (String) -> String?, limit: Int = 3) -> [PartnerHighlight] {
         var result: [PartnerHighlight] = []
         for record in records {
-            let highlight = PartnerHighlight(exercise: exerciseName(record.exerciseKey, libraryName: libraryName), metric: record.metric)
+            let name = exerciseName(record.exerciseKey, typedName: record.exerciseName, libraryName: libraryName)
+            let highlight = PartnerHighlight(exercise: name, metric: record.metric)
             if !result.contains(highlight) { result.append(highlight) }
-            if result.count == 3 { break }
+            if result.count == limit { break }
         }
         return result
     }
 
+    /// The name partners see for an exercise (owner decision 2026-12-24: custom names as typed): the
+    /// library's name for a library exercise; else the name in the workout when it passes
+    /// `PartnerNames` (60 characters); "Custom exercise" when neither does.
+    public static func exerciseName(_ exerciseKey: String, typedName: String, libraryName: (String) -> String?) -> String {
+        let library = exerciseName(exerciseKey, libraryName: libraryName)
+        guard library == PartnerHighlight.customName else { return library }
+        return PartnerNames.shown(typedName, fallback: PartnerHighlight.customName, maxLength: PartnerNames.workoutNameLength)
+    }
+
     /// The library's name for a library exercise; "Custom exercise" for the person's own exercises,
-    /// exercises without an id and anything the library doesn't know – the typed name never leaves.
+    /// exercises without an id and anything the library doesn't know.
     public static func exerciseName(_ exerciseKey: String, libraryName: (String) -> String?) -> String {
         guard !exerciseKey.hasPrefix("custom:"), !exerciseKey.hasPrefix("name:"),
               let name = libraryName(exerciseKey)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else {

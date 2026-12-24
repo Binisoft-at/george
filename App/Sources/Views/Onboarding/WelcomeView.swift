@@ -27,6 +27,8 @@ struct WelcomeView: View {
     @State private var sample: GeorgeStore.SampleProgram = .gym
     /// "Start fresh anyway" shows after a while of looking for iCloud data; tapped, the start options show.
     @State private var canStartFresh = false
+    /// Optional: the name partners see (Settings → Profile & Partners later).
+    @State private var partnerName = ""
     @State private var startFresh = false
 
     var body: some View {
@@ -262,6 +264,10 @@ struct WelcomeView: View {
                 healthCard
             }
 
+            if !store.settings.extras.hasPartnerProfile {
+                partnerNameCard
+            }
+
             if lookingForICloudData {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 10) {
@@ -372,6 +378,33 @@ struct WelcomeView: View {
         .surface(Radius.card)
     }
 
+    /// "Your name for partners" – optional; only needed to train with friends in a circle.
+    private var partnerNameCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Your name for partners", systemImage: "person.2.fill")
+                .font(.headline)
+            TextField("Optional – a first name or nickname", text: $partnerName)
+                .textFieldStyle(.roundedBorder)
+                .submitLabel(.done)
+            Text(partnerNameHint)
+                .font(.caption)
+                .foregroundStyle(partnerNameProblem == nil ? Ink.secondary : Tone.badText)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(16)
+        .surface(Radius.card)
+    }
+
+    private var partnerNameProblem: String? {
+        let trimmed = partnerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        return PartnerNames.check(trimmed).reason
+    }
+
+    private var partnerNameHint: String {
+        partnerNameProblem ?? "Only friends in your circles see it. Skip it if you train alone – Settings → Profile & Partners has it later."
+    }
+
     private var healthStatus: String {
         if health.isAuthorizedToShare { return "Connected – your workouts and calories go to Health" }
         return healthAsked ? "Not allowed – Health app → Sharing → Apps → George" : "Save workouts and calories, and count your other sports"
@@ -406,6 +439,14 @@ struct WelcomeView: View {
                     settings.setWeeklyGoal(pickedGoal, calendar: calendar)
                 }
                 if changedUnit { settings.unit = pickedUnit }
+            }
+        }
+        let pickedName = partnerName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !pickedName.isEmpty, PartnerNames.check(pickedName).name != nil, !store.settings.extras.hasPartnerProfile {
+            store.updateSettings { settings in
+                var extras = settings.extras
+                extras.setProfileDisplayName(pickedName)
+                settings.extras = extras
             }
         }
         didOnboard = true

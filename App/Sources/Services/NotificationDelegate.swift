@@ -10,17 +10,23 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @u
     /// The category of training-day reminders (`ReminderScheduler.categoryIdentifier`).
     static let trainingCategory = "george.training"
     static let startAction = "george.start"
+    /// A circle's news (`PartnerNotice.category`).
+    static let partnerCategory = "george.partner"
 
     /// Starts the next workout (set by the app: planned today, else the suggested template).
     var onStartNextWorkout: (@MainActor () -> Void)?
     /// Shows the running workout (set by the app; nothing when none runs).
     var onOpenLive: (@MainActor () -> Void)?
+    /// Opens Partners (set by the app) when a circle's notification is tapped.
+    var onOpenPartners: (@MainActor () -> Void)?
 
-    /// Registers the reminder's "Start" button.
+    /// Registers the reminder's "Start" button and the partners' category (it replaces every
+    /// category, so both are set here).
     static func registerCategories() {
         let start = UNNotificationAction(identifier: startAction, title: "Start Workout", options: [.foreground])
         let category = UNNotificationCategory(identifier: trainingCategory, actions: [start], intentIdentifiers: [])
-        UNUserNotificationCenter.current().setNotificationCategories([category])
+        let partners = UNNotificationCategory(identifier: partnerCategory, actions: [], intentIdentifiers: [])
+        UNUserNotificationCenter.current().setNotificationCategories([category, partners])
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
@@ -36,6 +42,12 @@ final class NotificationDelegate: NSObject, UNUserNotificationCenterDelegate, @u
         if id == "george.rest" || id.hasPrefix("george.phase."), response.actionIdentifier == UNNotificationDefaultActionIdentifier {
             let show = onOpenLive
             await MainActor.run { show?() }
+            return
+        }
+        if response.notification.request.content.categoryIdentifier == Self.partnerCategory,
+           response.actionIdentifier == UNNotificationDefaultActionIdentifier {
+            let open = onOpenPartners
+            await MainActor.run { open?() }
             return
         }
         guard response.notification.request.content.categoryIdentifier == Self.trainingCategory,

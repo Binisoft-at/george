@@ -46,16 +46,19 @@ final class PartnerSummaryTests: XCTestCase {
 
     func testDefaultsShareTheAgreedNumbers() {
         let d = PartnerSharing.defaults
-        XCTAssertEqual([d.workoutDays, d.minutes, d.sessions, d.goalStatus, d.records, d.hardSets], [true, true, true, true, true, true])
-        XCTAssertFalse(d.volume, "volume is opt-in")
-        XCTAssertFalse(d.fitnessScore, "the score is opt-in")
-        XCTAssertEqual(PartnerSharing.Choice.allCases.count, 8)
+        // Owner decision 2026-12-24: everything on; each person turns off what they keep to themselves.
+        XCTAssertTrue(PartnerSharing.Choice.allCases.allSatisfy { d[$0] }, "all on by default")
+        XCTAssertEqual([d.workoutDays, d.minutes, d.sessions, d.goalStatus, d.records, d.hardSets, d.volume, d.fitnessScore, d.workoutDetails],
+                       Array(repeating: true, count: 9))
+        XCTAssertEqual(PartnerSharing.Choice.allCases.count, 9)
         XCTAssertTrue(PartnerSharing.Choice.allCases.allSatisfy { !$0.title.isEmpty && $0.detail.hasSuffix(".") })
         var copy = d
-        copy[.volume] = true
-        XCTAssertTrue(copy.volume)
-        XCTAssertTrue(copy.shares(.volume))
-        XCTAssertFalse(d.shares(.volume))
+        copy[.volume] = false
+        XCTAssertFalse(copy.volume)
+        XCTAssertFalse(copy.shares(.volume))
+        XCTAssertTrue(d.shares(.volume))
+        copy[.workoutDetails] = false
+        XCTAssertFalse(copy.workoutDetails)
         XCTAssertTrue(d.shares(.teamGoal))
         XCTAssertFalse(PartnerSharing(goalStatus: false).shares(.teamGoal))
         XCTAssertFalse(PartnerSharing(hardSets: false).shares(.sets))
@@ -76,16 +79,16 @@ final class PartnerSummaryTests: XCTestCase {
         XCTAssertEqual(monday.minutes, 50)
         XCTAssertEqual(monday.cardioMinutes, 0)
         XCTAssertEqual(monday.hardSets, 5, "working sets of strength work: no warm-ups, no stretching")
-        XCTAssertNil(monday.volumeKg, "off by default")
+        XCTAssertEqual(monday.volumeKg, 1900, "on by default: 3 × 5 × 100 + 2 × 10 × 20, no warm-ups")
         XCTAssertEqual(monday.records, 0, "the first time is never a record")
         XCTAssertEqual(monday.highlights, [])
-        XCTAssertNil(monday.fitnessScore)
+        XCTAssertNil(monday.fitnessScore, "no score handed in")
         XCTAssertEqual(monday.goal, PartnerGoal(goal: 3, days: 1, weekStart: "2026-12-21", state: .onTrack))
         XCTAssertEqual(monday.goal?.progressText, "1 of 3 this week")
         XCTAssertEqual(monday.modifiedAt, PartnerRecords.normalized(date(12, 21, 20)))
     }
 
-    func testRecordsShowLibraryNamesOnly() throws {
+    func testRecordsShowLibraryOrTypedNames() throws {
         let before = session(date(12, 14), items: [
             lift("Squats with my own typo", id: squatID, [(5, 100)]),
             lift("Grandma's secret lift", id: "custom:0001", [(10, 20)]),
@@ -99,18 +102,32 @@ final class PartnerSummaryTests: XCTestCase {
         let list = days(input([before, after]), now: date(12, 21, 20))
         let monday = try day("2026-12-21", in: list)
         XCTAssertEqual(monday.records, 3, "one per exercise")
+        // Owner decision 2026-12-24: the person's own exercises go with the names they gave them.
         XCTAssertEqual(Set(monday.highlights ?? []), [PartnerHighlight(exercise: "Barbell Squat", metric: .weight),
-                                                      PartnerHighlight(exercise: "Custom exercise", metric: .weight)])
+                                                      PartnerHighlight(exercise: "Grandma's secret lift", metric: .weight),
+                                                      PartnerHighlight(exercise: "Private move", metric: .weight)])
         XCTAssertEqual(try day("2026-12-14", in: list).records, 0)
         let json = String(decoding: try PartnerRecords.encode(monday), as: UTF8.self)
-        for typed in ["Grandma", "Private", "typo", "custom:", "fedb:"] {
-            XCTAssertFalse(json.contains(typed), "\(typed) must not leave the device")
+        for hidden in ["typo", "custom:", "fedb:", "name:"] {
+            XCTAssertFalse(json.contains(hidden), "\(hidden) must not leave the device")
         }
         XCTAssertEqual(monday.highlights?.first { $0.exercise == "Barbell Squat" }?.text, "Barbell Squat – heaviest weight")
         // Records not shared: no count, no names.
         let hidden = try day("2026-12-21", in: days(input([before, after]), sharing: PartnerSharing(records: false), now: date(12, 21, 20)))
         XCTAssertNil(hidden.records)
         XCTAssertNil(hidden.highlights)
+    }
+
+    func testExerciseNamesTypedNamesOnlyForOwnExercises() {
+        let name = { (key: String, typed: String) in PartnerSummary.exerciseName(key, typedName: typed, libraryName: { self.library[$0] }) }
+        XCTAssertEqual(name(squatID, "Squats with my own typo"), "Barbell Squat", "a library exercise keeps the library's name")
+        XCTAssertEqual(name("custom:1234", "  Grandma's   lift "), "Grandma's lift")
+        XCTAssertEqual(name("name:my move", "My move"), "My move")
+        XCTAssertEqual(name("fedb:Not_In_The_Library", "Old name"), "Old name")
+        XCTAssertEqual(name("custom:1", "Line one\nline two"), "Custom exercise", "the name filter still applies")
+        XCTAssertEqual(name("custom:1", "Scheiße"), "Custom exercise")
+        XCTAssertEqual(name("custom:1", String(repeating: "a", count: 61)), "Custom exercise")
+        XCTAssertEqual(name("custom:1", String(repeating: "a", count: 60)), String(repeating: "a", count: 60))
     }
 
     func testExerciseNamesNeverUseTypedText() {
@@ -267,8 +284,12 @@ final class PartnerSummaryTests: XCTestCase {
         XCTAssertNil(monday.hardSets)
         XCTAssertNil(monday.goal)
         XCTAssertNil(monday.records)
-        let none = PartnerSharing(workoutDays: false, minutes: false, sessions: false, hardSets: false, goalStatus: false, records: false)
+        let none = PartnerSharing(workoutDays: false, minutes: false, sessions: false, hardSets: false, goalStatus: false, records: false,
+                                  volume: false, fitnessScore: false, workoutDetails: false)
         XCTAssertTrue(days(input([workout]), sharing: none, now: date(12, 21, 20)).isEmpty, "sharing nothing writes nothing")
+        var detailsOnly = none
+        detailsOnly.workoutDetails = true
+        XCTAssertTrue(days(input([workout]), sharing: detailsOnly, now: date(12, 21, 20)).isEmpty, "workout details are GSession records")
         // Volume when turned on: working sets only, whole kg.
         let volume = try day("2026-12-21", in: days(input([workout]), sharing: PartnerSharing(volume: true), now: date(12, 21, 20)))
         XCTAssertEqual(volume.volumeKg, 1000)

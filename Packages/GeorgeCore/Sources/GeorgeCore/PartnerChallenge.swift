@@ -1,7 +1,7 @@
 import Foundation
 
 // Competitions inside a circle: 7 days or 4 weeks, on workout days, minutes, hard sets, workouts or
-// (opt-in) volume, or as a team "everyone hits their goal". Scores come from the members' `GDay`s,
+// volume, or as a team "everyone hits their goal". Scores come from the members' `GDay`s,
 // each on their own calendar days, so nobody can claim more than their own training. Ties are allowed.
 
 public enum PartnerChallenge {
@@ -24,7 +24,8 @@ public enum PartnerChallenge {
         /// One number for the whole circle together instead of a ranking.
         public var isTeam: Bool { self == .teamGoal }
 
-        /// Only members who turned on sharing volume can take part (it favours bigger bodies).
+        /// Only members who share their volume take part (it is on by default; it favours bigger
+        /// bodies, so the challenge editor says so).
         public var isOptIn: Bool { self == .volume }
 
         /// "4 workout days", "1 workout", "45 min", "12 hard sets", "8.4k kg".
