@@ -276,3 +276,88 @@ struct FinishWorkoutSheet: View {
         }
     }
 }
+
+// MARK: - George's review
+
+/// The finish screen's "George's review" (George AI, route `.postWorkout`): written by itself when
+/// Settings → George AI → "Review each workout" is on and AI is set up, else one tap away. Wins,
+/// watch-outs and next time; "Talk About It" opens the review chat. Hidden without an Anthropic key.
+struct GeorgeReviewCard: View {
+    let sessionID: UUID
+    @Environment(GeorgeAIModel.self) private var ai: GeorgeAIModel?
+    @State private var showChat = false
+
+    var body: some View {
+        if let ai, ai.isDemo || ai.service.hasKey {
+            content(ai)
+                .padding(Space.m)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .surface()
+                .task(id: sessionID) { startIfWanted(ai) }
+                .sheet(isPresented: $showChat) { CoachChatSheet(route: .postWorkout) }
+        }
+    }
+
+    @ViewBuilder
+    private func content(_ ai: GeorgeAIModel) -> some View {
+        let mine = ai.reviewSessionID == sessionID && ai.chat.route == .postWorkout
+        VStack(alignment: .leading, spacing: Space.s) {
+            Eyebrow(text: "George's review", symbol: "sparkles", tint: Tone.accent)
+            if let review = ai.review(for: sessionID) {
+                CoachReviewContent(review: review)
+                Button {
+                    showChat = true
+                } label: {
+                    Label("Talk About It", systemImage: "bubble.left.and.bubble.right")
+                }
+                .buttonStyle(.georgeSecondary)
+            } else if mine && ai.isRunning {
+                HStack(spacing: Space.xs) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("George is looking at your workout…")
+                        .font(.subheadline)
+                        .foregroundStyle(Ink.secondary)
+                }
+            } else if mine, let error = ai.ending?.error {
+                Text(error.message)
+                    .font(.subheadline)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Try Again") { ai.retry() }
+                    .buttonStyle(.georgeSecondary)
+            } else if mine, !ai.chat.items.isEmpty {
+                // Answered without the card: the words are in the chat.
+                Button {
+                    showChat = true
+                } label: {
+                    Label("Read George's Answer", systemImage: "bubble.left")
+                }
+                .buttonStyle(.georgeSecondary)
+            } else {
+                Text("What went well, what to watch and what to change next time.")
+                    .font(.subheadline)
+                    .foregroundStyle(Ink.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    if ai.isReady {
+                        ai.requestReview(sessionID: sessionID)
+                    } else {
+                        ai.newChat(route: .postWorkout)
+                        showChat = true
+                    }
+                } label: {
+                    Label("Ask George for a Review", systemImage: "sparkles")
+                }
+                .buttonStyle(.georgeSecondary(.capsule, prominent: true))
+            }
+        }
+    }
+
+    /// "Review each workout" on (and the demo's finish-review screen): George starts by itself.
+    private func startIfWanted(_ ai: GeorgeAIModel) {
+        guard ai.review(for: sessionID) == nil, ai.reviewSessionID != sessionID, ai.isReady else { return }
+        let wanted = ai.isDemo ? LaunchOptions.current.screen == "finish-review" : ai.postWorkoutReview
+        if wanted { ai.requestReview(sessionID: sessionID) }
+    }
+}

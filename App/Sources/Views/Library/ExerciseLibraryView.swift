@@ -130,6 +130,9 @@ struct ExerciseDetailView: View {
     /// The history is still being read off the main thread (at launch).
     @State private var isLoadingHistory = false
     @ScaledMetric(relativeTo: .caption) private var stepBadge: CGFloat = 22
+    /// George AI (optional): "Ask George for a Tutorial" opens a tutorial chat about this exercise.
+    @Environment(GeorgeAIModel.self) private var ai: GeorgeAIModel?
+    @State private var showsCoach = false
 
     var body: some View {
         if let exercise = resolved {
@@ -145,6 +148,44 @@ struct ExerciseDetailView: View {
     private var resolved: LibraryExercise? {
         if let found = library.exercise(id: exerciseID) { return found }
         return userEntry?.asLibraryExercise
+    }
+
+    /// The tutorial kept for this exercise (George AI's, saved with Add), and "Ask George for a Tutorial".
+    @ViewBuilder
+    private func tutorialSection(_ exercise: LibraryExercise) -> some View {
+        let saved = userEntry?.instructions.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !saved.isEmpty || ai != nil {
+            Section {
+                if !saved.isEmpty {
+                    Text(saved)
+                        .font(.callout)
+                        .foregroundStyle(Ink.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .textSelection(.enabled)
+                }
+                if let ai {
+                    Button {
+                        ai.askTutorial(name: exercise.name, exerciseID: exercise.id)
+                        showsCoach = true
+                    } label: {
+                        Label(saved.isEmpty ? "Ask George for a Tutorial" : "Ask George for a New Tutorial", systemImage: "sparkles")
+                    }
+                }
+                if !saved.isEmpty, let entry = userEntry {
+                    Button("Remove Tutorial", role: .destructive) {
+                        entry.instructions = ""
+                        entry.updatedAt = Date()
+                        store.save()
+                    }
+                }
+            } header: {
+                Text("Your Tutorial")
+            } footer: {
+                if saved.isEmpty {
+                    Text("George writes the setup, steps, cues and usual mistakes. It's kept here once you add it.")
+                }
+            }
+        }
     }
 
     /// Creates the personal record for a library exercise on first edit.
@@ -198,6 +239,7 @@ struct ExerciseDetailView: View {
                     }
                 }
             }
+            tutorialSection(exercise)
             Section {
                 // Checked how-to pages with photos or video (Yoga Journal, ACE, NHS …).
                 ForEach(exercise.references, id: \.url) { reference in
@@ -306,6 +348,9 @@ struct ExerciseDetailView: View {
         }
         .sheet(item: Binding(get: { playing.map { URLItem(url: $0) } }, set: { playing = $0?.url })) { item in
             LinkPlayerView(url: item.url)
+        }
+        .sheet(isPresented: $showsCoach) {
+            CoachChatSheet(route: .tutorial)
         }
         // Saves what was edited here; moves the revision only when something changed (also an edit
         // autosaved meanwhile) – just leaving the page doesn't make the app recompute.

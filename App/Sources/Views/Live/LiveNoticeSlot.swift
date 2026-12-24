@@ -7,8 +7,11 @@ import GeorgeCore
 /// What live mode's notice slot above the coach bar can show. One at a time, the first that applies
 /// wins: a set done off plan (or the "just looking" pill), the question after an exercise, the
 /// energy check-in, the voice coach's introduction, the watch that stopped recording, a celebration.
+/// George AI's line goes right after the off-plan card when it answers a question, and before the
+/// celebration when it's an automatic cue.
 enum LiveNotice: Equatable {
     case offPlan(LiveWorkoutController.OffPlanNotice)
+    case coach(LiveCoachAI.Line)
     case viewing
     case feedback(LiveWorkoutController.EffortRequest)
     case energy
@@ -21,6 +24,7 @@ enum LiveNotice: Equatable {
     var key: String {
         switch self {
         case .offPlan(let notice): return "offPlan-\(notice.id)"
+        case .coach(let line): return "coach-\(line.id)"
         case .viewing: return "viewing"
         case .feedback(let request): return "feedback-\(request.id)"
         case .energy: return "energy"
@@ -40,6 +44,7 @@ struct LiveNoticeSlot: View {
     let motivation: MotivationStyle
     @Environment(LiveWorkoutController.self) private var live
     @Environment(HealthKitManager.self) private var health
+    @Environment(GeorgeAIModel.self) private var ai: GeorgeAIModel?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(Prefs.voiceBannerSeen) private var voiceBannerSeen = false
     @AppStorage(Prefs.voiceCoach) private var voiceOn = true
@@ -79,11 +84,14 @@ struct LiveNoticeSlot: View {
     /// The notice that shows, in order of what matters most.
     private var currentNotice: LiveNotice? {
         if let notice = live.offPlanNotice { return .offPlan(notice) }
+        let coachLine = ai?.live.line
+        if let coachLine, coachLine.asked || coachLine.change != nil { return .coach(coachLine) }
         if live.isViewingElsewhere { return .viewing }
         if let request = live.effortRequest { return .feedback(request) }
         if live.needsEnergyCheckIn { return .energy }
         if !voiceBannerSeen && voiceOn && !LaunchOptions.current.isDemo { return .voiceIntro }
         if let text = live.watchStopNotice { return .watchStop(text) }
+        if let coachLine { return .coach(coachLine) }
         if let celebration = live.celebration { return .celebration(celebration) }
         return nil
     }
@@ -104,6 +112,8 @@ struct LiveNoticeSlot: View {
         switch notice {
         case .offPlan(let offPlan):
             OffPlanCard(notice: offPlan, onUndo: onUndo, undoText: tick?.text ?? "")
+        case .coach(let line):
+            LiveCoachLineCard(line: line)
         case .viewing:
             ViewingPill()
         case .feedback(let request):
@@ -125,6 +135,8 @@ struct LiveNoticeSlot: View {
         switch notice {
         case .offPlan(let offPlan):
             text = "Off plan: \(offPlan.itemName). \(offPlan.setText) counted."
+        case .coach(let line):
+            text = "George: \(line.text)"
         case .viewing:
             text = live.currentItem.map { "Just looking. Due now: \($0.name)." } ?? "Just looking."
         case .feedback(let request):

@@ -113,6 +113,9 @@ final class LiveWorkoutController {
     var zoomSource: LiveZoomSource?
     /// Screenshots: open the "lower the weight" ("drop") or "swap" sheet in live mode.
     var demoSheetRequest: String?
+    /// George AI's live coach (iPhone, iPad, Mac – never the watch): hears about each ticked set and
+    /// the end of the workout. Set by `LiveCoachAI.attach(to:)`.
+    @ObservationIgnored weak var aiCoach: LiveCoachAI?
     /// The last set done out of the planned order (banner with "stay on plan" / "continue here").
     private(set) var offPlanNotice: OffPlanNotice?
     @ObservationIgnored private var offPlanTask: Task<Void, Never>?
@@ -856,6 +859,7 @@ final class LiveWorkoutController {
     /// Clears everything that belongs to one workout (rest, timers, cards, banners) – nothing of the
     /// previous workout may leak into the next one.
     private func resetTransientState() {
+        aiCoach?.workoutEnded()
         cancelRest()
         timedSetTask?.cancel()
         timedSetEndsAt = nil
@@ -1448,6 +1452,8 @@ final class LiveWorkoutController {
                 }
             }
             askForFeedbackIfUseful(afterSet: id)
+            // George AI: the set's line for the next live question (and a cue, when one is on).
+            aiCoach?.setLogged(at: ref, in: self)
             scheduleUndoExpiry()
             persist()
         } else {
