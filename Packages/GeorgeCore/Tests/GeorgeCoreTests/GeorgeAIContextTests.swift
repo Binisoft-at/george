@@ -348,6 +348,15 @@ final class GeorgeAIContextTests: XCTestCase {
         XCTAssertEqual(chat.proposals.first?.state, .pending)
         XCTAssertEqual(chat.items.last, GeorgeAI.ChatItem.proposal("p-1"))
         XCTAssertFalse(chat.items.contains { if case .review = $0 { return true } else { return false } })
+        // George's answer says the card's own minutes (the screenshot shows both).
+        guard case .workout(let card)? = chat.proposals.first?.payload, let minutes = card.minutes else {
+            return XCTFail("a workout card with minutes")
+        }
+        let said = chat.items.compactMap { item -> String? in
+            if case .assistant(let text, _) = item { return text }
+            return nil
+        }.joined()
+        XCTAssertTrue(said.contains("about \(minutes) minutes"), said)
         XCTAssertEqual(chat.pendingNotes, [])
         XCTAssertFalse(chat.isReadOnly())
         for route in GeorgeAI.Route.allCases {

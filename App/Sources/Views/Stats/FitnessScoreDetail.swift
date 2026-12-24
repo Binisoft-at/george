@@ -140,7 +140,9 @@ private struct FitnessTrendCard: View {
     var body: some View {
         let points = FitnessChartPoint.points(fitness.history)
         let baseline = fitness.baseline
-        let start = baseline?.score
+        // The rounded start, as the caption says it: the dashed line sits on the 70 gridline, not
+        // a hair above it.
+        let start = baseline.map { Double($0.rounded) }
         let values = points.map(\.value) + (start.map { [$0] } ?? [])
         let low = max(0, ((values.min() ?? 0) - 5).rounded(.down))
         let high = min(100, max(low + 10, ((values.max() ?? 100) + 5).rounded(.up)))

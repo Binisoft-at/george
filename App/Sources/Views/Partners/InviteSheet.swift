@@ -73,7 +73,7 @@ struct InviteSheet: View {
                     .frame(maxWidth: .infinity, minHeight: 220)
                 }
 
-                Label("Partners see your George training – never anything from Apple Health. You choose what in What Partners See.",
+                Label("Partners see your George training – never anything from Apple Health. Choose what they see in What Partners See.",
                       systemImage: "lock.shield")
                     .font(.footnote)
                     .foregroundStyle(Ink.secondary)

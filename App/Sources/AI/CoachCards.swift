@@ -25,7 +25,9 @@ struct CoachProposalCard: View {
                         .accessibilityAddTraits(.isHeader)
                 }
             }
-            if !proposal.summary.isEmpty {
+            // A workout's chips say what its summary would (the title is right above). A program keeps its
+            // line: it is the one place that names the program Add updates.
+            if !proposal.summary.isEmpty && !summaryIsInChips {
                 Text(proposal.summary)
                     .font(.subheadline)
                     .foregroundStyle(Ink.secondary)
@@ -54,6 +56,7 @@ struct CoachProposalCard: View {
             FlowLayout(spacing: Space.xs) {
                 Chip(text: card.exerciseCount == 1 ? "1 exercise" : "\(card.exerciseCount) exercises", systemImage: "list.bullet")
                 if let minutes = card.minutes { Chip(text: "\(minutes) min", systemImage: "clock") }
+                if let days = card.scheduleText { Chip(text: days, systemImage: "calendar") }
                 Chip(text: saveAsText(card), systemImage: card.saveAs == .todayOnly ? "calendar" : "folder")
             }
         case .program(let card):
@@ -192,11 +195,19 @@ struct CoachProposalCard: View {
         }
     }
 
+    /// A new or today-only workout: its chips carry the exercises, the time, the weekdays and where it
+    /// goes. A replacing one keeps its line, the one place that names the workout it replaces.
+    private var summaryIsInChips: Bool {
+        if case .workout(let card) = proposal.payload { return card.saveAs != .replaceTemplate }
+        return false
+    }
+
     private func saveAsText(_ card: GeorgeAI.WorkoutCard) -> String {
         switch card.saveAs {
         case .todayOnly: return "Today only"
         case .replaceTemplate: return "Replaces a workout"
-        case .newTemplate: return "Into \(card.program.isEmpty ? GeorgeAI.defaultProgramName : card.program)"
+        // The program's name in quotes, as Import writes it: Into “George AI” is a folder, not the AI.
+        case .newTemplate: return "Into “\(card.program.isEmpty ? GeorgeAI.defaultProgramName : card.program)”"
         }
     }
 

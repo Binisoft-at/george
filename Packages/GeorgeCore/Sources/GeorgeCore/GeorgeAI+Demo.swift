@@ -6,7 +6,8 @@ import BinisoftKitCore
 // real answer would.
 
 extension GeorgeAI {
-    /// The demo workout as propose_workout's input.
+    /// The demo workout as propose_workout's input: about 36 minutes of sets and rests, so the 45 the
+    /// demo chat asks for leave room for a warm-up.
     public static var demoWorkoutInput: AIJSON {
         func exercise(_ id: String, _ name: String, sets: Int, reps: String, rest: Int, rir: String, muscles: [String]) -> AIJSON {
             .object([
@@ -31,17 +32,17 @@ extension GeorgeAI {
                     AIJSON.Member("section", "Main"), AIJSON.Member("group_style", .null), AIJSON.Member("rounds", .null),
                     AIJSON.Member("rest_after_round_s", .null),
                     AIJSON.Member("exercises", .array([
-                        exercise("fedb:Barbell_Bench_Press_-_Medium_Grip", "Barbell Bench Press - Medium Grip", sets: 3, reps: "6-8", rest: 150, rir: "1-2", muscles: ["chest"]),
-                        exercise("fedb:Bent_Over_Barbell_Row", "Bent Over Barbell Row", sets: 3, reps: "8-10", rest: 120, rir: "1-2", muscles: ["middle back"]),
+                        exercise("fedb:Barbell_Bench_Press_-_Medium_Grip", "Barbell Bench Press - Medium Grip", sets: 4, reps: "6-8", rest: 180, rir: "1-2", muscles: ["chest"]),
+                        exercise("fedb:Bent_Over_Barbell_Row", "Bent Over Barbell Row", sets: 4, reps: "8-10", rest: 150, rir: "1-2", muscles: ["middle back"]),
                     ])),
                 ]),
                 .object([
                     AIJSON.Member("section", "Accessories"), AIJSON.Member("group_style", "superset"), AIJSON.Member("rounds", .null),
                     AIJSON.Member("rest_after_round_s", .number(90)),
                     AIJSON.Member("exercises", .array([
-                        exercise("fedb:Dumbbell_Shoulder_Press", "Dumbbell Shoulder Press", sets: 3, reps: "10-12", rest: 0, rir: "2",
+                        exercise("fedb:Dumbbell_Shoulder_Press", "Dumbbell Shoulder Press", sets: 4, reps: "10-12", rest: 0, rir: "2",
                                  muscles: ["shoulders"]),
-                        exercise("fedb:Wide-Grip_Lat_Pulldown", "Wide-Grip Lat Pulldown", sets: 3, reps: "10-12", rest: 0, rir: "2", muscles: ["lats"]),
+                        exercise("fedb:Wide-Grip_Lat_Pulldown", "Wide-Grip Lat Pulldown", sets: 4, reps: "10-12", rest: 0, rir: "2", muscles: ["lats"]),
                     ])),
                 ]),
             ])),
@@ -71,8 +72,9 @@ extension GeorgeAI {
         var chat = Chat(route: .chat, createdAt: now.addingTimeInterval(-60), model: "demo")
         chat.addUser("Build me a 45-minute upper body workout for Mondays and Thursdays.", at: now.addingTimeInterval(-60))
         chat.addAssistant("""
-            Here's an upper day that fits 45 minutes: the bench press and the row first, then a superset so \
-            the accessories don't take long. Tap Add to keep it as a template.
+            Here's an upper day for Mondays and Thursdays: about 36 minutes of sets and rests, so a short \
+            warm-up still fits in your 45. The bench press and the row first, then a superset so the \
+            accessories don't take long. Tap Add to keep it as a template.
             """, at: now.addingTimeInterval(-50))
         if let proposal = proposeWorkout(demoWorkoutInput, id: chat.nextProposalID, toolUseID: "demo-tool-1").proposal {
             chat.addProposal(proposal, at: now.addingTimeInterval(-49))
@@ -87,7 +89,7 @@ extension GeorgeAI {
         case .postWorkout: return "Good session: every planned set done. Next time, 2.5 kg more on the deadlift."
         case .weeklyReview: return "3 of 4 workout days this week, chest and back right on your usual sets. Next week: add the missing leg day."
         case .tutorial: return "Here's how to do a Romanian deadlift – tap Add to keep it with the exercise."
-        case .build: return "Here's an upper day that fits 45 minutes – tap Add to keep it as a template."
+        case .build: return "Here's an upper day of about 36 minutes, with room for a warm-up in your 45 – tap Add to keep it as a template."
         case .chat: return "Your bench went from 55 to 60 kg for 8 in six weeks – about 1 kg a week. Keep the 6–8 range for now."
         }
     }

@@ -32,11 +32,17 @@ final class GeorgeAIProposalTests: XCTestCase {
         XCTAssertFalse(outcome.result.isError)
         XCTAssertEqual(status(outcome.result)?["status"], .string("proposed"))
         XCTAssertEqual(status(outcome.result)?["proposal_id"], .string("p-1"))
-        XCTAssertTrue(proposal.summary.hasPrefix("Upper A · 4 exercises · 12 sets · about "), proposal.summary)
+        XCTAssertEqual(proposal.summary, "Upper A · 4 exercises · 16 sets · about 36 min · new template")
         XCTAssertTrue(proposal.summary.hasSuffix(" · new template"), proposal.summary)
 
         guard case .workout(let card) = proposal.payload else { return XCTFail("a workout card") }
         XCTAssertEqual(card.program, GeorgeAI.defaultProgramName)
+        XCTAssertEqual(card.scheduleDays, [2, 5])
+        XCTAssertEqual(card.scheduleText, "Mon · Thu")
+        // The demo answers say the card's own minutes and leave room in the 45 asked for.
+        let minutes = try XCTUnwrap(card.minutes)
+        XCTAssertLessThanOrEqual(minutes, 40)
+        XCTAssertTrue(GeorgeAI.demoAnswer(for: .build).contains("about \(minutes) minutes"), GeorgeAI.demoAnswer(for: .build))
         XCTAssertTrue(card.csv.hasPrefix(ProgramCSV.v2Marker + "\n"))
         // The card's CSV reads back as the same workout.
         let result = try card.importResult()
@@ -58,12 +64,28 @@ final class GeorgeAIProposalTests: XCTestCase {
                                            "Wide-Grip Lat Pulldown"])
         XCTAssertEqual(items.map(\.exerciseID), ["fedb:Barbell_Bench_Press_-_Medium_Grip", "fedb:Bent_Over_Barbell_Row",
                                                  "fedb:Dumbbell_Shoulder_Press", "fedb:Wide-Grip_Lat_Pulldown"])
-        XCTAssertEqual(items.map(\.sets.count), [3, 3, 3, 3])
+        XCTAssertEqual(items.map(\.sets.count), [4, 4, 4, 4])
         XCTAssertEqual(items[0].sets.first?.targetReps, "6-8")
         XCTAssertEqual(items[0].sets.first?.targetRIR, "1-2")
-        XCTAssertEqual(items[0].restSeconds, 150)
+        XCTAssertEqual(items[0].restSeconds, 180)
         XCTAssertEqual(items[0].muscles, ["chest"])
         XCTAssertEqual(outcome.importResult?.programs.count, 1)
+    }
+
+    func testWorkoutCardSchedule() throws {
+        var card = GeorgeAI.WorkoutCard(title: "Upper A", saveAs: .newTemplate, replacesWorkoutKey: nil, program: "George AI", csv: "",
+                                        exerciseCount: 4, minutes: 40, scheduleDays: [1, 5, 2])
+        XCTAssertEqual(card.scheduleText, "Mon · Thu · Sun", "Monday first, Sunday last")
+        card.saveAs = .todayOnly
+        XCTAssertNil(card.scheduleText, "a today-only workout has no weekdays")
+        card.saveAs = .newTemplate
+        card.scheduleDays = nil
+        XCTAssertNil(card.scheduleText)
+        // A card saved before the weekdays were kept still reads.
+        let old = Data(#"{"title":"Upper A","saveAs":"new_template","program":"George AI","csv":"","exerciseCount":4,"minutes":24}"#.utf8)
+        let decoded = try JSONDecoder().decode(GeorgeAI.WorkoutCard.self, from: old)
+        XCTAssertNil(decoded.scheduleDays)
+        XCTAssertEqual(decoded.minutes, 24)
     }
 
     func testRenderedCSVCells() {

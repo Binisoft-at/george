@@ -344,14 +344,13 @@ struct LiveWorkoutView: View {
         .padding(.top, 6)
     }
 
-    /// The title and clock centred on the screen: a clear piece on the narrower side as wide as the
-    /// difference between the two sides.
+    /// The title and clock centred on the screen: padding on the narrower side as wide as the
+    /// difference between the two sides. (Padding, not a clear shape beside it: a shape takes all
+    /// the height it's offered and pushed the page down.)
     private func centredTitle(_ session: WorkoutSession, showsOrigin: Bool) -> some View {
-        HStack(spacing: 0) {
-            Color.clear.frame(width: max(0, topBarTrailingWidth - topBarLeading.width))
-            topBarTitle(session, showsOrigin: showsOrigin)
-            Color.clear.frame(width: max(0, topBarLeading.width - topBarTrailingWidth))
-        }
+        topBarTitle(session, showsOrigin: showsOrigin)
+            .padding(.leading, max(0, topBarTrailingWidth - topBarLeading.width))
+            .padding(.trailing, max(0, topBarLeading.width - topBarTrailingWidth))
     }
 
     /// The workout's name over its clock.

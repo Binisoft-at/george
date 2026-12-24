@@ -166,7 +166,7 @@ struct FinishCelebrationView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
+        ZStack {
             Ground.page.ignoresSafeArea()
             ScrollViewReader { proxy in
                 ScrollView {
@@ -182,13 +182,15 @@ struct FinishCelebrationView: View {
                         }
                     }
                     .padding(.horizontal, Space.l)
-                    .padding(.top, 52)
+                    .padding(.top, Space.xs)
                     .padding(.bottom, Space.section)
                     .frame(maxWidth: 560)
                     .frame(maxWidth: .infinity)
                 }
                 .scrollIndicators(.hidden)
-                // A bar, not an inset: the cards scroll under it with the system scroll-edge effect.
+                // Bars, not insets or an overlay: the cards scroll under them with the system scroll-edge
+                // effect, and never under the ✕ (it sat on the review's cards once scrolled).
+                .safeAreaBar(edge: .top) { closeBar }
                 .safeAreaBar(edge: .bottom) { bottomBar }
                 // The demo's finish-review screen shows the review it is named for; a real finish stays at the top.
                 .task(id: demoReviewWritten) {
@@ -197,6 +199,18 @@ struct FinishCelebrationView: View {
                     withAnimation(.snappy) { proxy.scrollTo(Self.reviewID, anchor: .center) }
                 }
             }
+        }
+        .task {
+            load()
+            try? await Task.sleep(for: .milliseconds(350))
+            settled = true
+        }
+    }
+
+    /// The ✕ at the top right, in a bar of its own.
+    private var closeBar: some View {
+        HStack {
+            Spacer()
             Button {
                 dismiss()
             } label: {
@@ -207,15 +221,10 @@ struct FinishCelebrationView: View {
             }
             .buttonStyle(.glass)
             .buttonBorderShape(.circle)
-            .padding(.trailing, 16)
-            .padding(.top, 8)
             .accessibilityLabel("Close")
         }
-        .task {
-            load()
-            try? await Task.sleep(for: .milliseconds(350))
-            settled = true
-        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
     }
 
     // MARK: Parts
@@ -533,16 +542,10 @@ struct FinishCelebrationView: View {
         }
     }
 
-    /// "Upper body", "Legs" … from the muscles trained most, otherwise the kind of workout.
+    /// "Upper Body", "Lower Body", "Core" or "Full Body" from the sets per body region
+    /// (`MuscleGroup.workoutName`), otherwise the kind of workout.
     private var suggestedTemplateName: String {
-        if let top = recap?.muscleSets.max(by: { $0.value < $1.value })?.key {
-            switch top.region {
-            case .upper: return "Upper Body"
-            case .lower: return "Lower Body"
-            case .core: return "Core"
-            }
-        }
-        return summary.kind.displayName
+        MuscleGroup.workoutName(for: recap?.muscleSets ?? [:]) ?? summary.kind.displayName
     }
 
     private func coolDownCard(_ routine: Routine) -> some View {
@@ -667,7 +670,8 @@ struct FinishCelebrationView: View {
     private func musclesCard(_ recap: WorkoutRecap) -> some View {
         let maxSets = max(1, recap.muscleSets.values.max() ?? 1)
         let palette: (Double) -> Color = scheme == .dark ? BrandPalette.muscleOnDark : BrandPalette.muscleOnLight
-        let top: [MuscleGroup] = recap.muscleSets.filter { $0.value > 0 }.sorted { $0.value > $1.value }.prefix(5).map { $0.key }
+        // Most sets first; ties in the muscles' own order, so the list is the same on every launch.
+        let top: [MuscleGroup] = recap.muscleSets.filter { $0.value > 0 }.sorted { ($0.value, $1.key) > ($1.value, $0.key) }.prefix(5).map { $0.key }
         return HStack(spacing: 16) {
             BodyMapPair(fill: { palette((recap.muscleSets[$0] ?? 0) / maxSets) }, spacing: 4)
                 .frame(height: 150)

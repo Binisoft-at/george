@@ -54,18 +54,22 @@ extension PartnerStore {
 
         add(PartnerRecords.Circle(id: demoCircleID, name: "Gym crew", createdBy: demoMe, createdAt: joined,
                                   firstWeekday: calendar.firstWeekday))
-        add(PartnerRecords.Member(user: demoMe, displayName: myName, avatar: myAvatar, joinedAt: joined, weeklyGoal: 4, modifiedAt: joined))
+        add(PartnerRecords.Member(user: demoMe, displayName: myName, avatar: myAvatar, joinedAt: joined, weeklyGoal: 3, modifiedAt: joined))
         add(PartnerRecords.Member(user: demoAlex, displayName: "Alex", avatar: .symbol("figure.run", color: "blue"),
                                   joinedAt: joined, weeklyGoal: 3, modifiedAt: joined))
         add(PartnerRecords.Member(user: demoSam, displayName: "Sam", avatar: .buddy(color: "violet"),
                                   joinedAt: joined, weeklyGoal: 4, modifiedAt: joined))
 
-        // Who trained when (made-up), oldest first; goals count within each week.
-        let goals = [demoMe: 4, demoAlex: 3, demoSam: 4]
+        // Who trained when (made-up), oldest first; goals count within each week. Your days are the
+        // local demo's last four (DemoData: 8, 5, 3 and 2 days ago, 65, 45, 55 and 65 min, a goal of 3):
+        // 8 days ago can share a week with 2 days ago, so the circle, Today and the feed's title count
+        // the same days on every weekday.
+        let goals = [demoMe: 3, demoAlex: 3, demoSam: 4]
         let plan: [(user: String, ago: Int, minutes: Int, sets: Int, volume: Double)] = [
-            (demoSam, 5, 30, 10, 3_100), (demoMe, 4, 52, 18, 8_450), (demoAlex, 4, 38, 0, 0),
-            (demoAlex, 3, 47, 16, 7_400), (demoMe, 2, 40, 14, 6_900), (demoAlex, 2, 44, 0, 0),
-            (demoSam, 1, 55, 21, 10_400), (demoAlex, 0, 61, 20, 9_900), (demoMe, 0, 45, 15, 7_200),
+            (demoMe, 8, 65, 13, 1_980),
+            (demoSam, 5, 30, 10, 3_100), (demoMe, 5, 45, 15, 7_200), (demoAlex, 4, 38, 0, 0),
+            (demoMe, 3, 55, 18, 8_450), (demoAlex, 3, 47, 16, 7_400), (demoMe, 2, 65, 13, 1_980),
+            (demoAlex, 2, 44, 0, 0), (demoSam, 1, 55, 21, 10_400), (demoAlex, 0, 61, 20, 9_900),
         ]
         var done: [String: Int] = [:]
         for item in plan {
@@ -93,13 +97,17 @@ extension PartnerStore {
 
         // Cheers.
         add(PartnerRecords.Cheer(id: UUID(uuidString: "C4EE0000-DE30-4000-8000-000000000001") ?? UUID(), from: demoAlex, to: demoMe,
-                                 kind: .highFive, sentAt: at(0, 20), day: key(0)))
+                                 kind: .highFive, sentAt: at(3, 20), day: key(3)))
         add(PartnerRecords.Cheer(id: UUID(uuidString: "C4EE0000-DE30-4000-8000-000000000002") ?? UUID(), from: demoSam, to: demoMe,
                                  kind: .fire, sentAt: at(2, 21), day: key(2)))
         add(PartnerRecords.Cheer(id: UUID(uuidString: "C4EE0000-DE30-4000-8000-000000000003") ?? UUID(), from: demoMe, to: demoSam,
                                  kind: .letsGo, sentAt: at(1, 21), day: key(1)))
 
-        // The workout feed: recent workouts with their details.
+        // The workout feed: recent workouts with their details. Yours is the local demo's last workout,
+        // the sample program's FULL day two days ago, under the name George gave it ("W52: 2 FULL - 22.12").
+        let myWeek = weekKey(2)
+        let myIndex = plan.filter { $0.user == demoMe && $0.ago >= 2 && weekKey($0.ago) == myWeek }.count
+        let myTitle = SessionNamer(calendar: calendar).title(templateName: "FULL", date: day(2), indexInWeek: myIndex)
         let feed: [(user: String, ago: Int, title: String, kind: WorkoutKind, minutes: Int, effort: Int?, exercises: [PartnerExercise])] = [
             (demoAlex, 2, "Easy run", .cardio, 44, nil, []),
             (demoSam, 1, "Legs & core", .gym, 55, 7, [
@@ -107,9 +115,12 @@ extension PartnerStore {
                 PartnerExercise(name: "Romanian Deadlift", setsDone: 3, best: PartnerBestSet(weightKg: 70, reps: 8), volumeKg: 1_680),
                 PartnerExercise(name: "Band pull-apart", setsDone: 3, best: PartnerBestSet(reps: 15, band: "Medium band")),
             ]),
-            (demoMe, 0, "Full body", .gym, 45, 6, [
-                PartnerExercise(name: "Deadlift", setsDone: 3, best: PartnerBestSet(weightKg: 110, reps: 5), volumeKg: 1_650),
-                PartnerExercise(name: "Overhead Press", setsDone: 3, best: PartnerBestSet(weightKg: 40, reps: 8), volumeKg: 960),
+            (demoMe, 2, myTitle, .gym, 65, 8, [
+                PartnerExercise(name: "Deadlift", setsDone: 3, best: PartnerBestSet(weightKg: 100, reps: 5), volumeKg: 1_500),
+                PartnerExercise(name: "Pullups", setsDone: 3, best: PartnerBestSet(reps: 8)),
+                PartnerExercise(name: "Pushups", setsDone: 3, best: PartnerBestSet(reps: 15)),
+                PartnerExercise(name: "Kettlebell Swing", setsDone: 2, best: PartnerBestSet(weightKg: 16, reps: 15), volumeKg: 480),
+                PartnerExercise(name: "Russian Twist", setsDone: 2, best: PartnerBestSet(reps: 20)),
             ]),
             (demoAlex, 0, "Upper A", .gym, 61, 8, [
                 PartnerExercise(name: "Bench Press", setsDone: 4, best: PartnerBestSet(weightKg: 82.5, reps: 5), volumeKg: 1_650),
@@ -121,7 +132,7 @@ extension PartnerStore {
         for (index, item) in feed.enumerated() {
             let sets = item.exercises.reduce(0) { $0 + $1.setsDone }
             add(PartnerRecords.Session(user: item.user, workoutID: UUID(uuidString: "5E550000-DE30-4000-8000-00000000000\(index)") ?? UUID(),
-                                       day: key(item.ago), startedAt: at(item.ago, item.user == demoMe ? 7 : 18), title: item.title,
+                                       day: key(item.ago), startedAt: at(item.ago, item.ago == 0 ? 7 : 18), title: item.title,
                                        kind: item.kind, modifiedAt: at(item.ago, 19), durationSeconds: item.minutes * 60, setsDone: sets,
                                        hardSets: item.kind == .cardio ? 0 : sets,
                                        volumeKg: item.exercises.compactMap(\.volumeKg).reduce(0, +), effort: item.effort,

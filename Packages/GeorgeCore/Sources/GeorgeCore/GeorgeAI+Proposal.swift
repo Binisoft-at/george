@@ -72,9 +72,12 @@ extension GeorgeAI {
         public var csv: String
         public var exerciseCount: Int
         public var minutes: Int?
+        /// The weekdays the template is planned on (1 Sunday … 7 Saturday), nil for none. Optional, so
+        /// chats saved before it still read.
+        public var scheduleDays: [Int]?
 
         public init(title: String, saveAs: WorkoutDraft.SaveAs, replacesWorkoutKey: String?, program: String, csv: String,
-                    exerciseCount: Int, minutes: Int?) {
+                    exerciseCount: Int, minutes: Int?, scheduleDays: [Int]? = nil) {
             self.title = title
             self.saveAs = saveAs
             self.replacesWorkoutKey = replacesWorkoutKey
@@ -82,6 +85,16 @@ extension GeorgeAI {
             self.csv = csv
             self.exerciseCount = exerciseCount
             self.minutes = minutes
+            self.scheduleDays = scheduleDays
+        }
+
+        /// "Mon · Thu" for the card's chip, nil without planned weekdays or for a today-only workout.
+        public var scheduleText: String? {
+            guard saveAs != .todayOnly else { return nil }
+            let names = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+            // Monday first, as the week strip and the plans read.
+            let days = (scheduleDays ?? []).filter { (1...7).contains($0) }.sorted { ($0 + 5) % 7 < ($1 + 5) % 7 }
+            return days.isEmpty ? nil : days.map { names[$0 - 1] }.joined(separator: " · ")
         }
 
         /// The import as George reads it (for the preview, and for a today-only start).
@@ -274,7 +287,8 @@ extension GeorgeAI {
         let minutes = workout.content.estimatedSeconds() > 0 ? Int((Double(workout.content.estimatedSeconds()) / 60).rounded()) : nil
         let card = WorkoutCard(title: draft.title, saveAs: draft.saveAs, replacesWorkoutKey: draft.replacesWorkoutKey,
                                program: draft.program ?? defaultProgramName, csv: rendered.text,
-                               exerciseCount: workout.content.exerciseCount, minutes: minutes)
+                               exerciseCount: workout.content.exerciseCount, minutes: minutes,
+                               scheduleDays: workout.scheduleDays.isEmpty ? nil : workout.scheduleDays)
         var parts = [draft.title, count(workout.content.exerciseCount, "exercise"), count(workout.content.workingSetCount, "set")]
         if let minutes { parts.append("about \(minutes) min") }
         switch draft.saveAs {

@@ -40,6 +40,27 @@ public enum MuscleGroup: String, CaseIterable, Codable, Sendable, Identifiable, 
 
     public enum Region: String, Sendable { case upper, core, lower }
 
+    /// "Upper Body", "Lower Body", "Core" or "Full Body" for a workout's sets per muscle (the finish
+    /// screen's name for a new template); nil without sets. By region, not by the single top muscle:
+    /// a deadlift day ties lower back, glutes and hamstrings, and the lower back alone would say "Core".
+    /// No region with 60 % of the sets is a full-body day. Ties go lower, upper, core – the same
+    /// answer every time (a dictionary's order changes from launch to launch).
+    public static func workoutName(for sets: [MuscleGroup: Double]) -> String? {
+        var byRegion: [Region: Double] = [:]
+        for (muscle, count) in sets where count > 0 { byRegion[muscle.region, default: 0] += count }
+        let total = byRegion.values.reduce(0, +)
+        guard total > 0 else { return nil }
+        let order: [Region] = [.lower, .upper, .core]
+        var top = order[0]
+        for region in order.dropFirst() where (byRegion[region] ?? 0) > (byRegion[top] ?? 0) { top = region }
+        if byRegion.count > 1 && (byRegion[top] ?? 0) / total < 0.6 { return "Full Body" }
+        switch top {
+        case .upper: return "Upper Body"
+        case .lower: return "Lower Body"
+        case .core: return "Core"
+        }
+    }
+
     public var region: Region {
         switch self {
         case .chest, .shoulders, .biceps, .triceps, .forearms, .traps, .upperBack, .lats, .neck: return .upper
