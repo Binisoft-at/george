@@ -258,7 +258,7 @@ from the App Group, off the main thread, and keeps it in memory only:
 | File | From | Used for |
 |---|---|---|
 | `<App Group>/Nina/exchange/days/*.json` | Nina (no change in Nina): `kcal`, `protein_g`, `carbs_g`, `fat_g`, `water_ml`, `body_weight_kg`, the `habit.done` checks (`NinaNutrition`, through `ExchangeFormat`) | George AI, behind "Share Nina data". Never the score. |
-| `<App Group>/Hera/sisters/scores.json` | Hera (`HeraScoresFormat.swift`, copied unchanged from George into Hera): six day scores, mood, sleep minutes, HRV, resting heart rate, day type and target load range, 14 days | The full score's recovery part; George AI behind "Share Apple Health values". Health-derived (`HeraScoresSummary.isHealthDerived`). Day type and load range are read and checked, not used yet. |
+| `<App Group>/Hera/sisters/scores.json` | Hera (`HeraScoresFormat.swift`, copied unchanged from George into Hera): six day scores, mood, sleep minutes, HRV, resting heart rate, day type and target load range, 14 days | The full score's recovery part; George AI behind "Share Apple Health values". Health-derived (`HeraScoresSummary.isHealthDerived`). Day type and load range go to George AI (`HeraScoresSummary.aiSummary`, same switch); the score doesn't use them. |
 | `<App Group>/Thalia/exchange/planbasis.json` | Thalia (its own chat ships the writer) | `PlanBasisTargets` → `PlanFit` → the score's "plan done"; George AI behind "Share Thalia goals and Planbasis" ([THALIA.md](THALIA.md)) |
 
 - The first real read creates `<App Group>/George/` (iPhone, iPad and Mac), so Hera sees that George is

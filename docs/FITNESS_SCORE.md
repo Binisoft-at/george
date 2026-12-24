@@ -152,8 +152,9 @@ Hera is Binisoft's health app. On an iPhone or iPad with both apps:
   mood, minutes asleep, HRV and resting heart rate. A day can also carry its **day type** (`mode`:
   normal, rest, sick or travel) and its **target load range** (`strainLow`–`strainHigh`, a light range
   from 0 on rest and sick days). George uses Hera's recovery and sleep scores in the Recovery part, and gives the
-  file's values to George AI only with **Share Apple Health values** on. George 2.0 reads the day type
-  and the target load range and checks them, but doesn't use them yet.
+  file's values to George AI only with **Share Apple Health values** on. The day type and the target
+  load range go to George AI the same way (so it can suggest a lighter day on a rest or sick day); the
+  score itself doesn't use them.
 
 Both files stay on the device: not in iCloud, not in backups, never on the watch – they come from Apple
 Health. A file Hera hasn't renewed for two days counts as old. The formats are `HeraFitnessFormat.swift`

@@ -31,7 +31,7 @@ Open questions, decided with the recommended option for now:
 
 - Thalia's own chat ships the Planbasis writer; until then George says "Thalia doesn't share your
   Planbasis yet".
-- Hera's day type and target load range are read and checked, not used yet.
+- Hera's day type and target load range reach George AI (behind the Health switch); the score doesn't use them yet.
 - A heart-rate-lowering medicine can't be read from Apple Health, so resting heart rate always counts in
   cardio.
 - The kit's Depth picker has no effect in George (George sets it per task); hiding it needs a handbook
