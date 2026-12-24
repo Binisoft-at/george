@@ -102,6 +102,9 @@ public enum PartnerRetention {
     public static let cheerKeepDays = 14
     /// Challenges and their entries: 12 weeks after the last day.
     public static let challengeKeepDays = 84
+    /// Shared workouts: 12 weeks after they were sent, like day records. Workout details (`GSession`)
+    /// follow their day, as day records do.
+    public static let workoutKeepDays = dayKeepDays
 
     /// The oldest day record kept on `today` ("2026-12-24" → "2026-10-02").
     public static func oldestKeptDay(today: String) -> String? {
@@ -133,6 +136,10 @@ public enum PartnerRetention {
         cheers.filter { isExpired($0, now: now) }
     }
 
+    public static func isExpired(_ workout: PartnerRecords.SharedWorkout, now: Date) -> Bool {
+        now.timeIntervalSince(workout.createdAt) > Double(workoutKeepDays) * 86_400
+    }
+
     public static func isExpired(_ challenge: PartnerRecords.Challenge, today: String) -> Bool {
         guard let since = PartnerRecords.days(from: challenge.endDay, to: today) else { return true }
         return since > challengeKeepDays
@@ -160,10 +167,14 @@ public enum PartnerRetention {
     /// circle's lists leave the expired ones out (use `recordNamesToDelete(in:…)` for those).
     public static func recordNamesToDelete(days: [PartnerRecords.Day], cheers: [PartnerRecords.Cheer],
                                            challenges: [PartnerRecords.Challenge], entries: [PartnerRecords.Entry],
-                                           user: String, isZoneOwner: Bool, today: String, now: Date) -> [String] {
+                                           user: String, isZoneOwner: Bool, today: String, now: Date,
+                                           sessions: [PartnerRecords.Session] = [],
+                                           workouts: [PartnerRecords.SharedWorkout] = []) -> [String] {
         func mine(_ author: String) -> Bool { isZoneOwner || author == user }
         var names = Set<String>()
         for day in expiredDays(days, today: today) where mine(day.user) { names.insert(day.recordName) }
+        for session in sessions where !keepsDay(session.day, today: today) && mine(session.user) { names.insert(session.recordName) }
+        for workout in workouts where isExpired(workout, now: now) && mine(workout.from) { names.insert(workout.recordName) }
         for cheer in expiredCheers(cheers, now: now) where mine(cheer.from) { names.insert(cheer.recordName) }
         let gone = Set(challenges.filter { isExpired($0, today: today) }.map(\.id))
         for challenge in challenges where gone.contains(challenge.id) && mine(challenge.createdBy) { names.insert(challenge.recordName) }
@@ -185,6 +196,8 @@ public enum PartnerRetention {
         names.formUnion(content.challenges.filter { $0.createdBy == user }.map(\.recordName))
         names.formUnion(content.entries.filter { $0.user == user }.map(\.recordName))
         names.formUnion(content.cheers.filter { $0.from == user }.map(\.recordName))
+        names.formUnion(content.sessions.filter { $0.user == user }.map(\.recordName))
+        names.formUnion(content.workouts.filter { $0.from == user }.map(\.recordName))
         if let circle = content.circle, circle.createdBy == user { names.insert(circle.recordName) }
         return names.sorted()
     }

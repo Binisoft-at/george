@@ -98,6 +98,19 @@ public enum PartnerCopy {
         kind.receivedText(from: name)
     }
 
+    /// "Alex sent you a workout: Upper A" (to one partner), "Alex shared a workout: Upper A" (to all).
+    public static func sharedWorkout(_ workout: PartnerRecords.SharedWorkout, from name: String) -> String {
+        (workout.to == nil ? "\(name) shared a workout: " : "\(name) sent you a workout: ") + workout.shownTitle
+    }
+
+    /// A workout sent to `me` (or to everyone) as a notification of `circle`; nil when it isn't for `me`.
+    public static func notice(for workout: PartnerRecords.SharedWorkout, me: String, circle: PartnerRecords.Circle,
+                              name: (String) -> String) -> PartnerNotice? {
+        guard workout.isFor(me) else { return nil }
+        return PartnerNotice(title: PartnerNames.shown(circle.name, fallback: PartnerNames.circleFallback),
+                             body: sharedWorkout(workout, from: name(workout.from)), threadID: circle.zoneName)
+    }
+
     /// "Alex started Most workout days · 7 days – are you in?"
     public static func challengeStarted(by name: String, title: String) -> String {
         "\(name) started \(title) – are you in?"

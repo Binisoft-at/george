@@ -63,6 +63,8 @@ public enum PartnerAuthorship {
         guard payload.recordName == recordName else { return .rejected(.recordNameMismatch) }
         if let day = payload as? PartnerRecords.Day, !BinisoftExchange.isDay(day.day) { return .rejected(.unreadable) }
         if let challenge = payload as? PartnerRecords.Challenge, !challenge.isValid { return .rejected(.unreadable) }
+        if let session = payload as? PartnerRecords.Session, !BinisoftExchange.isDay(session.day) { return .rejected(.unreadable) }
+        if let workout = payload as? PartnerRecords.SharedWorkout, !workout.isValid { return .rejected(.unreadable) }
         let result = verdict(claimed: payload.author, creator: creator, lastModifier: lastModifier, currentUser: currentUser)
         guard result.isAccepted else { return result }
         if P.recordType == .circle, normalize(zoneOwner, currentUser: currentUser) != payload.author {
@@ -104,6 +106,10 @@ public struct PartnerCircleContent: Hashable, Sendable {
     public var challenges: [PartnerRecords.Challenge]
     public var entries: [PartnerRecords.Entry]
     public var cheers: [PartnerRecords.Cheer]
+    /// Each member's finished workouts with their details, oldest first.
+    public var sessions: [PartnerRecords.Session]
+    /// Workouts members sent (to everyone or to one partner), oldest first.
+    public var workouts: [PartnerRecords.SharedWorkout]
     /// Record names that were not read, and why (for the App Log, never shown).
     public var rejected: [String: PartnerAuthorship.Rejection]
     /// Accepted records past their time (`PartnerRetention`), left out above: record name → author.
@@ -112,6 +118,7 @@ public struct PartnerCircleContent: Hashable, Sendable {
 
     public init(circle: PartnerRecords.Circle? = nil, members: [String: PartnerRecords.Member] = [:], days: [PartnerRecords.Day] = [],
                 challenges: [PartnerRecords.Challenge] = [], entries: [PartnerRecords.Entry] = [], cheers: [PartnerRecords.Cheer] = [],
+                sessions: [PartnerRecords.Session] = [], workouts: [PartnerRecords.SharedWorkout] = [],
                 rejected: [String: PartnerAuthorship.Rejection] = [:], expired: [String: String] = [:]) {
         self.circle = circle
         self.members = members
@@ -119,6 +126,8 @@ public struct PartnerCircleContent: Hashable, Sendable {
         self.challenges = challenges
         self.entries = entries
         self.cheers = cheers
+        self.sessions = sessions
+        self.workouts = workouts
         self.rejected = rejected
         self.expired = expired
     }
@@ -127,8 +136,10 @@ public struct PartnerCircleContent: Hashable, Sendable {
     /// record's id must match it;
     /// `zoneOwner` is the zone's owner as CloudKit names it; `participants`, when given, are the users
     /// still in the share (`CKShare.participants`) – records of anyone else are dropped. Days older than
-    /// `PartnerRetention.dayKeepDays`, cheers older than `PartnerRetention.cheerKeepDays`, challenges
-    /// 12 weeks past their end with their entries, and orphaned entries are left out and go to `expired`.
+    /// `PartnerRetention.dayKeepDays` (workout details too), cheers older than
+    /// `PartnerRetention.cheerKeepDays`, shared workouts older than `PartnerRetention.workoutKeepDays`,
+    /// challenges 12 weeks past their end with their entries, and orphaned entries are left out and go
+    /// to `expired`. Workout titles and exercise names are filtered again (`PartnerNames`).
     public static func assemble(_ records: [PartnerRawRecord], zoneName: String, zoneOwner: String?, currentUser: String,
                                 participants: Set<String>? = nil, today: String, now: Date) -> PartnerCircleContent {
         var content = PartnerCircleContent()
@@ -138,6 +149,8 @@ public struct PartnerCircleContent: Hashable, Sendable {
         var challenges: [PartnerRecords.Challenge] = []
         var entries: [PartnerRecords.Entry] = []
         var cheers: [PartnerRecords.Cheer] = []
+        var sessions: [PartnerRecords.Session] = []
+        var workouts: [PartnerRecords.SharedWorkout] = []
 
         func read<P: PartnerPayload>(_ type: P.Type, _ record: PartnerRawRecord) -> P? {
             guard let payload = try? PartnerRecords.decode(type, from: record.payload) else {
@@ -169,13 +182,17 @@ public struct PartnerCircleContent: Hashable, Sendable {
                 member.displayName = PartnerNames.shown(member.displayName, fallback: PartnerNames.memberFallback)
                 content.members[member.user] = member
             case .day:
-                if let day = read(PartnerRecords.Day.self, record) { days.append(day) }
+                if let day = read(PartnerRecords.Day.self, record) { days.append(PartnerSummary.shown(day)) }
             case .challenge:
                 if let challenge = read(PartnerRecords.Challenge.self, record) { challenges.append(challenge) }
             case .entry:
                 if let entry = read(PartnerRecords.Entry.self, record) { entries.append(entry) }
             case .cheer:
                 if let cheer = read(PartnerRecords.Cheer.self, record) { cheers.append(cheer) }
+            case .session:
+                if let session = read(PartnerRecords.Session.self, record) { sessions.append(PartnerSummary.shown(session)) }
+            case .workout:
+                if let workout = read(PartnerRecords.SharedWorkout.self, record) { workouts.append(workout) }
             }
         }
 
@@ -188,6 +205,8 @@ public struct PartnerCircleContent: Hashable, Sendable {
         for entry in entries where endedIDs.contains(entry.challengeID) || PartnerRetention.isOrphaned(entry, challenges: challenges, now: now) {
             content.expired[entry.recordName] = entry.user
         }
+        for session in sessions where !PartnerRetention.keepsDay(session.day, today: today) { content.expired[session.recordName] = session.user }
+        for workout in workouts where PartnerRetention.isExpired(workout, now: now) { content.expired[workout.recordName] = workout.from }
 
         // Members still in the share; everything else must come from one of them.
         if let participants {
@@ -209,11 +228,17 @@ public struct PartnerCircleContent: Hashable, Sendable {
         let keptChallenges = challenges.filter { live($0.recordName) && isMember($0.createdBy, $0.recordName) }
         let keptEntries = entries.filter { live($0.recordName) && isMember($0.user, $0.recordName) }
         let keptCheers = cheers.filter { live($0.recordName) && isMember($0.from, $0.recordName) && content.members[$0.to] != nil && $0.from != $0.to }
+        let keptSessions = sessions.filter { live($0.recordName) && isMember($0.user, $0.recordName) }
+        let keptWorkouts = workouts.filter { workout in
+            live(workout.recordName) && isMember(workout.from, workout.recordName) && (workout.to.map { content.members[$0] != nil } ?? true)
+        }
         for name in notMembers { content.rejected[name] = .notMember }
         content.days = keptDays.sorted { ($0.day, $0.user) < ($1.day, $1.user) }
         content.challenges = keptChallenges.sorted { ($0.startDay, $0.id.uuidString) < ($1.startDay, $1.id.uuidString) }
         content.entries = keptEntries.sorted { ($0.challengeID.uuidString, $0.user) < ($1.challengeID.uuidString, $1.user) }
         content.cheers = keptCheers.sorted { ($0.sentAt, $0.id.uuidString) < ($1.sentAt, $1.id.uuidString) }
+        content.sessions = keptSessions.sorted { ($0.startedAt, $0.workoutID.uuidString) < ($1.startedAt, $1.workoutID.uuidString) }
+        content.workouts = keptWorkouts.sorted { ($0.createdAt, $0.id.uuidString) < ($1.createdAt, $1.id.uuidString) }
         return content
     }
 
@@ -221,6 +246,16 @@ public struct PartnerCircleContent: Hashable, Sendable {
     public func name(of user: String, me: String) -> String {
         if user == me { return "You" }
         return members[user]?.displayName ?? PartnerNames.memberFallback
+    }
+
+    /// `user`'s finished workouts, newest first.
+    public func sessions(of user: String) -> [PartnerRecords.Session] {
+        sessions.filter { $0.user == user }.sorted { $0.startedAt > $1.startedAt }
+    }
+
+    /// The workouts `user` was sent (to everyone or to them), newest first – never their own.
+    public func workouts(for user: String) -> [PartnerRecords.SharedWorkout] {
+        workouts.filter { $0.isFor(user) }.sorted { $0.createdAt > $1.createdAt }
     }
 
     /// Users who said "I'm in" to `challenge`, members only.

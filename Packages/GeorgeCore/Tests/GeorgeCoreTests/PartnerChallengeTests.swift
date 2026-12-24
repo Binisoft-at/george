@@ -108,7 +108,7 @@ final class PartnerChallengeTests: XCTestCase {
 
     func testMembersWhoDontShareAMetricHaveNoRank() {
         let days = [day(ana, "2026-12-21", volume: 5000), day(ben, "2026-12-21", volume: 7000)]
-        let mixed = [ana: member(ana, sharing: PartnerSharing(volume: true)), ben: member(ben)]   // Ben keeps volume private
+        let mixed = [ana: member(ana), ben: member(ben, sharing: PartnerSharing(volume: false))]   // Ben keeps volume private
         let state = PartnerChallenge.evaluate(challenge(.volume), participants: [ana, ben], days: days, members: mixed, today: "2026-12-29")
         XCTAssertEqual(state.standings.map(\.user), [ana, ben])
         XCTAssertEqual(state.standings.map(\.rank), [1, nil])

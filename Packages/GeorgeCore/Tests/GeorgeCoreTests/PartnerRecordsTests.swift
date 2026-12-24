@@ -18,7 +18,8 @@ final class PartnerRecordsTests: XCTestCase {
     // MARK: Types and names
 
     func testRecordTypesMatchTheSchema() {
-        XCTAssertEqual(PartnerRecords.RecordType.allCases.map(\.rawValue), ["GCircle", "GMember", "GDay", "GChallenge", "GEntry", "GCheer"])
+        XCTAssertEqual(PartnerRecords.RecordType.allCases.map(\.rawValue),
+                       ["GCircle", "GMember", "GDay", "GChallenge", "GEntry", "GCheer", "GSession", "GWorkout"])
         XCTAssertEqual(PartnerRecords.Circle.recordType, .circle)
         XCTAssertEqual(PartnerRecords.Member.recordType, .member)
         XCTAssertEqual(PartnerRecords.Day.recordType, .day)
@@ -194,7 +195,8 @@ final class PartnerRecordsTests: XCTestCase {
         XCTAssertEqual(decoded.avatar, .default)
         XCTAssertFalse(decoded.sharing.minutes)
         XCTAssertTrue(decoded.sharing.workoutDays)
-        XCTAssertFalse(decoded.sharing.volume)
+        XCTAssertTrue(decoded.sharing.volume)
+        XCTAssertTrue(decoded.sharing.workoutDetails)
         XCTAssertNil(decoded.weeklyGoal)
     }
 

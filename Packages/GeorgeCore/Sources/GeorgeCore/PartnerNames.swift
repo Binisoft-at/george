@@ -50,6 +50,8 @@ public enum PartnerNames {
     public static let memberFallback = "A partner"
     /// What a circle without a readable name shows as.
     public static let circleFallback = "Circle"
+    /// The longest workout title or exercise name partners see (`check(_:maxLength:)`).
+    public static let workoutNameLength = 60
 
     /// Checks a display name or circle name.
     public static func check(_ raw: String) -> Result {
@@ -96,6 +98,11 @@ public enum PartnerNames {
     /// it doesn't pass (an older or changed app may have written anything).
     public static func shown(_ raw: String, fallback: String) -> String {
         check(raw).name ?? fallback
+    }
+
+    /// `shown` with another length limit (workout titles and exercise names: `workoutNameLength`).
+    public static func shown(_ raw: String, fallback: String, maxLength: Int) -> String {
+        check(raw, maxLength: maxLength).name ?? fallback
     }
 
     /// Whether the text contains a blocked word or phrase. The joiners a name may keep (U+200C,
