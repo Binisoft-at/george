@@ -32,6 +32,11 @@ public extension PartnerRecords {
         public var recordName: String { Name.circle }
         public var author: String { createdBy }
         public var zoneName: String { Zone.name(for: id) }
+
+        /// The viewer's calendar with the circle's week (the recap's week, `PartnerRecap.lastWeek`).
+        public func calendar(timeZone: TimeZone = .current) -> Calendar {
+            .training(firstWeekday: firstWeekday, timeZone: timeZone)
+        }
     }
 
     /// `GMember` "member-<user>": how a member shows in the circle and what they share.
@@ -131,14 +136,15 @@ public extension PartnerRecords {
         /// First and last day, on each member's own calendar.
         public var startDay: String
         public var endDay: String
-        /// The preset title ("Most workout days · 7 days"), so an older app can show a newer metric.
-        public var title: String
+        /// The preset title as the creator's app stored it ("Most workout days · 7 days"). It is text
+        /// from someone else's device, so it is never shown as it is – see `title`.
+        public var storedTitle: String
         public var createdBy: String
         public var createdAt: Date
 
         enum CodingKeys: String, CodingKey {
-            case schemaVersion, modifiedAt, id, startDay, endDay, title, createdBy, createdAt
-            case metricRaw = "metric", windowRaw = "window"
+            case schemaVersion, modifiedAt, id, startDay, endDay, createdBy, createdAt
+            case metricRaw = "metric", windowRaw = "window", storedTitle = "title"
         }
 
         public init(id: UUID = UUID(), metric: PartnerChallenge.Metric, window: PartnerChallenge.Window, startDay: String,
@@ -150,13 +156,22 @@ public extension PartnerRecords {
             windowRaw = window.rawValue
             self.startDay = startDay
             endDay = BinisoftExchange.day(startDay, adding: window.days - 1) ?? startDay
-            title = PartnerChallenge.title(metric: metric, window: window)
+            storedTitle = PartnerChallenge.title(metric: metric, window: window)
             self.createdBy = createdBy
             self.createdAt = createdAt
         }
 
         public var metric: PartnerChallenge.Metric? { PartnerChallenge.Metric(rawValue: metricRaw) }
         public var window: PartnerChallenge.Window? { PartnerChallenge.Window(rawValue: windowRaw) }
+
+        /// The title to show: made from the metric and window ("Most workout days · 7 days"), so a
+        /// changed record can't put its own words in front of the circle. For a metric a newer app
+        /// added, the stored title when it passes the name filter (one line, 60 characters), else
+        /// "Challenge". (`PartnerAuthorship` doesn't read such challenges in the first place.)
+        public var title: String {
+            if let metric, let window { return PartnerChallenge.title(metric: metric, window: window) }
+            return PartnerNames.check(storedTitle, maxLength: 60).name ?? "Challenge"
+        }
         /// Known metric and window, real days, and the window's length from start to end.
         public var isValid: Bool {
             guard metric != nil, let window, let length = PartnerRecords.days(from: startDay, to: endDay) else { return false }

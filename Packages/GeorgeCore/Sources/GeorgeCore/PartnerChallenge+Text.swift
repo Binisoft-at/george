@@ -17,11 +17,11 @@ public extension PartnerChallenge.State {
     /// Who leads or won, and where the viewer is: "You lead with 4 workout days", "Alex leads with
     /// 5 workout days – you have 3", "You won with 5 workout days", "2 of 3 have hit their goal".
     func progressText(me: String, name: (String) -> String, unit: WeightUnit = .kg) -> String {
-        let metric = challenge.metric ?? .workoutDays
+        guard let metric = challenge.metric else { return "Update George to see the standings" }
         if let team { return teamText(team, me: me) }
         let ranked = standings.filter(\.shares)
         guard !ranked.isEmpty else {
-            return standings.isEmpty ? "Nobody is in yet" : "Nobody in shares \(PartnerChallenge.shareWord(metric))"
+            return standings.isEmpty ? "Nobody is in yet" : "Nobody taking part shares \(PartnerChallenge.shareWord(metric))"
         }
         if case .upcoming = phase {
             return ranked.count == 1 ? "1 is in" : "\(ranked.count) are in"
@@ -64,7 +64,7 @@ public extension PartnerChallenge.State {
 
     private func teamText(_ team: PartnerChallenge.Team, me: String) -> String {
         let total = team.sharingCount
-        guard total > 0 else { return team.members.isEmpty ? "Nobody is in yet" : "Nobody in shares their weekly goal" }
+        guard total > 0 else { return team.members.isEmpty ? "Nobody is in yet" : "Nobody taking part shares their weekly goal" }
         if case .upcoming = phase { return total == 1 ? "1 is in" : "\(total) are in" }
         let hit = team.hitCount
         if phase.isOver {

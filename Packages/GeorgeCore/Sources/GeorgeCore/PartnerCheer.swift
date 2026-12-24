@@ -70,13 +70,18 @@ public enum PartnerCheer {
     /// viewer's day `today`: fire for a new record today or yesterday, a high five for a workout,
     /// "let's go" when their week has no day to spare, a nudge after 4 or more days without a workout
     /// while the goal is still open. Nothing for a break week, a met goal or a goal out of reach.
+    /// Only the goal of the running week counts – last week's "met" says nothing about this one.
     public static func suggestion(for days: [PartnerRecords.Day], today: String) -> Kind? {
         guard let yesterday = BinisoftExchange.day(today, adding: -1) else { return nil }
         let recent = days.filter { $0.day == today || $0.day == yesterday }.sorted { $0.day > $1.day }
         if recent.contains(where: { ($0.records ?? 0) > 0 }) { return .fire }
         if recent.contains(where: { $0.workoutDay == true || ($0.sessions ?? 0) > 0 }) { return .highFive }
         let latestGoal = days.filter { $0.day <= today && $0.goal != nil }.max { $0.day < $1.day }?.goal
-        switch latestGoal?.state {
+        let thisWeeksGoal = latestGoal.flatMap { goal -> PartnerGoal? in
+            guard let since = PartnerRecords.days(from: goal.weekStart, to: today), (0..<7).contains(since) else { return nil }
+            return goal
+        }
+        switch thisWeeksGoal?.state {
         case .tight?: return .letsGo
         case .met?, .onBreak?, .outOfReach?, .notReached?: return nil
         case .onTrack?, nil: break
@@ -133,8 +138,26 @@ public enum PartnerRetention {
         return since > challengeKeepDays
     }
 
-    /// What `user` deletes now: their own expired days, cheers they sent that expired, and their own
-    /// expired challenges with every entry of them – everyone's expired records when `isZoneOwner`.
+    /// An entry whose challenge is gone (its creator already deleted it) once it joined this long ago:
+    /// the longest window plus the challenge's 12 weeks, plus a week to start in.
+    public static let orphanEntryKeepDays = PartnerChallenge.Window.fourWeeks.days + challengeKeepDays + 7
+
+    /// Whether `entry` belongs to no challenge in `challenges` and is old enough to be past any.
+    public static func isOrphaned(_ entry: PartnerRecords.Entry, challenges: [PartnerRecords.Challenge], now: Date) -> Bool {
+        !challenges.contains { $0.id == entry.challengeID }
+            && now.timeIntervalSince(entry.joinedAt) > Double(orphanEntryKeepDays) * 86_400
+    }
+
+    /// What `user` deletes now of an assembled circle (`PartnerCircleContent.expired`): their own
+    /// expired records – everyone's when `isZoneOwner`.
+    public static func recordNamesToDelete(in content: PartnerCircleContent, user: String, isZoneOwner: Bool) -> [String] {
+        content.expired.filter { isZoneOwner || $0.value == user }.map(\.key).sorted()
+    }
+
+    /// What `user` deletes now: their own expired days, cheers they sent that expired, their own
+    /// expired challenges with every entry of them, and their entries of challenges that are gone –
+    /// everyone's expired records when `isZoneOwner`. Pass every decoded record: an assembled
+    /// circle's lists leave the expired ones out (use `recordNamesToDelete(in:…)` for those).
     public static func recordNamesToDelete(days: [PartnerRecords.Day], cheers: [PartnerRecords.Cheer],
                                            challenges: [PartnerRecords.Challenge], entries: [PartnerRecords.Entry],
                                            user: String, isZoneOwner: Bool, today: String, now: Date) -> [String] {
@@ -144,7 +167,10 @@ public enum PartnerRetention {
         for cheer in expiredCheers(cheers, now: now) where mine(cheer.from) { names.insert(cheer.recordName) }
         let gone = Set(challenges.filter { isExpired($0, today: today) }.map(\.id))
         for challenge in challenges where gone.contains(challenge.id) && mine(challenge.createdBy) { names.insert(challenge.recordName) }
-        for entry in entries where gone.contains(entry.challengeID) && mine(entry.user) { names.insert(entry.recordName) }
+        for entry in entries where mine(entry.user)
+            && (gone.contains(entry.challengeID) || isOrphaned(entry, challenges: challenges, now: now)) {
+            names.insert(entry.recordName)
+        }
         return names.sorted()
     }
 
@@ -153,6 +179,7 @@ public enum PartnerRetention {
     /// that wasn't read (rejected, expired) goes as well.
     public static func recordNames(authoredBy user: String, in content: PartnerCircleContent, allNames: [String] = []) -> [String] {
         var names = Set(allNames.filter { PartnerRecords.Name.belongs($0, to: user) == true })
+        names.formUnion(content.expired.filter { $0.value == user }.map(\.key))
         if let member = content.members[user] { names.insert(member.recordName) }
         names.formUnion(content.days.filter { $0.user == user }.map(\.recordName))
         names.formUnion(content.challenges.filter { $0.createdBy == user }.map(\.recordName))

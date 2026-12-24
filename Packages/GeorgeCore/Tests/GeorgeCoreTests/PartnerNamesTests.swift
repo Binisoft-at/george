@@ -52,6 +52,43 @@ final class PartnerNamesTests: XCTestCase {
         XCTAssertNil(PartnerNames.check("Sam").reason)
     }
 
+    func testInvisibleLettersAndFormatCharactersAreRefused() {
+        // Blank "letters" and symbols would make a name look empty.
+        for raw in ["\u{3164}", "\u{115F}", "\u{FFA0}", "\u{2800}", "Sam\u{3164}"] {
+            XCTAssertEqual(problem(raw), .hiddenCharacters, raw.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: " "))
+        }
+        // Every other format character too (deprecated controls, annotations, isolates).
+        for raw in ["Sam\u{206A}", "Sam\u{FFF9}x", "Sa\u{2066}m", "Sam\u{00AD}", "Sa\u{034F}m"] {
+            XCTAssertEqual(problem(raw), .hiddenCharacters, raw)
+        }
+        // The joiners emoji and some scripts need, and the tags of flag emoji, stay.
+        XCTAssertNotNil(ok("a\u{200C}b"))
+        XCTAssertNotNil(ok("Team 🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"))
+        XCTAssertNotNil(ok("Squad 1️⃣"), "a keycap has two marks")
+        // … but they can't split a blocked word.
+        XCTAssertEqual(problem("fu\u{200C}ck"), .notAllowed)
+        XCTAssertEqual(problem("Scheis\u{200D}se"), .notAllowed)
+    }
+
+    func testMarksStackedOnOneLetterAreRefused() {
+        XCTAssertEqual(problem("Z" + String(repeating: "\u{0301}", count: 12) + "algo"), .tooManyMarks)
+        XCTAssertEqual(PartnerNames.Problem.tooManyMarks.text, "Use fewer accents or marks on one letter.")
+        XCTAssertEqual(ok("Nguyễn"), "Nguyễn")
+        XCTAssertNotNil(ok("Nguye\u{0302}\u{0303}n"), "decomposed Vietnamese: two marks")
+        XCTAssertNotNil(ok("कृष्ण"))
+    }
+
+    func testOtherLengthsAndShownNames() {
+        let title = "Most workout days · 4 weeks – the long one"
+        XCTAssertEqual(PartnerNames.check(title).problem, .tooLong)
+        XCTAssertEqual(PartnerNames.check(title, maxLength: 60).name, title)
+        XCTAssertEqual(PartnerNames.check("Scheiße", maxLength: 60).problem, .notAllowed)
+        XCTAssertEqual(PartnerNames.shown("  Sam  ", fallback: "A partner"), "Sam")
+        XCTAssertEqual(PartnerNames.shown("bitch", fallback: "A partner"), "A partner")
+        XCTAssertEqual(PartnerNames.shown("", fallback: PartnerNames.circleFallback), "Circle")
+        XCTAssertEqual(PartnerNames.memberFallback, "A partner")
+    }
+
     func testBlockedWordsInEnglishAndGerman() {
         for raw in ["Fuck", "shit happens", "Big Bitch", "asshole", "Wanker crew", "Arschloch", "Scheiße", "SCHEISSE", "Scheisse",
                     "du Wichser", "Hurensohn", "Fotze", "Schlampe", "Missgeburt"] {

@@ -56,8 +56,9 @@ public enum PartnerChallenge {
         metric.title + " · " + window.title
     }
 
-    /// One participant's place.
-    public struct Standing: Hashable, Sendable {
+    /// One participant's place. Codable, so the app can keep the last standings it saw (device-only)
+    /// and tell who overtook the person after a relaunch (`overtakers`).
+    public struct Standing: Codable, Hashable, Sendable, Identifiable {
         public var user: String
         /// The metric's total over the window (whole kg for volume).
         public var value: Double
@@ -65,6 +66,16 @@ public enum PartnerChallenge {
         public var rank: Int?
         public var isTied: Bool
         public var shares: Bool
+
+        public var id: String { user }
+
+        public init(user: String, value: Double, rank: Int?, isTied: Bool = false, shares: Bool = true) {
+            self.user = user
+            self.value = value
+            self.rank = rank
+            self.isTied = isTied
+            self.shares = shares
+        }
     }
 
     /// Where a challenge is, as seen on the viewer's calendar day.
@@ -87,7 +98,8 @@ public enum PartnerChallenge {
     }
 
     /// The team challenge: each member's weekly goal for every 7 days of the window.
-    public struct TeamMember: Hashable, Sendable {
+    public struct TeamMember: Hashable, Sendable, Identifiable {
+        public var id: String { user }
         public var user: String
         /// Workout days that count: per 7 days at most that week's goal.
         public var achieved: Int
@@ -141,7 +153,10 @@ public enum PartnerChallenge {
     public static func evaluate(_ challenge: PartnerRecords.Challenge, participants: [String], days: [PartnerRecords.Day],
                                 members: [String: PartnerRecords.Member], today: String) -> State {
         let phase = phase(of: challenge, today: today)
-        let metric = challenge.metric ?? .workoutDays
+        // A metric a newer app added: nothing this version can score (never workout days instead).
+        guard let metric = challenge.metric else {
+            return State(challenge: challenge, phase: phase, standings: [], team: nil, winners: [])
+        }
         let users = Array(Set(participants)).sorted()
         let window = days.filter { $0.day >= challenge.startDay && $0.day <= challenge.endDay }
         var byUser: [String: [PartnerRecords.Day]] = [:]

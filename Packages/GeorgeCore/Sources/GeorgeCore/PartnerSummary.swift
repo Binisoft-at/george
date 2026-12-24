@@ -75,23 +75,26 @@ public enum PartnerSummary {
     }
 
     /// The day records of `user` from `from` through `through` (clamped to `PartnerRetention`'s 12
-    /// weeks and to today). A day gets a record when it has a George workout; today always gets one
-    /// while the weekly goal is shared, so partners see the week's status. `libraryName` gives the
-    /// library name of an exercise id (`ExerciseCatalog.exercise(id:)?.name`), nil for anything else.
+    /// weeks and to today, see `dayKeys`). A day gets a record when it has a George workout. While the
+    /// weekly goal is shared, today always gets one (so partners see the week's status), and so does
+    /// the last day of a week with George workouts (the week's final status – otherwise it would end
+    /// with the live status of its last workout day). `libraryName` gives the library name of an
+    /// exercise id (`ExerciseCatalog.exercise(id:)?.name`), nil for anything else.
     public static func days(_ input: Input, user: String, sharing: PartnerSharing, from: Date, through: Date,
                             calendar: Calendar, now: Date, libraryName: (String) -> String?) -> [PartnerRecords.Day] {
         // Sharing nothing writes nothing (not even empty days).
         guard PartnerSharing.Choice.allCases.contains(where: { sharing[$0] }) else { return [] }
         let todayKey = PartnerRecords.dayKey(for: now, calendar: calendar)
-        guard let oldestKept = PartnerRetention.oldestKeptDay(today: todayKey) else { return [] }
-        let firstKey = max(PartnerRecords.dayKey(for: from, calendar: calendar), oldestKept)
-        let lastKey = min(PartnerRecords.dayKey(for: through, calendar: calendar), todayKey)
-        guard firstKey <= lastKey, var day = PartnerRecords.date(fromDayKey: firstKey, calendar: calendar) else { return [] }
+        guard let keys = dayKeys(from: from, through: through, calendar: calendar, now: now),
+              var day = PartnerRecords.date(fromDayKey: keys.first, calendar: calendar) else { return [] }
+        let firstKey = keys.first, lastKey = keys.last
 
         let sessions = georgeSessions(input.sessions)
         var byDay: [String: [PartnerSession]] = [:]
+        var weeksTrained = Set<Date>()
         for session in sessions {
             byDay[PartnerRecords.dayKey(for: session.record.date, calendar: calendar), default: []].append(session)
+            weeksTrained.insert(calendar.weekStart(for: session.record.date))
         }
         let entries = trainingEntries(sessions, input: input)
         let trainingDays = Set(entries.map { PartnerRecords.dayKey(for: $0.date, calendar: calendar) })
@@ -108,7 +111,10 @@ public enum PartnerSummary {
         while key <= lastKey && guardCounter < PartnerRetention.dayKeepDays + 2 {
             guardCounter += 1
             let done = byDay[key] ?? []
-            if !done.isEmpty || (key == todayKey && sharing.goalStatus) {
+            let weekStart = calendar.weekStart(for: day)
+            let closesWeek = key != todayKey && calendar.weekStart(for: calendar.addingDays(1, to: day)) != weekStart
+                && weeksTrained.contains(weekStart)
+            if !done.isEmpty || (sharing.goalStatus && (key == todayKey || closesWeek)) {
                 var record = PartnerRecords.Day(user: user, day: key, modifiedAt: PartnerRecords.normalized(now))
                 if sharing.workoutDays { record.workoutDay = trainingDays.contains(key) }
                 if sharing.sessions { record.sessions = done.count }
@@ -142,6 +148,16 @@ public enum PartnerSummary {
                             calendar: Calendar, now: Date, catalog: ExerciseCatalog) -> [PartnerRecords.Day] {
         days(input, user: user, sharing: sharing, from: from, through: through, calendar: calendar, now: now,
              libraryName: { catalog.exercise(id: $0)?.name })
+    }
+
+    /// The first and last day `days` builds for `from` … `through`: not before the oldest day partners
+    /// keep, not after today. Nil when nothing is left. Pass these to `changes(built:…)`.
+    public static func dayKeys(from: Date, through: Date, calendar: Calendar, now: Date) -> (first: String, last: String)? {
+        let todayKey = PartnerRecords.dayKey(for: now, calendar: calendar)
+        guard let oldestKept = PartnerRetention.oldestKeptDay(today: todayKey) else { return nil }
+        let first = max(PartnerRecords.dayKey(for: from, calendar: calendar), oldestKept)
+        let last = min(PartnerRecords.dayKey(for: through, calendar: calendar), todayKey)
+        return first <= last ? (first, last) : nil
     }
 
     /// What to rebuild after a workout was finished, edited or deleted, or the day changed: last week
@@ -231,7 +247,9 @@ public enum PartnerSummary {
         let available = week.remainingDays - (week.workedOutToday ? 1 : 0)
         if week.neededDays < available { return .onTrack }
         if week.neededDays == available { return .tight }
-        if rescueCountsDouble && !week.hadRescue && week.neededDays <= available + 1 && available > 0 { return .tight }
+        // The rescue's bonus day comes on top of every day left – also after a workout on the
+        // week's last day (as `StreakEngine` says: `rescueAvailable`).
+        if rescueCountsDouble && !week.hadRescue && week.neededDays <= available + 1 { return .tight }
         return .outOfReach
     }
 

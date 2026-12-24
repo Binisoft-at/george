@@ -114,15 +114,16 @@ public extension SettingsExtras {
     }
 
     /// The name partners see; nil when none is set or the stored one no longer passes the filter.
-    /// Setting runs `PartnerNames.check`: a name it rejects is not stored (nil removes the name).
+    /// Setting runs `PartnerNames.check`: nil or a blank name removes the name; a name the filter
+    /// rejects is not stored and the old one stays (as with `setProfileDisplayName`, which says why).
     var profileDisplayName: String? {
         get { string(Key.profileDisplayName).flatMap { PartnerNames.check($0).name } }
         set {
-            if let name = newValue.flatMap({ PartnerNames.check($0).name }) {
-                self.set(name, for: Key.profileDisplayName)
-            } else {
+            guard let raw = newValue, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 remove(Key.profileDisplayName)
+                return
             }
+            if let name = PartnerNames.check(raw).name { self.set(name, for: Key.profileDisplayName) }
         }
     }
 

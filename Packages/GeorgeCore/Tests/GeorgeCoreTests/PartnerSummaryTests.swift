@@ -204,6 +204,46 @@ final class PartnerSummaryTests: XCTestCase {
         XCTAssertEqual(try day("2026-12-29", in: days(input([mon, tue, sun], goal: 3), now: later)).goal?.weekStart, "2026-12-28")
     }
 
+    func testATrainedWeekEndsWithItsFinalStatus() throws {
+        // Goal 3, two workouts in the week of 14 December, none on its Sunday.
+        let mon = session(date(12, 14)), wed = session(date(12, 16))
+        let tuesday = date(12, 22, 20)
+        let list = days(input([mon, wed]), now: tuesday)
+        XCTAssertEqual(list.map(\.day), ["2026-12-14", "2026-12-16", "2026-12-20", "2026-12-22"])
+        let sunday = try day("2026-12-20", in: list)
+        XCTAssertEqual(sunday.goal, PartnerGoal(goal: 3, days: 2, weekStart: "2026-12-14", state: .notReached))
+        XCTAssertEqual(sunday.sessions, 0)
+        XCTAssertEqual(sunday.workoutDay, false)
+        XCTAssertEqual(try day("2026-12-16", in: list).goal?.state, .onTrack, "Wednesday as of its end: 4 days left for 1")
+        // On the Sunday itself it was today's live record; the rebuild a day later replaces it.
+        let onSunday = days(input([mon, wed]), now: date(12, 20, 20))
+        XCTAssertEqual(try day("2026-12-20", in: onSunday).goal?.state, .tight, "one workout tonight still makes it")
+        let changes = PartnerSummary.changes(built: list, existing: onSunday, user: me, firstDay: "2026-12-14", lastDay: "2026-12-22")
+        XCTAssertEqual(changes.save.map(\.day), ["2026-12-20", "2026-12-22"])
+        XCTAssertTrue(changes.delete.isEmpty)
+        // The recap reads the final status.
+        let member = PartnerRecords.Member(user: me, displayName: "Ana", joinedAt: date(12, 1))
+        let recap = try XCTUnwrap(PartnerRecap.week(starting: "2026-12-14", days: list, members: [me: member], me: me))
+        XCTAssertEqual(recap.lines.first?.goalMet, false)
+        // A week without George workouts gets no record, and nothing closes while the goal is private.
+        XCTAssertFalse(days(input([wed]), now: tuesday).contains { $0.day == "2026-12-13" })
+        XCTAssertEqual(days(input([mon, wed]), sharing: PartnerSharing(goalStatus: false), now: tuesday).map(\.day),
+                       ["2026-12-14", "2026-12-16"])
+    }
+
+    func testARescueStillCountsOnTheLastDayAfterAWorkout() throws {
+        // Goal 4: Monday, Tuesday and Sunday evening – one more needed, and Sunday is the last day.
+        let mon = session(date(12, 21)), tue = session(date(12, 22)), sun = session(date(12, 27, 18))
+        let late = date(12, 27, 20)
+        XCTAssertEqual(try day("2026-12-27", in: days(input([mon, tue, sun], goal: 4), now: late)).goal?.state, .tight,
+                       "a rescue workout tonight counts double, as the streak says")
+        XCTAssertEqual(try day("2026-12-27", in: days(input([mon, tue, sun], goal: 4, rescueCountsDouble: false), now: late)).goal?.state,
+                       .outOfReach)
+        let rescued = session(date(12, 23), minutes: 5, rescue: true)
+        XCTAssertEqual(try day("2026-12-27", in: days(input([mon, rescued, sun], goal: 5), now: late)).goal?.state, .outOfReach,
+                       "the week's rescue is used")
+    }
+
     func testTodayHasARecordOnlyWhileTheGoalIsShared() throws {
         let mon = session(date(12, 21))
         let shared = days(input([mon]), now: date(12, 23, 8))
@@ -270,10 +310,21 @@ final class PartnerSummaryTests: XCTestCase {
         let old = session(calendar.addingDays(-100, to: now))
         let kept = session(calendar.addingDays(-83, to: now))
         let gone = session(calendar.addingDays(-84, to: now))
-        let list = PartnerSummary.days(input([old, kept, gone]), user: me, sharing: .defaults,
+        let list = PartnerSummary.days(input([old, kept, gone]), user: me, sharing: PartnerSharing(goalStatus: false),
                                        from: calendar.addingDays(-200, to: now), through: calendar.addingDays(3, to: now),
                                        calendar: calendar, now: now, libraryName: { _ in nil })
-        XCTAssertEqual(list.map(\.day), ["2026-09-29", "2026-12-21"], "83 days back is the oldest kept; nothing after today")
+        XCTAssertEqual(list.map(\.day), ["2026-09-29"], "83 days back is the oldest kept; nothing after today")
+        // With the goal shared, the kept week also gets its closing Sunday, and today its status.
+        let withGoal = PartnerSummary.days(input([old, kept, gone]), user: me, sharing: .defaults,
+                                           from: calendar.addingDays(-200, to: now), through: calendar.addingDays(3, to: now),
+                                           calendar: calendar, now: now, libraryName: { _ in nil })
+        XCTAssertEqual(withGoal.map(\.day), ["2026-09-29", "2026-10-04", "2026-12-21"])
+        let keys = PartnerSummary.dayKeys(from: calendar.addingDays(-200, to: now), through: calendar.addingDays(3, to: now),
+                                          calendar: calendar, now: now)
+        XCTAssertEqual(keys?.first, "2026-09-29")
+        XCTAssertEqual(keys?.last, "2026-12-21")
+        XCTAssertNil(PartnerSummary.dayKeys(from: calendar.addingDays(1, to: now), through: calendar.addingDays(3, to: now),
+                                            calendar: calendar, now: now), "only days ahead: nothing")
         let full = PartnerSummary.fullRange(now: now, calendar: calendar)
         XCTAssertEqual(PartnerRecords.dayKey(for: full.from, calendar: calendar), "2026-09-29")
         let recent = PartnerSummary.recentRange(now: date(12, 23), calendar: calendar)

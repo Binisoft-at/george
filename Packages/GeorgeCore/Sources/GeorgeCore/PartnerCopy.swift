@@ -116,9 +116,18 @@ public enum PartnerCopy {
         }
     }
 
-    /// An event as a notification of `circle`.
+    /// An event as a notification of `circle` (its name filtered again: it came from the owner's device).
     public static func notice(for event: PartnerEvent, circle: PartnerRecords.Circle, name: (String) -> String) -> PartnerNotice {
-        PartnerNotice(title: circle.name, body: text(for: event, name: name), threadID: circle.zoneName)
+        PartnerNotice(title: PartnerNames.shown(circle.name, fallback: PartnerNames.circleFallback), body: text(for: event, name: name),
+                      threadID: circle.zoneName)
+    }
+
+    /// A cheer someone sent as a notification of `circle` ("High five from Alex"); nil for a kind a
+    /// newer app added.
+    public static func notice(for cheer: PartnerRecords.Cheer, circle: PartnerRecords.Circle, name: (String) -> String) -> PartnerNotice? {
+        guard let kind = cheer.kind else { return nil }
+        return PartnerNotice(title: PartnerNames.shown(circle.name, fallback: PartnerNames.circleFallback),
+                             body: kind.receivedText(from: name(cheer.from)), threadID: circle.zoneName)
     }
 
     // MARK: - Reporting (App Review 1.2)
@@ -141,7 +150,8 @@ public enum PartnerCopy {
 
 /// The Monday recap: last week of everyone in a circle, one line.
 public struct PartnerRecap: Hashable, Sendable {
-    public struct Line: Hashable, Sendable {
+    public struct Line: Hashable, Sendable, Identifiable {
+        public var id: String { user }
         public var user: String
         /// Workout days; nil when not shared.
         public var days: Int?
@@ -203,9 +213,9 @@ public struct PartnerRecap: Hashable, Sendable {
             let goal = sorted.last { $0.goal != nil }?.goal
             let workouts = sorted.contains { $0.sessions != nil } ? sorted.reduce(0) { $0 + ($1.sessions ?? 0) } : nil
             let minutes = sorted.contains { $0.minutes != nil } ? sorted.reduce(0) { $0 + ($1.minutes ?? 0) } : nil
+            // The week's latest goal is how it ended (`PartnerSummary` closes a week on its last day).
             lines.append(Line(user: user, days: sharesDays ? sorted.filter { $0.workoutDay == true }.count : nil,
-                              goal: goal?.goal, goalMet: sorted.contains { $0.goal?.state == .met },
-                              workouts: workouts, minutes: minutes))
+                              goal: goal?.goal, goalMet: goal?.state == .met, workouts: workouts, minutes: minutes))
         }
         guard lines.contains(where: { $0.days != nil || $0.workouts != nil }) else { return nil }
         lines.sort { a, b in

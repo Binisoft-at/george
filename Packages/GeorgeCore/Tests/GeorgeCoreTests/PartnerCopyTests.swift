@@ -38,6 +38,14 @@ final class PartnerCopyTests: XCTestCase {
         XCTAssertEqual(PartnerCheer.Kind.highFive.sentText(to: "Sam"), "You sent Sam a high five")
         XCTAssertEqual(PartnerCheer.Kind.nudge.sentText(to: "Sam"), "You nudged Sam")
         XCTAssertEqual(PartnerCopy.cheer(.highFive, from: "Alex"), "High five from Alex")
+        let circle = PartnerRecords.Circle(id: UUID(uuidString: "C1C1C1C1-0000-4000-8000-000000000001")!, name: "Gym crew",
+                                           createdBy: ana, createdAt: t0)
+        let cheer = PartnerRecords.Cheer(from: ben, to: ana, kind: .highFive, sentAt: t0)
+        XCTAssertEqual(PartnerCopy.notice(for: cheer, circle: circle, name: name),
+                       PartnerNotice(title: "Gym crew", body: "High five from Ben", threadID: circle.zoneName))
+        var newer = cheer
+        newer.kindRaw = "confetti"
+        XCTAssertNil(PartnerCopy.notice(for: newer, circle: circle, name: name), "a kind this version doesn't know isn't shown")
     }
 
     func testCheersAreLimitedPerDay() {
@@ -70,6 +78,14 @@ final class PartnerCopyTests: XCTestCase {
         let out = day(ben, today, sessions: 0, trained: false, goal: goal(5, 1, .outOfReach))
         XCTAssertNil(PartnerCheer.suggestion(for: [day(ben, "2026-12-10"), out], today: today), "don't rub it in")
         XCTAssertNil(PartnerCheer.suggestion(for: [], today: today))
+        // Last week's goal says nothing about this week: met last week, nothing for 6 days now.
+        let lastSunday = day(ben, "2026-12-20", sessions: 0, trained: false, goal: goal(3, 3, .met, week: "2026-12-14"))
+        XCTAssertEqual(PartnerCheer.suggestion(for: [day(ben, "2026-12-18"), lastSunday], today: today), .nudge)
+        let lastWeekOut = day(ben, "2026-12-20", sessions: 0, trained: false, goal: goal(5, 1, .notReached, week: "2026-12-14"))
+        XCTAssertEqual(PartnerCheer.suggestion(for: [day(ben, "2026-12-18"), lastWeekOut], today: today), .nudge)
+        // This week's met goal still means no nudge.
+        let metNow = day(ben, "2026-12-22", sessions: 0, trained: false, goal: goal(1, 1, .met))
+        XCTAssertNil(PartnerCheer.suggestion(for: [day(ben, "2026-12-15"), metNow], today: today))
     }
 
     // MARK: Retention
@@ -107,6 +123,18 @@ final class PartnerCopyTests: XCTestCase {
         XCTAssertEqual(Set(owner), Set([anaOld, benOld].map(\.recordName) + [anaCheer.recordName, benCheer.recordName, old.recordName]
                                         + entries.map(\.recordName)))
         XCTAssertFalse(owner.contains(benNew.recordName))
+
+        // Ben (the creator) already deleted his expired challenge: Ana's entry is orphaned, and goes
+        // once it is older than any challenge could still run and be kept.
+        let orphan = PartnerRecords.Entry(challengeID: old.id, user: ana, joinedAt: t0.addingTimeInterval(-130 * 86_400))
+        let fresh = PartnerRecords.Entry(challengeID: UUID(), user: ana, joinedAt: t0.addingTimeInterval(-3 * 86_400))
+        XCTAssertEqual(PartnerRetention.orphanEntryKeepDays, 28 + 84 + 7)
+        XCTAssertTrue(PartnerRetention.isOrphaned(orphan, challenges: [], now: t0))
+        XCTAssertFalse(PartnerRetention.isOrphaned(fresh, challenges: [], now: t0), "its challenge may not have synced yet")
+        XCTAssertFalse(PartnerRetention.isOrphaned(orphan, challenges: [old], now: t0))
+        let afterBen = PartnerRetention.recordNamesToDelete(days: [], cheers: [], challenges: [], entries: [orphan, fresh],
+                                                            user: ana, isZoneOwner: false, today: "2026-12-21", now: t0)
+        XCTAssertEqual(afterBen, [orphan.recordName])
     }
 
     func testEverythingAMemberWroteForLeaving() {

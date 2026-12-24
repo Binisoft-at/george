@@ -28,7 +28,12 @@ final class PartnerProfileTests: XCTestCase {
         extras.profileDisplayName = " Alex "
         XCTAssertEqual(extras.profileDisplayName, "Alex")
         extras.profileDisplayName = "Arschloch"
-        XCTAssertNil(extras.profileDisplayName)
+        XCTAssertEqual(extras.profileDisplayName, "Alex", "a rejected name never wipes the old one")
+        extras.profileDisplayName = "Sam\nSmith"
+        XCTAssertEqual(extras.profileDisplayName, "Alex")
+        extras.profileDisplayName = "Kim"
+        extras.profileDisplayName = "   "
+        XCTAssertNil(extras.string(SettingsExtras.Key.profileDisplayName), "a blank name removes it")
         extras.profileDisplayName = "Kim"
         extras.profileDisplayName = nil
         XCTAssertNil(extras.string(SettingsExtras.Key.profileDisplayName))

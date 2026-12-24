@@ -169,6 +169,20 @@ final class PartnerRecordsTests: XCTestCase {
         XCTAssertEqual(challenge.title, "Most distance · 7 days", "the stored title can still be shown")
         XCTAssertFalse(challenge.isValid)
 
+        // A stored title never stands in for a known metric's, and odd text never shows.
+        var forged = PartnerRecords.Challenge(id: challengeID, metric: .minutes, window: .week, startDay: "2026-12-21",
+                                              createdBy: ana, createdAt: t0)
+        forged.storedTitle = "Ben is a loser"
+        XCTAssertEqual(forged.title, "Most minutes · 7 days")
+        XCTAssertTrue(String(decoding: try PartnerRecords.encode(forged), as: UTF8.self).contains(#""title":"Ben is a loser""#),
+                      "stored as it came")
+        var odd = challenge
+        odd.metricRaw = "distance"
+        odd.storedTitle = "Line one\nline two"
+        XCTAssertEqual(odd.title, "Challenge")
+        odd.storedTitle = "Scheiße · 7 days"
+        XCTAssertEqual(odd.title, "Challenge")
+
         let cheer = #"{"from":"\#(ana)","id":"\#(cheerID.uuidString)","kind":"confetti","modifiedAt":"2026-12-21T10:00:00Z","#
             + #""schemaVersion":1,"sentAt":"2026-12-21T10:00:00Z","to":"\#(ben)"}"#
         XCTAssertNil(try PartnerRecords.decode(PartnerRecords.Cheer.self, from: Data(cheer.utf8)).kind)
@@ -307,6 +321,11 @@ final class PartnerRecordsTests: XCTestCase {
         claimed.createdBy = ben
         XCTAssertEqual(PartnerAuthorship.verdict(claimed, recordName: "circle", creator: ben, currentUser: ana, zoneOwner: ana),
                        .rejected(.zoneOwnerMismatch))
+        // Without the zone's owner a circle record can't be told from a member's replacement.
+        XCTAssertEqual(PartnerAuthorship.verdict(claimed, recordName: "circle", creator: ben, currentUser: ana),
+                       .rejected(.zoneOwnerMismatch))
+        XCTAssertEqual(PartnerAuthorship.verdict(circle, recordName: "circle", creator: ana, currentUser: ben, zoneOwner: ""),
+                       .rejected(.zoneOwnerMismatch))
         // Challenges and cheers: their creator and sender.
         XCTAssertEqual(PartnerAuthorship.verdict(challenge, recordName: challenge.recordName, creator: ana, currentUser: ben), .accepted)
         XCTAssertEqual(PartnerAuthorship.verdict(challenge, recordName: challenge.recordName, creator: ben, currentUser: ben),
@@ -360,6 +379,54 @@ final class PartnerRecordsTests: XCTestCase {
         XCTAssertEqual(content.name(of: eve, me: ana), "A partner")
     }
 
+    func testAssembleFiltersNamesFromOtherDevices() throws {
+        var circle = PartnerRecords.Circle(id: circleID, name: "Gym crew", createdBy: ana, createdAt: t0)
+        circle.name = "Gym\ncrew"
+        var anaMember = PartnerRecords.Member(user: ana, displayName: "Ana", joinedAt: t0)
+        anaMember.displayName = "  Ana   Lee "
+        var eveMember = PartnerRecords.Member(user: eve, displayName: "Eve", joinedAt: t0)
+        eveMember.displayName = "Arschloch"
+        let records = [try raw(circle, creator: ana), try raw(anaMember, creator: ana), try raw(eveMember, creator: eve)]
+        let content = PartnerCircleContent.assemble(records, zoneName: circle.zoneName, zoneOwner: ana, currentUser: ben,
+                                                    today: "2026-12-21", now: at(300))
+        XCTAssertEqual(content.circle?.name, "Circle")
+        XCTAssertEqual(content.members[ana]?.displayName, "Ana Lee", "trimmed and folded as the filter stores it")
+        XCTAssertEqual(content.members[eve]?.displayName, "A partner", "kept as a member, but not with that name")
+        XCTAssertEqual(content.name(of: eve, me: ben), "A partner")
+        XCTAssertEqual(PartnerCopy.notice(for: .newRecords(user: ana, day: "2026-12-21", count: 2, highlight: nil), circle: circle,
+                                          name: { content.name(of: $0, me: self.ben) }).title, "Circle")
+    }
+
+    func testAssembleRetiresOldChallengesAndTheirEntries() throws {
+        let (circle, benMember, _, _, _, _) = samples()
+        let anaMember = PartnerRecords.Member(user: ana, displayName: "Ana", joinedAt: t0)
+        let old = PartnerRecords.Challenge(metric: .minutes, window: .week, startDay: "2026-08-03", createdBy: ana, createdAt: t0)
+        let current = PartnerRecords.Challenge(metric: .sessions, window: .week, startDay: "2026-12-21", createdBy: ben, createdAt: t0)
+        let oldEntry = PartnerRecords.Entry(challengeID: old.id, user: ben, joinedAt: t0)
+        let entry = PartnerRecords.Entry(challengeID: current.id, user: ben, joinedAt: t0)
+        // An entry of a challenge its creator already deleted, from long ago.
+        let orphan = PartnerRecords.Entry(challengeID: UUID(), user: ben, joinedAt: t0.addingTimeInterval(-200 * 86_400))
+        let records = [try raw(circle, creator: ana), try raw(anaMember, creator: ana), try raw(benMember, creator: ben),
+                       try raw(old, creator: ana), try raw(current, creator: ben), try raw(oldEntry, creator: ben),
+                       try raw(entry, creator: ben), try raw(orphan, creator: ben)]
+        let content = PartnerCircleContent.assemble(records, zoneName: circle.zoneName, zoneOwner: ana, currentUser: ana,
+                                                    today: "2026-12-21", now: at(300))
+        XCTAssertEqual(content.challenges, [current])
+        XCTAssertEqual(content.entries, [entry])
+        XCTAssertEqual(content.expired, [old.recordName: ana, oldEntry.recordName: ben, orphan.recordName: ben])
+        XCTAssertEqual(PartnerRetention.recordNamesToDelete(in: content, user: ben, isZoneOwner: false),
+                       [oldEntry.recordName, orphan.recordName].sorted())
+    }
+
+    func testTheCircleNamesItsCalendar() {
+        let circle = PartnerRecords.Circle(id: circleID, name: "Gym crew", createdBy: ana, createdAt: t0, firstWeekday: 1)
+        let calendar = circle.calendar(timeZone: TimeZone(identifier: "Europe/Vienna")!)
+        XCTAssertEqual(calendar.firstWeekday, 1)
+        XCTAssertEqual(calendar.timeZone.identifier, "Europe/Vienna")
+        // Monday 2026-12-21: the week started on Sunday the 20th.
+        XCTAssertEqual(PartnerRecords.dayKey(for: calendar.weekStart(for: t0), calendar: calendar), "2026-12-20")
+    }
+
     func testAssembleDropsRemovedMembersAndOldRecords() throws {
         let (circle, benMember, benDay, _, _, cheer) = samples()
         let anaMember = PartnerRecords.Member(user: ana, displayName: "Ana", joinedAt: t0)
@@ -378,6 +445,15 @@ final class PartnerRecordsTests: XCTestCase {
         XCTAssertTrue(later.days.isEmpty)
         XCTAssertTrue(later.cheers.isEmpty)
         XCTAssertEqual(later.members.count, 2)
+        // … and they are listed for deleting: each author their own, the zone's owner everything.
+        XCTAssertEqual(later.expired, [benDay.recordName: ben, cheer.recordName: ana])
+        XCTAssertEqual(PartnerRetention.recordNamesToDelete(in: later, user: ana, isZoneOwner: false), [cheer.recordName])
+        XCTAssertEqual(PartnerRetention.recordNamesToDelete(in: later, user: ben, isZoneOwner: false), [benDay.recordName])
+        XCTAssertEqual(PartnerRetention.recordNamesToDelete(in: later, user: ana, isZoneOwner: true), [benDay.recordName, cheer.recordName].sorted())
+        XCTAssertTrue(PartnerRetention.recordNames(authoredBy: ben, in: later).contains(benDay.recordName), "leaving takes expired ones too")
+        let fresh = PartnerCircleContent.assemble(records, zoneName: circle.zoneName, zoneOwner: ana, currentUser: ana,
+                                                  today: "2026-12-21", now: at(300))
+        XCTAssertTrue(fresh.expired.isEmpty)
         // A circle record in someone else's zone is not this circle.
         let elsewhere = PartnerCircleContent.assemble(records, zoneName: PartnerRecords.Zone.name(for: UUID()), zoneOwner: ana,
                                                       currentUser: ana, today: "2026-12-21", now: at(300))

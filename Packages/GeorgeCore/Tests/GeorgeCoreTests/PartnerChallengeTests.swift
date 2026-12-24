@@ -212,7 +212,40 @@ final class PartnerChallengeTests: XCTestCase {
         XCTAssertEqual(state.team?.everyoneHit, true, "Kim doesn't share a goal, so only Ana counts")
         XCTAssertEqual(state.progressText(me: ana, name: name), "Goal hit")
         let nobody = PartnerChallenge.evaluate(c, participants: [kim], days: days, members: people, today: "2026-12-26")
-        XCTAssertEqual(nobody.progressText(me: ana, name: name), "Nobody in shares their weekly goal")
+        XCTAssertEqual(nobody.progressText(me: ana, name: name), "Nobody taking part shares their weekly goal")
+    }
+
+    func testAMetricFromANewerAppIsNotScored() throws {
+        let json = #"{"createdAt":"2026-12-21T10:00:00Z","createdBy":"_ana","endDay":"2026-12-27","id":"C4A11E00-0000-4000-8000-000000000001","#
+            + #""metric":"distance","modifiedAt":"2026-12-21T10:00:00Z","schemaVersion":2,"startDay":"2026-12-21","title":"Most distance · 7 days","window":"7d"}"#
+        let newer = try PartnerRecords.decode(PartnerRecords.Challenge.self, from: Data(json.utf8))
+        let state = PartnerChallenge.evaluate(newer, participants: [ana, ben], days: [day(ana, "2026-12-21"), day(ben, "2026-12-22")],
+                                              members: members, today: "2026-12-29")
+        XCTAssertTrue(state.standings.isEmpty, "never scored as workout days")
+        XCTAssertTrue(state.winners.isEmpty)
+        XCTAssertNil(state.team)
+        XCTAssertEqual(state.progressText(me: ana, name: name), "Update George to see the standings")
+        XCTAssertEqual(newer.title, "Most distance · 7 days")
+    }
+
+    func testStandingsCanBeKeptForTheNextSync() throws {
+        let state = PartnerChallenge.evaluate(challenge(.minutes), participants: [ana, ben],
+                                              days: [day(ana, "2026-12-21", minutes: 60), day(ben, "2026-12-21", minutes: 60)],
+                                              members: members, today: "2026-12-22")
+        let data = try JSONEncoder().encode(state.standings)
+        let kept = try JSONDecoder().decode([PartnerChallenge.Standing].self, from: data)
+        XCTAssertEqual(kept, state.standings)
+        XCTAssertEqual(kept.map(\.id), [ana, ben])
+        XCTAssertEqual(kept.map(\.isTied), [true, true])
+        // Ben pulls ahead after the next sync.
+        let later = PartnerChallenge.evaluate(challenge(.minutes), participants: [ana, ben],
+                                              days: [day(ana, "2026-12-21", minutes: 60), day(ben, "2026-12-21", minutes: 60),
+                                                     day(ben, "2026-12-22", minutes: 30)],
+                                              members: members, today: "2026-12-22")
+        XCTAssertEqual(PartnerChallenge.overtakers(previous: kept, current: later.standings, me: ana), [ben])
+        XCTAssertEqual(PartnerChallenge.Standing(user: kim, value: 2, rank: 1).shares, true)
+        let team = PartnerChallenge.evaluate(challenge(.teamGoal), participants: [ben, ana], days: [], members: members, today: "2026-12-22")
+        XCTAssertEqual(team.team?.members.map(\.id), [ana, ben])
     }
 
     // MARK: Overtaking

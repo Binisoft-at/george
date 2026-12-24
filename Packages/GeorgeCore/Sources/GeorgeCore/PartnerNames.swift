@@ -10,7 +10,7 @@ public enum PartnerNames {
 
     /// Why a name isn't taken – each with a plain sentence for under the field.
     public enum Problem: String, Hashable, Sendable {
-        case empty, tooLong, lineBreaks, hiddenCharacters, notAllowed
+        case empty, tooLong, lineBreaks, hiddenCharacters, tooManyMarks, notAllowed
 
         public var text: String {
             switch self {
@@ -18,6 +18,7 @@ public enum PartnerNames {
             case .tooLong: return "Keep it to \(PartnerNames.maxLength) characters or fewer."
             case .lineBreaks: return "Use one line, without line breaks."
             case .hiddenCharacters: return "Remove hidden or control characters."
+            case .tooManyMarks: return "Use fewer accents or marks on one letter."
             case .notAllowed: return "Please choose a different name."
             }
         }
@@ -45,8 +46,18 @@ public enum PartnerNames {
     /// Ready-made circle names (no typing needed).
     public static let circlePresets = ["Gym crew", "Training partners", "Morning workouts", "Weekend warriors", "Lifting club", "Running crew"]
 
+    /// What a member without a readable name shows as.
+    public static let memberFallback = "A partner"
+    /// What a circle without a readable name shows as.
+    public static let circleFallback = "Circle"
+
     /// Checks a display name or circle name.
     public static func check(_ raw: String) -> Result {
+        check(raw, maxLength: maxLength)
+    }
+
+    /// The same check with another length limit (a stored challenge title).
+    public static func check(_ raw: String, maxLength: Int) -> Result {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         var cleaned = ""
         var pendingSpace = false
@@ -54,7 +65,7 @@ public enum PartnerNames {
         for scalar in trimmed.unicodeScalars {
             let properties = scalar.properties
             if isLineBreak(scalar) { return .rejected(.lineBreaks) }
-            if properties.generalCategory == .control || hidden.contains(scalar.value) { return .rejected(.hiddenCharacters) }
+            if properties.generalCategory == .control || isHidden(scalar) { return .rejected(.hiddenCharacters) }
             if properties.isWhitespace {
                 pendingSpace = !cleaned.isEmpty
                 continue
@@ -74,13 +85,25 @@ public enum PartnerNames {
         }
         guard visible, !cleaned.isEmpty else { return .rejected(.empty) }
         guard cleaned.count <= maxLength else { return .rejected(.tooLong) }
+        // Marks stacked on one letter ("Zalgo" text) count as one character but spill over the
+        // lines around them.
+        guard !cleaned.contains(where: { $0.unicodeScalars.filter(isMark).count > maxMarks }) else { return .rejected(.tooManyMarks) }
         guard !isBlocked(cleaned) else { return .rejected(.notAllowed) }
         return .ok(cleaned)
     }
 
-    /// Whether the text contains a blocked word or phrase.
+    /// The name to show for a name from someone else's device: the checked name, or `fallback` when
+    /// it doesn't pass (an older or changed app may have written anything).
+    public static func shown(_ raw: String, fallback: String) -> String {
+        check(raw).name ?? fallback
+    }
+
+    /// Whether the text contains a blocked word or phrase. The joiners a name may keep (U+200C,
+    /// U+200D) are left out first, so they can't split a word.
     public static func isBlocked(_ text: String) -> Bool {
-        let folded = fold(text)
+        var joined = ""
+        joined.unicodeScalars.append(contentsOf: text.unicodeScalars.filter { $0.value != 0x200C && $0.value != 0x200D })
+        let folded = fold(joined)
         for variant in Set([folded, unLeet(folded)]) {
             let words = tokens(variant)
             for word in words where matches(word) { return true }
@@ -176,10 +199,31 @@ public enum PartnerNames {
         }
     }
 
-    /// Invisible characters that can hide or reorder text: zero-width space, word joiners, the byte
-    /// order mark, soft hyphen and the bidirectional controls. The emoji joiner (U+200D) stays allowed.
-    static let hidden: Set<UInt32> = [0x00AD, 0x061C, 0x180E, 0x200B, 0x200E, 0x200F, 0x202A, 0x202B, 0x202C, 0x202D, 0x202E,
-                                      0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0x2066, 0x2067, 0x2068, 0x2069, 0xFEFF]
+    /// Invisible characters that can hide or reorder text: every format character (zero-width space,
+    /// word joiners, the byte order mark, soft hyphen, the bidirectional controls …) except the two
+    /// joiners emoji and some scripts need (U+200C, U+200D) and the tags of flag emoji; and the blank
+    /// "letters" and symbols that would make a name look empty (Hangul fillers, the blank Braille
+    /// pattern, the grapheme joiner, Khmer's invisible vowels).
+    static func isHidden(_ scalar: Unicode.Scalar) -> Bool {
+        if hidden.contains(scalar.value) { return true }
+        guard scalar.properties.generalCategory == .format else { return false }
+        return scalar.value != 0x200C && scalar.value != 0x200D && !(0xE0020...0xE007F).contains(scalar.value)
+    }
+
+    static let hidden: Set<UInt32> = [0x00AD, 0x034F, 0x061C, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x200B, 0x200E, 0x200F,
+                                      0x202A, 0x202B, 0x202C, 0x202D, 0x202E, 0x2060, 0x2061, 0x2062, 0x2063, 0x2064, 0x2066,
+                                      0x2067, 0x2068, 0x2069, 0x2800, 0x3164, 0xFEFF, 0xFFA0]
+
+    /// Stacking marks (accents, signs above and below) one character may carry: Vietnamese needs two,
+    /// Tibetan stacks and Indic conjuncts three; a keycap emoji has two.
+    static let maxMarks = 4
+
+    static func isMark(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .enclosingMark: return true
+        default: return false
+        }
+    }
 
     // MARK: - The list
 
