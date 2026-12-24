@@ -11,6 +11,10 @@ struct LiveWorkoutView: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(GeorgeStore.self) private var store
     @Environment(ToastCenter.self) private var toasts
+    /// George AI (optional: live mode works the same without it).
+    @Environment(GeorgeAIModel.self) private var ai: GeorgeAIModel?
+    /// "Ask George": the small sheet with a field and three quick questions.
+    @State private var showAsk = false
     @AppStorage(Prefs.motivation) private var motivationRaw = MotivationStyle.full.rawValue
     @State private var showEditor = false
     @State private var showAdd = false
@@ -131,6 +135,12 @@ struct LiveWorkoutView: View {
             live.demoSheetRequest = nil
             if request == "drop" { dropRequest = DropWeightRequest(setID: set.id, itemID: item.id) }
             if request == "swap" { swapItem = URLItemID(id: item.id) }
+            if request == "ask" { showAsk = true }
+        }
+        .sheet(isPresented: $showAsk) {
+            LiveAskSheet()
+                .presentationDetents([.height(380), .large])
+                .presentationBackground(Ground.page)
         }
         .sheet(item: $dropRequest) { request in
             DropWeightSheet(request: request)
@@ -206,7 +216,11 @@ struct LiveWorkoutView: View {
         } message: {
             Text(live.discardKeepsSavedPart ? "The earlier sets stay saved." : "Nothing is saved and it won't count toward your streak.")
         }
-        .onAppear { if !LaunchOptions.current.isDemo { live.requestNotificationPermission() } }
+        .onAppear {
+            if !LaunchOptions.current.isDemo { live.requestNotificationPermission() }
+            // George AI hears about the sets from here on (iPhone, iPad, the Mac's workout window).
+            ai?.live.attach(to: live)
+        }
         #if os(macOS)
         // The workout ended (finished, discarded, ended elsewhere): its sheets close first, so the
         // window can close after them (a window with a sheet on it can't close).
@@ -241,6 +255,7 @@ struct LiveWorkoutView: View {
         showCoachSettings = false
         showReorder = false
         history = nil
+        showAsk = false
         live.showPanel = false
     }
     #endif
@@ -304,6 +319,9 @@ struct LiveWorkoutView: View {
                 )
                 #endif
 
+                if ai?.live.isAvailable == true {
+                    askButton
+                }
                 // Add Exercise is the menu's first item (and the empty workout's button).
                 menu
             }
@@ -421,6 +439,9 @@ struct LiveWorkoutView: View {
                 Label(live.isVoiceMuted ? "Unmute Voice" : "Mute Voice", systemImage: live.isVoiceMuted ? "speaker.wave.2" : "speaker.slash")
             }
             Button { live.showPanel = true } label: { Label("Pace & Controls", systemImage: "rectangle.expand.vertical") }
+            if ai != nil {
+                Button { showAsk = true } label: { Label("Ask George…", systemImage: "sparkles") }
+            }
             Button { showCoachSettings = true } label: { Label("Coach Settings…", systemImage: "slider.horizontal.3") }
             Divider()
             Button { live.showFinishSheet = true } label: { Label("Finish Workout…", systemImage: "flag.checkered") }
@@ -433,6 +454,22 @@ struct LiveWorkoutView: View {
         .buttonStyle(.glass)
         .buttonBorderShape(.circle)
         .help("Workout options")
+    }
+
+    /// George AI is set up: one tap to ask about the set that's due.
+    private var askButton: some View {
+        Button {
+            showAsk = true
+        } label: {
+            Image(systemName: ai?.live.isAsking == true ? "ellipsis.bubble" : "sparkles")
+                .font(.headline)
+                .frame(width: 40, height: 40)
+                .symbolEffect(.pulse, isActive: ai?.live.isAsking == true)
+        }
+        .buttonStyle(.glass)
+        .buttonBorderShape(.circle)
+        .accessibilityLabel("Ask George")
+        .help("Ask George")
     }
 
     // MARK: Pager – one page per exercise, supersets as one page, a run of cardio phases as one page
@@ -1018,7 +1055,10 @@ struct ExerciseAvatar: View {
     var userLinks: [String] = []
     @Environment(LiveWorkoutController.self) private var live
     @Environment(\.liveActions) private var actions
+    @Environment(GeorgeAIModel.self) private var ai: GeorgeAIModel?
     @State private var showsHowTo = false
+    /// "Ask George for a Tutorial": a tutorial chat about this exercise.
+    @State private var showsCoach = false
 
     static let size: CGFloat = 64
 
@@ -1071,6 +1111,9 @@ struct ExerciseAvatar: View {
                 ExerciseHowToSheet(item: item, exercise: exercise, pictures: allPictures, symbol: symbol,
                                    tutorialURL: tutorialURL, hasOwnLink: hasOwnLink)
             }
+            .sheet(isPresented: $showsCoach) {
+                CoachChatSheet(route: .tutorial)
+            }
     }
 
     @ViewBuilder
@@ -1094,6 +1137,14 @@ struct ExerciseAvatar: View {
                 Label("Photos · \(reference.site)", systemImage: "photo.on.rectangle.angled")
             }
         }
+        if let ai {
+            Button {
+                ai.askTutorial(name: item.name, exerciseID: item.exerciseID)
+                showsCoach = true
+            } label: {
+                Label("Ask George for a Tutorial", systemImage: "sparkles")
+            }
+        }
     }
 }
 
@@ -1107,7 +1158,15 @@ struct ExerciseHowToSheet: View {
     let tutorialURL: URL?
     let hasOwnLink: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(GeorgeAIModel.self) private var ai: GeorgeAIModel?
+    @Environment(GeorgeStore.self) private var store
     @State private var playing: URL?
+    @State private var showsCoach = false
+
+    /// The tutorial kept for the exercise (George AI's, Exercise Library → Your Tutorial).
+    private var savedTutorial: String {
+        store.userExercise(forKey: item.exerciseKey)?.instructions.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
 
     var body: some View {
         let steps = exercise?.steps ?? []
@@ -1139,6 +1198,16 @@ struct ExerciseHowToSheet: View {
                             .foregroundStyle(Tone.cautionText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
+                    let saved = savedTutorial
+                    if !saved.isEmpty {
+                        VStack(alignment: .leading, spacing: Space.xs) {
+                            Eyebrow(text: "Your tutorial")
+                            Text(saved)
+                                .font(.callout)
+                                .foregroundStyle(Ink.primary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                     VStack(spacing: 8) {
                         if let tutorialURL {
                             Button {
@@ -1162,6 +1231,15 @@ struct ExerciseHowToSheet: View {
                             }
                             .buttonStyle(.georgeSecondary(.rounded))
                         }
+                        if let ai {
+                            Button {
+                                ai.askTutorial(name: item.name, exerciseID: item.exerciseID)
+                                showsCoach = true
+                            } label: {
+                                Label("Ask George for a Tutorial", systemImage: "sparkles")
+                            }
+                            .buttonStyle(.georgeSecondary(.rounded))
+                        }
                     }
                 }
                 .padding()
@@ -1179,6 +1257,9 @@ struct ExerciseHowToSheet: View {
         .presentationDetents([.medium, .large])
         .sheet(item: Binding(get: { playing.map { URLItem(url: $0) } }, set: { playing = $0?.url })) { item in
             LinkPlayerView(url: item.url)
+        }
+        .sheet(isPresented: $showsCoach) {
+            CoachChatSheet(route: .tutorial)
         }
     }
 }

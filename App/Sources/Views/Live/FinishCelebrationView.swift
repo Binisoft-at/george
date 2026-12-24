@@ -271,6 +271,8 @@ struct FinishCelebrationView: View {
     private func resultCards(_ recap: WorkoutRecap) -> some View {
         if !cardioSteps.isEmpty { cardioCard }
         if let comparison = summary.comparison { comparisonCard(comparison) }
+        // George AI's review of the saved workout (hidden without an Anthropic key).
+        if savedID != nil { GeorgeReviewCard(sessionID: summary.sessionID) }
         templateCard
         // A record shows once the workout it is in is saved – never an unconfirmed one.
         if !recap.records.isEmpty && savedID != nil { records(recap) }

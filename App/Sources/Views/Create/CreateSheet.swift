@@ -21,6 +21,8 @@ struct WorkoutCreateSheet: View {
     @Environment(LiveWorkoutController.self) private var live
     @Environment(ToastCenter.self) private var toasts
     @Environment(\.dismiss) private var dismiss
+    /// George AI (optional): "Build with George" opens the builder chat.
+    @Environment(GeorgeAIModel.self) private var ai: GeorgeAIModel?
     @State private var path: [CreateStep] = []
     @State private var showPlanWeek = false
     @State private var detent: PresentationDetent = .medium
@@ -49,6 +51,13 @@ struct WorkoutCreateSheet: View {
                         }
                     }
                     CreateGroup(title: "Build") {
+                        if let ai {
+                            CreateRow(title: "Build with George", subtitle: "Say what you want – George drafts it, you add it", symbol: "sparkles") {
+                                dismiss()
+                                router.afterDismiss { ai.present(.build) }
+                            }
+                            CreateDivider()
+                        }
                         CreateRow(title: "New Template", subtitle: "A reusable workout like UPPER", symbol: "square.on.square", pushes: true) {
                             path.append(.newTemplate)
                         }
