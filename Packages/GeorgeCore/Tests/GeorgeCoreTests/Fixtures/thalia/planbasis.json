@@ -1,0 +1,4 @@
+{"v":1,"source":"thalia","generatedAt":"2026-12-24T09:00:00+01:00","entries":[
+ {"id":"A1","title":"Sport","text":"- Dreimal pro Woche Bewegung, je mindestens 30 Minuten.","kind":"regel","from":null,"to":null,"order":0,"modifiedAt":"2026-12-20T18:00:00+01:00"},
+ {"id":"B2","title":"Laufen steigern","text":"Jede Woche fünf Minuten länger, höchstens 45 Minuten.","kind":"progression","from":"2026-12-01","to":"2027-03-31","order":1,"modifiedAt":"2026-12-20T18:00:00+01:00"},
+ {"id":"C3","title":"Lesen","text":"Jeden Abend 20 Seiten lesen.","kind":"hinweis","from":null,"to":null,"order":2,"modifiedAt":"2026-12-20T18:00:00+01:00","color":"blue"}]}

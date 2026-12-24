@@ -71,6 +71,9 @@ struct ThaliaSnapshot: Sendable {
     var appVersion: String
     var now: Date
     var timeZone: TimeZone
+    /// The George-only fitness score per day (`FitnessScoreModel.exchangeDays`: past days frozen as first
+    /// delivered). Never the full score – it holds Apple Health values.
+    var fitness: [FitnessDayFacts] = []
 }
 
 struct ThaliaWriteResult: Sendable {
@@ -115,7 +118,7 @@ actor ThaliaWriter {
                     workout.parts = ThaliaParts(stored: entry.contentData)
                     return workout
                 }
-                facts = ThaliaExport.factsByDay(workouts, today: today, timeZone: zone)
+                facts = ThaliaExport.factsByDay(workouts, fitness: snapshot.fitness, today: today, timeZone: zone)
             }
             if try ThaliaExchangeWriter.sync(facts, source: ThaliaExport.source, appFolder: folder, today: today,
                                              now: snapshot.now, timeZone: zone) {
@@ -167,6 +170,10 @@ final class ThaliaSync {
     @ObservationIgnored private var pending: Task<Void, Never>?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var started = false
+    /// The muscle analytics (each exercise's muscles, for the workouts' load) and the fitness score (its
+    /// George-only days), once `connect` was called. Without them the files carry neither.
+    @ObservationIgnored private weak var muscles: MuscleAnalytics?
+    @ObservationIgnored private weak var fitness: FitnessScoreModel?
 
     init(store: GeorgeStore, mode: StorageMode, launch: LaunchOptions) {
         self.store = store
@@ -220,6 +227,27 @@ final class ThaliaSync {
         schedule(after: .seconds(5))
     }
 
+    /// The load of each workout (hard sets, volume, per muscle) and the George-only fitness score per day
+    /// go into the files from the next sync on (call right after `start()`); a new score day writes again.
+    func connect(muscles: MuscleAnalytics, fitness: FitnessScoreModel) {
+        self.muscles = muscles
+        self.fitness = fitness
+        guard isRealStore else { return }
+        observeFitness()
+    }
+
+    private func observeFitness() {
+        guard let fitness else { return }
+        withObservationTracking {
+            _ = fitness.exchangeRevision
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.schedule()
+                self?.observeFitness()
+            }
+        }
+    }
+
     /// Saves that change something move the store's counters (iCloud imports too, see
     /// `CloudImportRefresher`): finished workouts move `historyRevision`, templates (Thalia's links)
     /// move `revision`. A running workout's sets move neither.
@@ -247,7 +275,7 @@ final class ThaliaSync {
     }
 
     private func run() async {
-        let snapshot = makeSnapshot()
+        let snapshot = await makeSnapshot()
         // Nothing here and no iCloud import on this install yet (a new install): the store may still be
         // filling, so the days Thalia has aren't emptied until the first import came in. Settings still
         // learns whether Thalia is there and what it offers.
@@ -267,9 +295,10 @@ final class ThaliaSync {
     }
 
     /// Finished workouts of the last 62 days and all templates, from the synced store.
-    private func makeSnapshot() -> ThaliaSnapshot {
+    private func makeSnapshot() async -> ThaliaSnapshot {
         let now = Date()
         let oldest = now.addingTimeInterval(-Double(BinisoftExchange.keepDays + 2) * 86_400)
+        let loads = await workoutLoads(from: oldest)
         // Only the last weeks' workouts. Their content goes along as stored bytes (whether a part was
         // performed decides the facts) and is decoded by the writer, off the main thread.
         let sessions = store.fetchSessions(datedFrom: oldest).filter { $0.status.isPerformed }
@@ -296,7 +325,13 @@ final class ThaliaSync {
                 source: session.recordedOnWatch ? .watch : .george,
                 kind: session.kindRaw,
                 // The duration George shows: active time, pauses excluded.
-                activeSeconds: session.durationSeconds
+                activeSeconds: session.durationSeconds,
+                // Only a real rating: an untouched "Log Activity" default is no rating
+                // (`ThaliaExport.reportedEffort`).
+                effort: ThaliaExport.reportedEffort(stored: session.effort, kind: session.kind,
+                                                    setCount: session.setCount, hasTemplate: session.templateID != nil),
+                energyBefore: ThaliaExport.reportedEnergyBefore(session.energyBefore),
+                load: loads[session.id]
             )
             return ThaliaSnapshot.Workout(workout: workout, contentData: session.contentData)
         }
@@ -307,8 +342,22 @@ final class ThaliaSync {
             freeKinds: freeKinds.sorted(),
             appVersion: AppVersion.main.marketing,
             now: now,
-            timeZone: .current
+            timeZone: .current,
+            fitness: (fitness?.exchangeDays ?? []).map(\.facts)
         )
+    }
+
+    /// Each George workout's load since `oldest` – the same events as Progress and freshness
+    /// (`MuscleAnalytics`: its effort ratings and each exercise's muscles), George's own records only,
+    /// no other sports from Apple Health. Empty until `connect` was called.
+    private func workoutLoads(from oldest: Date) async -> [UUID: ThaliaWorkoutLoad] {
+        guard let muscles else { return [:] }
+        let history = SessionHistory.shared
+        if !history.isReady(store) { await history.prewarm(store).value }
+        let records = history.records(store).filter { $0.date >= oldest.addingTimeInterval(-86_400) }
+        guard !records.isEmpty else { return [:] }
+        return ThaliaWorkoutLoad.byWorkout(records, effort: { history.effort(of: $0) },
+                                           contributions: { muscles.contributions(for: $0) })
     }
 
     /// The Thalia measures (from Thalia's catalog on this device) that count this template's workouts
