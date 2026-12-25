@@ -413,15 +413,13 @@ final class Router {
                     try? await Task.sleep(nanoseconds: 1_200_000_000)
                     let sets = screen == "live-feedback" ? (live.currentItem?.sets.count ?? 4) : 3
                     // Without animation: a crossfade from the fresh screen to the ticked one was caught
-                    // half-way once (two "now" cards on top of each other).
+                    // half-way once (two "now" cards on top of each other). The panel opens in the same
+                    // still moment, without its slide-in – opened later, slow CI launches missed it.
                     var still = Transaction()
                     still.disablesAnimations = true
                     withTransaction(still) {
                         live.demoProgress(sets: sets, focusSuperset: screen == "live-superset", keepFeedback: screen == "live-feedback")
-                    }
-                    if screen == "live-panel" {
-                        try? await Task.sleep(nanoseconds: 600_000_000)
-                        live.showPanel = true
+                        if screen == "live-panel" { live.showPanel = true }
                     }
                 }
             }
@@ -592,9 +590,12 @@ final class Router {
             let session = store.makeEmptySession(program: nil, kind: .cardio, title: LiveCardioDemo.title, start: true, date: began)
             session.content = content
             live.start(session)
+            // Round 2 began when the done phases ended, so its ring, the phase line and the session
+            // clock all agree.
+            let roundStart = clock
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 1_400_000_000)
-                live.startSet()
+                live.startSet(at: roundStart)
                 live.showDemoHeartRate(LiveCardioDemo.heartRate)
             }
         case "live-flow":

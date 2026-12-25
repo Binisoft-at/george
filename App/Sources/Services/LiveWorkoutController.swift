@@ -1250,7 +1250,8 @@ final class LiveWorkoutController {
 
     /// "I'm starting the set now": ends a rest that's still running, measures the real break against
     /// the plan, and runs the countdown of a timed set.
-    func startSet() {
+    /// `start`: when the set began (now; the cardio demo backdates it to the end of the phases before it).
+    func startSet(at start: Date = Date()) {
         guard !isFinishing else { return }
         guard session != nil, let item = currentItem, let set = currentSet, !set.isDone else { return }
         // Continued on another device: nothing starts here any more.
@@ -1260,7 +1261,7 @@ final class LiveWorkoutController {
             // A paused hold just continues.
             if timedSetEndsAt != nil { return }
         }
-        let now = Date()
+        let now = min(start, Date())
         if pace.startedAt != nil {
             // Already working. Only a hold whose countdown isn't running (it ran out before a relaunch,
             // or the set changed under it) starts its timer again – the break was measured already.
