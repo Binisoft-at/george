@@ -1,0 +1,3 @@
+run 103 (push) commit 3191566026a4496669654c2c62f1de9ddfad9063
+core-tests=success build=success
+details: https://github.com/Binisoft-at/george/actions/runs/52606587208
