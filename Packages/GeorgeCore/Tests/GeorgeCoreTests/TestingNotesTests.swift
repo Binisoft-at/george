@@ -46,15 +46,15 @@ final class TestingNotesTests: XCTestCase {
 
     func testPackageReadsLikeATypedMessage() throws {
         let older = note(30, .bug, text: "  The rest timer jumps when I tick the last set.\n", place: "Live workout · Deadlift",
-                         images: ["A1.jpg", "A2.png"],
+                         images: ["A1.jpg", "A2.jpg"],
                          context: .init(appVersion: "2.0.0 (119)", platform: "iPhone", device: "iPhone17,1", system: "iOS 26.2",
                                         appearance: "Dark", textSize: "Accessibility XL", language: "de-AT"))
         let newer = note(2, .idea, text: "Show the week on the watch.", place: nil)
         let package = try XCTUnwrap(TestingNotesExport.package([newer, older], includeSent: false, current: Self.current,
                                                                at: Self.now, timeZone: Self.vienna))
         XCTAssertEqual(package.notes.map(\.id), [older.id, newer.id], "oldest first")
-        XCTAssertEqual(package.pictures.map(\.path), ["images/01-1.jpg", "images/01-2.png"])
-        XCTAssertEqual(package.pictures.map(\.file), ["A1.jpg", "A2.png"])
+        XCTAssertEqual(package.pictures.map(\.path), ["images/01-1.jpg", "images/01-2.jpg"])
+        XCTAssertEqual(package.pictures.map(\.file), ["A1.jpg", "A2.jpg"])
         XCTAssertEqual(package.fileName, "George-Testing-2026-12-29-1432.zip")
         XCTAssertEqual(package.markdown, """
         # George testing notes
@@ -67,7 +67,7 @@ final class TestingNotesTests: XCTestCase {
 
         The rest timer jumps when I tick the last set.
 
-        Screenshots: images/01-1.jpg, images/01-2.png
+        Screenshots: images/01-1.jpg, images/01-2.jpg
 
         ## 2 · Idea
         29 Dec, 14:30 · Light
@@ -83,7 +83,7 @@ final class TestingNotesTests: XCTestCase {
     func testOnlyUnsentNotesWithSomethingInThem() throws {
         let sent = note(20, text: "Old", sent: true)
         let empty = note(10, text: "  \n ")
-        let pictureOnly = note(5, text: "", images: ["shot.jpg"])
+        let pictureOnly = note(5, text: "", images: ["shot.PNG"])
         let package = try XCTUnwrap(TestingNotesExport.package([sent, empty, pictureOnly], includeSent: false,
                                                                current: Self.current, at: Self.now, timeZone: Self.vienna))
         XCTAssertEqual(package.notes.map(\.id), [pictureOnly.id])
@@ -92,7 +92,7 @@ final class TestingNotesTests: XCTestCase {
         let all = try XCTUnwrap(TestingNotesExport.package([sent, empty, pictureOnly], includeSent: true,
                                                            current: Self.current, at: Self.now, timeZone: Self.vienna))
         XCTAssertEqual(all.notes.map(\.id), [sent.id, pictureOnly.id])
-        XCTAssertEqual(all.pictures.map(\.path), ["images/02-1.jpg"])
+        XCTAssertEqual(all.pictures.map(\.path), ["images/02-1.png"], "the stored file's extension, in lower case")
         XCTAssertNil(TestingNotesExport.package([sent, empty], includeSent: false, current: Self.current, at: Self.now))
         XCTAssertNil(TestingNotesExport.package([], includeSent: true, current: Self.current, at: Self.now))
     }
@@ -126,6 +126,35 @@ final class TestingNotesTests: XCTestCase {
         XCTAssertFalse(TestingButtonRule.offersNotes(choice: nil, build: .appStore, hasNotes: false))
         XCTAssertTrue(TestingButtonRule.offersNotes(choice: nil, build: .appStore, hasNotes: true))
         XCTAssertTrue(TestingButtonRule.offersNotes(choice: false, build: .testFlight, hasNotes: false))
+        // A build for App Review: off in TestFlight too, unless switched on; Xcode builds keep it.
+        XCTAssertFalse(TestingButtonRule.shows(choice: nil, build: .testFlight, onInTestBuilds: false))
+        XCTAssertTrue(TestingButtonRule.shows(choice: true, build: .testFlight, onInTestBuilds: false))
+        XCTAssertTrue(TestingButtonRule.shows(choice: nil, build: .development, onInTestBuilds: false))
+    }
+
+    func testAChoiceLikeTheStandardIsNotRemembered() {
+        // Off and on again in TestFlight: nothing kept, so the App Store build installed over it has no button.
+        XCTAssertNil(TestingButtonRule.choice(for: true, build: .testFlight))
+        XCTAssertEqual(TestingButtonRule.choice(for: false, build: .testFlight), false)
+        XCTAssertEqual(TestingButtonRule.choice(for: true, build: .appStore), true)
+        XCTAssertNil(TestingButtonRule.choice(for: false, build: .appStore))
+        XCTAssertEqual(TestingButtonRule.choice(for: true, build: .testFlight, onInTestBuilds: false), true)
+        XCTAssertFalse(TestingButtonRule.shows(choice: TestingButtonRule.choice(for: true, build: .testFlight), build: .appStore))
+    }
+
+    func testAnEditedNoteDiffersInContentNotInItsDate() {
+        let original = note(10, images: ["a.jpg"], sent: true)
+        var edited = original
+        edited.exportedAt = nil
+        XCTAssertFalse(edited.differsInContent(from: original))
+        edited.text += "!"
+        XCTAssertTrue(edited.differsInContent(from: original))
+        edited = original
+        edited.images = []
+        XCTAssertTrue(edited.differsInContent(from: original))
+        edited = original
+        edited.kind = .idea
+        XCTAssertTrue(edited.differsInContent(from: original))
     }
 
     func testButtonSnapsToTheNearerEdge() {

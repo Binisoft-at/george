@@ -17,12 +17,17 @@ import AppKit
 struct TestingNotesView: View {
     /// Settings shows the button's switch at the top (iPhone and iPad).
     var showsButtonSwitch = false
+    /// Mac: the Testing Notes window opens the Help menu's new note (Settings → Testing Notes doesn't).
+    var receivesMenuNotes = false
 
     private var store: TestingNotesStore { .shared }
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var editing: EditedNote?
     @State private var shareURL: URL?
     @State private var shareIDs: [UUID] = []
     @State private var copied = false
+    /// The notes Copy as Text put on the clipboard, until they are marked as sent.
+    @State private var copiedIDs: [UUID] = []
     @State private var exportFailed = false
     @State private var confirmDeleteSent = false
     #if os(macOS)
@@ -35,15 +40,12 @@ struct TestingNotesView: View {
             if showsButtonSwitch {
                 Section {
                     Toggle(isOn: Binding(
-                        get: { TestingButtonRule.shows(choice: store.buttonChoice, build: store.build) && !store.hiddenForNow },
-                        set: { on in
-                            store.buttonChoice = on
-                            if on { store.hiddenForNow = false }
-                        })) {
+                        get: { store.buttonIsOn && !store.hiddenForNow },
+                        set: { store.setButton(on: $0) })) {
                         Label("Testing Button", systemImage: "ladybug")
                     }
                 } footer: {
-                    Text("A small button on every screen: tap it for a note with a screenshot, hold it for more, drag it to the other edge. It is on in TestFlight builds.")
+                    Text("A small button on every screen: tap it for a note with a screenshot, hold it for more, drag it to the other edge.")
                 }
             }
             #endif
@@ -92,6 +94,12 @@ struct TestingNotesView: View {
             }
         }
         .safeAreaInset(edge: .bottom) { undoBar }
+        #if os(iOS)
+        .background(ShareFileSheet(url: $shareURL) { finished in
+            if finished { store.markSent(shareIDs) }
+            store.removeExportFiles()
+        })
+        #endif
         .sheet(item: $editing) { edited in
             TestingNoteSheet(note: edited.note, isNew: edited.isNew) { editing = nil }
         }
@@ -111,6 +119,14 @@ struct TestingNotesView: View {
         }
         .onAppear(perform: openPendingDraft)
         .onChange(of: store.pendingDraft?.id) { openPendingDraft() }
+        .onChange(of: editing?.id) {
+            // A note was closed: the one waiting from the Help menu opens once that sheet is gone.
+            guard editing == nil, store.pendingDraft != nil else { return }
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))
+                openPendingDraft()
+            }
+        }
         #endif
         .onDisappear { store.dropUndo() }
     }
@@ -139,7 +155,10 @@ struct TestingNotesView: View {
                         .font(.subheadline)
                         .foregroundStyle(Ink.secondary)
                 }
-                HStack(spacing: Space.xs) {
+                // Side by side; one above the other at the large text sizes.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(spacing: Space.xs)) : AnyLayout(HStackLayout(spacing: Space.xs))
+                layout {
                     Button {
                         export(includeSent: unsent.isEmpty)
                     } label: {
@@ -147,9 +166,6 @@ struct TestingNotesView: View {
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(SecondaryButtonStyle(shape: .rounded, prominent: true))
-                    #if os(iOS)
-                    .background(ShareFileSheet(url: $shareURL) { store.markSent(shareIDs) })
-                    #endif
                     Button {
                         copyText(includeSent: unsent.isEmpty)
                     } label: {
@@ -160,12 +176,28 @@ struct TestingNotesView: View {
                 }
             }
             .padding(.vertical, Space.xxs)
-            if !unsent.isEmpty {
+            let copiedUnsent = unsent.filter { copiedIDs.contains($0.id) }
+            if !copiedUnsent.isEmpty {
+                // Copy as Text can't know whether the words were pasted: one tap once they were.
+                Button(copiedUnsent.count == 1 ? "Pasted? Mark the Copied Note as Sent" : "Pasted? Mark the \(copiedUnsent.count) Copied as Sent") {
+                    store.markSent(copiedUnsent.map(\.id))
+                    copiedIDs = []
+                }
+            } else if !unsent.isEmpty {
                 Button("Mark All as Sent") { store.markSent(unsent.map(\.id)) }
             }
         } footer: {
-            Text("Send as File makes one zip – NOTES.md and the screenshots. Save it to Files and attach it in the Claude chat. Copy as Text is the words alone, to paste into the chat. Notes stay on this device until you send them.")
+            Text(sendFooter)
         }
+    }
+
+    private var sendFooter: String {
+        #if os(macOS)
+        let file = "Send as File saves one zip with NOTES.md and the screenshots – drag it into the Claude chat."
+        #else
+        let file = "Send as File makes one zip with NOTES.md and the screenshots – save it to Files and attach it in the Claude chat, or send it by Mail or Messages."
+        #endif
+        return file + " Copy as Text is the words alone, to paste into the chat. Screenshots show what was on the screen, Health values too – look at them before you send. Notes stay on this device until you send them."
     }
 
     private func export(includeSent: Bool) {
@@ -191,6 +223,7 @@ struct TestingNotesView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(package.text, forType: .string)
         #endif
+        copiedIDs = package.notes.map(\.id)
         copied = true
         Task {
             try? await Task.sleep(for: .seconds(2))
@@ -235,10 +268,10 @@ struct TestingNotesView: View {
     }
 
     #if os(macOS)
-    /// Help → New Testing Note…: the draft with the window's screenshot opens here.
+    /// Help → New Testing Note…: the draft with the window's screenshot opens here – in the Testing
+    /// Notes window only, and once no other note is open (it waits until that one is closed).
     private func openPendingDraft() {
-        guard let draft = store.pendingDraft else { return }
-        store.pendingDraft = nil
+        guard receivesMenuNotes, editing == nil, let draft = store.takePendingDraft() else { return }
         editing = EditedNote(note: draft, isNew: true)
     }
     #endif
@@ -337,7 +370,7 @@ struct TestingNoteSheet: View {
     private let original: TestingNote
     @State private var note: TestingNote
     @State private var picks: [PhotosPickerItem] = []
-    @State private var finished = false
+    @State private var session = TestingEditSession()
     @State private var viewing: String?
     #if os(macOS)
     @State private var choosingFiles = false
@@ -408,7 +441,14 @@ struct TestingNoteSheet: View {
                     }
                     #endif
                 } header: {
-                    Text(note.images.count == 1 ? "1 Screenshot" : "\(note.images.count) Screenshots")
+                    HStack(spacing: Space.xs) {
+                        Text(note.images.count == 1 ? "1 Screenshot" : "\(note.images.count) Screenshots")
+                        if session.loading > 0 {
+                            ProgressView()
+                                .controlSize(.small)
+                                .accessibilityLabel("Adding pictures")
+                        }
+                    }
                 }
 
                 Section {
@@ -428,7 +468,7 @@ struct TestingNoteSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") { close(saving: true) }
-                        .disabled(!note.hasContent || (!isNew && !changed))
+                        .disabled(!note.hasContent || (!isNew && !changed) || session.loading > 0)
                 }
             }
             .onChange(of: picks) { addPicks() }
@@ -438,7 +478,10 @@ struct TestingNoteSheet: View {
                 for url in urls {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                    if let data = try? Data(contentsOf: url), let name = store.storeImage(data) { note.images.append(name) }
+                    if let data = try? Data(contentsOf: url), let name = store.storeImage(data) {
+                        session.created.insert(name)
+                        note.images.append(name)
+                    }
                 }
             }
             #endif
@@ -446,7 +489,7 @@ struct TestingNoteSheet: View {
                 TestingPictureView(name: picture.name)
             }
         }
-        .interactiveDismissDisabled(changed)
+        .interactiveDismissDisabled(changed || session.loading > 0)
         .tint(Tone.accent)
         #if os(macOS)
         .frame(minWidth: 460, minHeight: 520)
@@ -455,8 +498,8 @@ struct TestingNoteSheet: View {
             if isNew { textFocused = true }
         }
         .onDisappear {
-            // Swiped away without changes: a new note goes, with its screenshot.
-            if !finished { store.discard(draft: note) }
+            // Swiped away without changes (or its window closed): like Cancel.
+            if !session.finished { finish(saving: false) }
         }
     }
 
@@ -474,28 +517,52 @@ struct TestingNoteSheet: View {
             .joined(separator: " · ")
     }
 
+    /// Photos load one after the other; Save waits for them. Once the note is closed, nothing more is
+    /// stored.
     private func addPicks() {
         let items = picks
         guard !items.isEmpty else { return }
         picks = []
-        Task {
+        let session = session
+        let store = store
+        session.loading += 1
+        session.tasks.append(Task { @MainActor in
+            defer { session.loading -= 1 }
             for item in items {
-                if let data = try? await item.loadTransferable(type: Data.self), let name = store.storeImage(data) {
+                let data = try? await item.loadTransferable(type: Data.self)
+                guard !session.finished, !Task.isCancelled else { return }
+                if let data, let name = store.storeImage(data) {
+                    session.created.insert(name)
                     note.images.append(name)
                 }
             }
-        }
+        })
     }
 
     private func close(saving: Bool) {
-        finished = true
-        if saving {
-            store.save(note)
-        } else {
-            store.discard(draft: note)
-        }
+        finish(saving: saving)
         onClose()
     }
+
+    /// Saves or not; then deletes every picture of this edit that no note keeps – the new note's
+    /// screenshot after Cancel, a picture removed with ✕, one added and removed again.
+    private func finish(saving: Bool) {
+        guard !session.finished else { return }
+        session.finished = true
+        session.tasks.forEach { $0.cancel() }
+        if saving { store.save(note) }
+        store.purge(session.created.union(original.images).union(note.images))
+    }
+}
+
+/// What one open editor stored: the pictures it added and the Photos loads still running.
+@MainActor
+@Observable
+final class TestingEditSession {
+    var loading = 0
+    @ObservationIgnored var finished = false
+    @ObservationIgnored var created: Set<String> = []
+    @ObservationIgnored var tasks: [Task<Void, Never>] = []
 }
 
 private struct ViewedPicture: Identifiable {
@@ -535,11 +602,11 @@ private struct TestingPictureView: View {
 // MARK: - Export helpers
 
 #if os(iOS)
-/// The share sheet for a file: "Save to Files", Mail, Messages, AirDrop … Calls `completed` when the
-/// file went somewhere.
+/// The share sheet for a file: "Save to Files", Mail, Messages, AirDrop … Calls `completed` when it
+/// closes – with true when the file went somewhere.
 struct ShareFileSheet: UIViewControllerRepresentable {
     @Binding var url: URL?
-    var completed: () -> Void
+    var completed: (Bool) -> Void
 
     func makeUIViewController(context: Context) -> UIViewController {
         let host = UIViewController()
@@ -552,10 +619,12 @@ struct ShareFileSheet: UIViewControllerRepresentable {
         let binding = $url
         let done = completed
         let activity = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        // iPad: a popover in the middle of the list, without an arrow.
         activity.popoverPresentationController?.sourceView = host.view
-        activity.popoverPresentationController?.sourceRect = host.view.bounds
+        activity.popoverPresentationController?.sourceRect = CGRect(x: host.view.bounds.midX, y: host.view.bounds.midY, width: 0, height: 0)
+        activity.popoverPresentationController?.permittedArrowDirections = []
         activity.completionWithItemsHandler = { _, finished, _, _ in
-            if finished { done() }
+            done(finished)
             binding.wrappedValue = nil
         }
         DispatchQueue.main.async {

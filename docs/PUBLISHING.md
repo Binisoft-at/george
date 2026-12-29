@@ -70,6 +70,12 @@ Add two paragraphs to George's privacy policy (the page linked from the App Stor
 
 Never put an API key into review notes, screenshots or demo data.
 
+**The testing button and App Review.** StoreKit reports App Review like TestFlight (both are its
+sandbox), so a reviewer would see the ladybug button on every screen. The build you submit for review is
+made with `TestingNotesStore.onInTestBuilds = false` (one line; ask the chat for that build): the button
+is then off in it, in TestFlight too, unless someone switches it on in Settings → Testing Notes
+([TESTING_NOTES.md](TESTING_NOTES.md)). The App Store build never shows it.
+
 ### 5. Friends on TestFlight: an external group
 
 Friends who aren't in the team install George through an **external** TestFlight group. The first build of
@@ -83,7 +89,8 @@ each version goes through Apple's beta review (usually within a day).
 3. In the sidebar: **+** next to **External Testing** → name the group "Friends" → **Create**.
 4. In the group: **Builds** → **+** → pick the newest 2.0 build → **What to Test**: for example "Fitness
    score, George AI and training partners – start a circle in Settings → Profile & Partners and invite
-   me." → **Submit for Review**.
+   me. The ladybug button writes down what you notice, with a screenshot: send the notes to me as a zip
+   (Settings → Testing Notes → Send as File), or switch the button off there." → **Submit for Review**.
 5. Testers, either way:
    - **Testers** → **+** → **Add New Testers** → first name, last name and email for each friend → **Add**;
    - or **Public Link** → **Enable Public Link** (optionally a tester limit) → **Copy** and send the link.

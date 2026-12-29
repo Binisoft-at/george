@@ -256,7 +256,7 @@ struct GeorgeApp: App {
         // Testing notes (TestFlight builds): Help → New Testing Note… opens it with the window's screenshot.
         Window("Testing Notes", id: TestingMacCapture.windowID) {
             NavigationStack {
-                TestingNotesView()
+                TestingNotesView(receivesMenuNotes: true)
             }
             .frame(minWidth: 460, minHeight: 480)
             .appearanceFromSettings()

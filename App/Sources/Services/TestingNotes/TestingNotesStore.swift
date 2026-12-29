@@ -17,24 +17,35 @@ import AppKit
 final class TestingNotesStore {
     static let shared = TestingNotesStore(demo: LaunchOptions.current.isDemo)
 
+    /// On without a choice in TestFlight builds. StoreKit can't tell App Review from TestFlight (both are
+    /// its sandbox): a build that goes to App Review is made with `false` (docs/PUBLISHING.md §4) – testers
+    /// can still switch it on in Settings → Testing Notes.
+    static let onInTestBuilds = true
+
     /// Oldest first.
     private(set) var notes: [TestingNote] = []
     /// The kind of build, once StoreKit has said (TestFlight, Xcode or the App Store).
     private(set) var build: TestingButtonRule.Build
-    /// The floating button's switch (Settings → Testing Notes); nil until the person chooses.
-    var buttonChoice: Bool? {
+    /// The floating button's switch (Settings → Testing Notes); nil: the standard for this build. Set it
+    /// with `setButton(on:)`.
+    private(set) var buttonChoice: Bool? {
         didSet {
+            guard !isDemo else { return }
             if let buttonChoice { defaults.set(buttonChoice, forKey: Self.choiceKey) } else { defaults.removeObject(forKey: Self.choiceKey) }
         }
     }
     /// Where the button rests (this device).
     var buttonSpot: TestingButtonSpot {
-        didSet { if let data = try? JSONEncoder().encode(buttonSpot) { defaults.set(data, forKey: Self.spotKey) } }
+        didSet {
+            guard !isDemo, let data = try? JSONEncoder().encode(buttonSpot) else { return }
+            defaults.set(data, forKey: Self.spotKey)
+        }
     }
-    /// Hidden for this launch only (the button's menu → Hide for Now).
+    /// Hidden until George comes back to the front (the button's menu → Hide for Now).
     var hiddenForNow = false
-    /// Mac: a note with the window's screenshot that the Testing Notes window opens (Help → New Testing Note…).
-    var pendingDraft: TestingNote?
+    /// Mac: a note with the window's screenshot that the Testing Notes window opens (Help → New Testing
+    /// Note…), once no other note is open there.
+    private(set) var pendingDraft: TestingNote?
     /// Where in the app the person is, for a new note's place ("Today", "Live workout · Deadlift").
     @ObservationIgnored var placeProvider: () -> String? = { nil }
 
@@ -43,6 +54,7 @@ final class TestingNotesStore {
     /// The last note deleted by a swipe, until Undo or the next delete.
     private(set) var recentlyDeleted: (note: TestingNote, index: Int)?
     @ObservationIgnored private var demoImages: [String: Data] = [:]
+    @ObservationIgnored private var foregroundObserver: NSObjectProtocol?
 
     private static let choiceKey = "testingNotes.button"
     private static let spotKey = "testingNotes.spot"
@@ -51,26 +63,51 @@ final class TestingNotesStore {
     init(demo: Bool) {
         isDemo = demo
         let defaults = UserDefaults.standard
-        buttonChoice = demo ? nil : defaults.object(forKey: Self.choiceKey) as? Bool
+        if demo {
+            // Demo: made-up notes, the standard spot, nothing read from or written to this device.
+            buttonChoice = nil
+            buttonSpot = .standard
+            build = .development
+            loadDemo()
+            return
+        }
+        buttonChoice = defaults.object(forKey: Self.choiceKey) as? Bool
         buttonSpot = (defaults.data(forKey: Self.spotKey)).flatMap { try? JSONDecoder().decode(TestingButtonSpot.self, from: $0) } ?? .standard
         #if DEBUG || targetEnvironment(simulator)
         build = .development
         #else
-        build = (defaults.string(forKey: Self.buildKey)).flatMap(TestingButtonRule.Build.init(rawValue:)) ?? .appStore
+        // The App Store until StoreKit says otherwise (a moment after launch), so the App Store build
+        // never flashes the button – also when it was installed over a TestFlight build.
+        build = .appStore
         #endif
-        if demo {
-            loadDemo()
-        } else {
-            notes = Self.folder.map { TestingNotesFile.decode((try? Data(contentsOf: $0.appendingPathComponent("notes.json"))) ?? Data()) } ?? []
-            Task { await resolveBuild() }
+        notes = Self.folder.map { TestingNotesFile.decode((try? Data(contentsOf: $0.appendingPathComponent("notes.json"))) ?? Data()) } ?? []
+        sweepLeftovers()
+        #if os(iOS)
+        foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
+                                                                    object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.hiddenForNow = false }
         }
+        #endif
+        Task { await resolveBuild() }
     }
 
     // MARK: State
 
     /// The button is on screen (not in demo mode – its demo screens show it themselves).
     var showsButton: Bool {
-        !isDemo && !hiddenForNow && TestingButtonRule.shows(choice: buttonChoice, build: build)
+        !isDemo && !hiddenForNow && buttonIsOn
+    }
+
+    /// The switch in Settings → Testing Notes: the choice, else the standard for this build.
+    var buttonIsOn: Bool {
+        TestingButtonRule.shows(choice: buttonChoice, build: build, onInTestBuilds: Self.onInTestBuilds)
+    }
+
+    /// Switch the button on or off. A choice like the standard isn't kept, so it never carries over
+    /// into the App Store build.
+    func setButton(on: Bool) {
+        buttonChoice = TestingButtonRule.choice(for: on, build: build, onInTestBuilds: Self.onInTestBuilds)
+        if on { hiddenForNow = false }
     }
 
     /// Settings → Testing Notes is there.
@@ -82,10 +119,15 @@ final class TestingNotesStore {
     var sent: [TestingNote] { notes.filter(\.isSent) }
 
     /// TestFlight builds are StoreKit's sandbox, Xcode builds its own; anything else is the App Store.
-    /// Remembered, so an offline launch keeps the last answer.
+    /// The last answer is kept for a launch where StoreKit can't say (offline).
     private func resolveBuild() async {
         #if !(DEBUG || targetEnvironment(simulator))
-        guard let result = try? await AppTransaction.shared else { return }
+        guard let result = try? await AppTransaction.shared else {
+            if let cached = defaults.string(forKey: Self.buildKey).flatMap(TestingButtonRule.Build.init(rawValue:)) {
+                build = cached
+            }
+            return
+        }
         let transaction: AppTransaction
         switch result {
         case .verified(let value), .unverified(let value, _): transaction = value
@@ -104,62 +146,84 @@ final class TestingNotesStore {
     // MARK: Notes
 
     /// A new note with its place and the app's state now, and the screenshot if there is one. Not saved
-    /// until it has words or a picture (`save`).
-    func draft(screenshot: Data?) -> TestingNote {
+    /// until it has words or a picture (`save`). `ready`: the screenshot is already a JPEG of the final
+    /// size (the iPhone and iPad capture), stored as it is.
+    func draft(screenshot: Data?, ready: Bool = false) -> TestingNote {
         var note = TestingNote(createdAt: Date(), kind: .bug, place: placeProvider(), context: Self.currentContext())
-        if let screenshot, let name = storeImage(screenshot) { note.images = [name] }
+        if let screenshot, let name = storeImage(screenshot, asIs: ready) { note.images = [name] }
         return note
     }
 
-    /// Adds or updates a note; an empty one is dropped (with its pictures).
-    func save(_ note: TestingNote) {
-        let index = notes.firstIndex { $0.id == note.id }
-        guard note.hasContent else {
-            if let index { notes.remove(at: index) }
-            discardImages(of: note, keeping: [])
-            persist()
-            return
+    /// Mac: the Help menu's new note waits for the Testing Notes window; one waiting before is dropped.
+    func offer(draft: TestingNote) {
+        let previous = pendingDraft
+        pendingDraft = draft
+        if let previous { purge(Set(previous.images)) }
+    }
+
+    /// The waiting draft, now the editor's (its pictures are the editor's to keep or purge).
+    func takePendingDraft() -> TestingNote? {
+        let draft = pendingDraft
+        pendingDraft = nil
+        return draft
+    }
+
+    /// Adds or updates a note; an empty one is dropped. A sent note that was changed is to send again.
+    /// A note deleted elsewhere while it was being edited comes back.
+    func save(_ edited: TestingNote) {
+        var note = edited
+        var index = notes.firstIndex { $0.id == note.id }
+        if index == nil, let stash = recentlyDeleted, stash.note.id == note.id {
+            recentlyDeleted = nil
+            notes.insert(stash.note, at: min(stash.index, notes.count))
+            index = notes.firstIndex { $0.id == note.id }
         }
+        let old = index.map { notes[$0] }
+        if let old, old.isSent, note.differsInContent(from: old) { note.exportedAt = nil }
         if let index {
-            discardImages(of: notes[index], keeping: Set(note.images))
-            notes[index] = note
-        } else {
+            if note.hasContent { notes[index] = note } else { notes.remove(at: index) }
+        } else if note.hasContent {
             notes.append(note)
         }
         persist()
+        purge(Set(old?.images ?? []).union(note.images))
     }
 
-    /// A draft that was cancelled: its new pictures go too.
+    /// A draft that was cancelled: its pictures go, unless a stored note still has them.
     func discard(draft: TestingNote) {
-        let kept = Set(notes.first { $0.id == draft.id }?.images ?? [])
-        discardImages(of: draft, keeping: kept)
+        purge(Set(draft.images))
     }
 
     func delete(_ note: TestingNote) {
         guard let index = notes.firstIndex(where: { $0.id == note.id }) else { return }
-        if let previous = recentlyDeleted { discardImages(of: previous.note, keeping: []) }
+        let previous = recentlyDeleted
         recentlyDeleted = (notes.remove(at: index), index)
         persist()
+        if let previous { purge(Set(previous.note.images)) }
     }
 
     func undoDelete() {
         guard let (note, index) = recentlyDeleted else { return }
-        notes.insert(note, at: min(index, notes.count))
         recentlyDeleted = nil
+        guard !notes.contains(where: { $0.id == note.id }) else { return }
+        notes.insert(note, at: min(index, notes.count))
         persist()
     }
 
     /// Forgets the undo (its pictures are deleted for good).
     func dropUndo() {
-        if let previous = recentlyDeleted { discardImages(of: previous.note, keeping: []) }
+        guard let previous = recentlyDeleted else { return }
         recentlyDeleted = nil
+        purge(Set(previous.note.images))
     }
 
     func deleteSent() {
-        dropUndo()
-        for note in sent { discardImages(of: note, keeping: []) }
+        let pictures = Set(sent.flatMap(\.images))
         notes.removeAll(where: \.isSent)
         persist()
+        dropUndo()
+        purge(pictures)
+        removeExportFiles()
     }
 
     func markSent(_ ids: [UUID], at date: Date = Date()) {
@@ -172,9 +236,11 @@ final class TestingNotesStore {
 
     // MARK: Pictures
 
-    /// A picture as JPEG, at most 2,000 points on its long side; its file name, or nil if it isn't one.
-    func storeImage(_ data: Data) -> String? {
-        guard let jpeg = Self.jpeg(from: data) else { return nil }
+    /// A picture as JPEG, at most 2,000 pixels on its long side; its file name, or nil if it isn't one.
+    /// `asIs`: already such a JPEG (George's own screenshot) – written without compressing it again.
+    /// Anything else is drawn again, which also drops what a photo carries along (location, camera).
+    func storeImage(_ data: Data, asIs: Bool = false) -> String? {
+        guard let jpeg = asIs ? data : Self.jpeg(from: data) else { return nil }
         let name = UUID().uuidString + ".jpg"
         if isDemo {
             demoImages[name] = jpeg
@@ -195,15 +261,38 @@ final class TestingNotesStore {
         return Self.imagesFolder.flatMap { try? Data(contentsOf: $0.appendingPathComponent(name)) }
     }
 
-    private func discardImages(of note: TestingNote, keeping: Set<String>) {
-        let others = Set(notes.filter { $0.id != note.id }.flatMap(\.images)).union(keeping)
-        for name in note.images where !others.contains(name) {
+    /// Every picture something still points to: the notes, the deleted note Undo can bring back, the
+    /// Mac's waiting draft. An open editor's pictures are its own until it closes (`purge`).
+    private var referencedImages: Set<String> {
+        var names = Set(notes.flatMap(\.images))
+        if let stash = recentlyDeleted { names.formUnion(stash.note.images) }
+        if let pendingDraft { names.formUnion(pendingDraft.images) }
+        return names
+    }
+
+    /// Deletes those of `names` that nothing points to any more.
+    func purge(_ names: Set<String>) {
+        let orphans = names.subtracting(referencedImages)
+        for name in orphans {
             if isDemo {
                 demoImages[name] = nil
             } else if let folder = Self.imagesFolder {
                 try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
             }
         }
+    }
+
+    /// At launch: pictures no note points to (an editor open when George was closed) and zips of earlier
+    /// exports in the temporary folder.
+    private func sweepLeftovers() {
+        if let folder = Self.imagesFolder,
+           let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path) {
+            let keep = Set(notes.flatMap(\.images))
+            for file in files where !keep.contains(file) {
+                try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+            }
+        }
+        removeExportFiles()
     }
 
     // MARK: Export
@@ -213,11 +302,23 @@ final class TestingNotesStore {
         TestingNotesExport.package(notes, includeSent: includeSent, current: Self.currentContext(), at: Date())
     }
 
-    /// The zip of a package in the temporary folder, for the share sheet or the file exporter.
+    /// The zip of a package in the temporary folder, for the share sheet. Deleted once the share sheet
+    /// closes (`removeExportFiles`), at the next launch at the latest.
     func zipFile(for package: TestingNotesExport.Package) throws -> URL {
+        removeExportFiles()
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(package.fileName)
         try zipData(for: package).write(to: url, options: .atomic)
         return url
+    }
+
+    /// The zips of earlier exports (they hold copies of the screenshots).
+    func removeExportFiles() {
+        guard !isDemo else { return }
+        let folder = FileManager.default.temporaryDirectory
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for file in files where file.hasPrefix("George-Testing-") && file.hasSuffix(".zip") {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+        }
     }
 
     func zipData(for package: TestingNotesExport.Package) throws -> Data {

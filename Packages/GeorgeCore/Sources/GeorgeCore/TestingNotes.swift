@@ -85,6 +85,12 @@ public struct TestingNote: Codable, Identifiable, Equatable, Sendable {
 
     public var isSent: Bool { exportedAt != nil }
 
+    /// What the person wrote or attached differs (kind, words, place, pictures) – an edited sent note
+    /// is to send again.
+    public func differsInContent(from other: TestingNote) -> Bool {
+        kind != other.kind || text != other.text || place != other.place || images != other.images
+    }
+
     private enum CodingKeys: String, CodingKey {
         case id, createdAt, kind, text, place, context, images, exportedAt
     }
@@ -151,14 +157,30 @@ public enum TestingNotesFile {
 }
 
 /// Whether the floating testing button shows: what the person chose, else on in test builds
-/// (TestFlight, Xcode) and off in the App Store build.
+/// (TestFlight, Xcode) and off in the App Store build. `onInTestBuilds` false (a build for App Review,
+/// which StoreKit can't tell from TestFlight): off in TestFlight too unless switched on.
 public enum TestingButtonRule {
     public enum Build: String, Sendable {
         case testFlight, development, appStore
     }
 
-    public static func shows(choice: Bool?, build: Build) -> Bool {
-        choice ?? (build != .appStore)
+    public static func shows(choice: Bool?, build: Build, onInTestBuilds: Bool = true) -> Bool {
+        choice ?? standard(build: build, onInTestBuilds: onInTestBuilds)
+    }
+
+    /// Without a choice: on in Xcode builds, in TestFlight as `onInTestBuilds` says, off in the App Store.
+    public static func standard(build: Build, onInTestBuilds: Bool = true) -> Bool {
+        switch build {
+        case .development: return true
+        case .testFlight: return onInTestBuilds
+        case .appStore: return false
+        }
+    }
+
+    /// What to remember when the switch is set to `on`: nothing when that is the standard, so a choice
+    /// made in TestFlight never turns the button on in the App Store build installed over it.
+    public static func choice(for on: Bool, build: Build, onInTestBuilds: Bool = true) -> Bool? {
+        on == standard(build: build, onInTestBuilds: onInTestBuilds) ? nil : on
     }
 
     /// Settings → Testing Notes is there in test builds, or once the button was switched on.

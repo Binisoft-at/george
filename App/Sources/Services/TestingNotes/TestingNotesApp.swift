@@ -89,7 +89,7 @@ struct TestingNoteMenuItems: View {
     private func newNote() {
         #if os(macOS)
         let store = TestingNotesStore.shared
-        store.pendingDraft = store.draft(screenshot: TestingMacCapture.appWindow())
+        store.offer(draft: store.draft(screenshot: TestingMacCapture.appWindow()))
         openWindow(id: TestingMacCapture.windowID)
         #else
         TestingOverlay.front?.newNote(withScreenshot: true)

@@ -17,6 +17,8 @@ final class TestingOverlay {
     private weak var scene: UIWindowScene?
     /// Demo screens show the button (and what it opens) by themselves.
     private var demoShowsButton = false
+    private var observers: [NSObjectProtocol] = []
+    private var isTornDown = false
 
     static func attach(to scene: UIWindowScene) {
         let key = ObjectIdentifier(scene)
@@ -25,13 +27,16 @@ final class TestingOverlay {
     }
 
     static func detach(_ scene: UIWindowScene) {
-        overlays[ObjectIdentifier(scene)] = nil
+        overlays.removeValue(forKey: ObjectIdentifier(scene))?.tearDown()
     }
 
-    /// The overlay of the scene in front (menus and demo screens).
+    /// The overlay of the window the person is working in (menus, demo screens, a system screenshot):
+    /// the one whose app window is the key window, else a scene in front.
     static var front: TestingOverlay? {
-        let active = overlays.values.first { $0.scene?.activationState == .foregroundActive }
-        return active ?? overlays.values.first
+        let all = Array(overlays.values)
+        return all.first { $0.mainWindow?.isKeyWindow == true }
+            ?? all.first { $0.scene?.activationState == .foregroundActive }
+            ?? all.first
     }
 
     private init(scene: UIWindowScene) {
@@ -44,10 +49,28 @@ final class TestingOverlay {
         window.backgroundColor = .clear
         window.isHidden = true
         observe()
-        NotificationCenter.default.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil,
-                                               queue: .main) { [weak self] _ in
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.userDidTakeScreenshotNotification, object: nil,
+                                            queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.systemScreenshotTaken() }
+        })
+        // The status bar check runs only while the scene is in front.
+        for name in [UIScene.didActivateNotification, UIScene.willDeactivateNotification, UIScene.didEnterBackgroundNotification] {
+            observers.append(center.addObserver(forName: name, object: scene, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refresh() }
+            })
         }
+    }
+
+    /// The scene is gone: no timer, no observers, no window.
+    private func tearDown() {
+        isTornDown = true
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
+        controller.followApp(false)
+        if controller.presentedViewController != nil { controller.dismiss(animated: false) }
+        window.isHidden = true
+        window.rootViewController = nil
     }
 
     // MARK: Showing
@@ -58,22 +81,25 @@ final class TestingOverlay {
 
     /// Follows the store: the switch, Hide for Now, the unsent count on the badge.
     private func observe() {
+        guard !isTornDown else { return }
         withObservationTracking {
             _ = wantsButton
             _ = store.unsent.count
         } onChange: { [weak self] in
             Task { @MainActor in
-                self?.refresh()
-                self?.observe()
+                guard let self, !self.isTornDown else { return }
+                self.refresh()
+                self.observe()
             }
         }
         refresh()
     }
 
     private func refresh() {
+        guard !isTornDown else { return }
         let presenting = controller.presentedViewController != nil
         window.isHidden = !(wantsButton || presenting)
-        controller.followApp(!window.isHidden)
+        controller.followApp(!window.isHidden && scene?.activationState != .background)
         controller.update(count: store.unsent.count, showsButton: wantsButton && !presenting)
     }
 
@@ -83,11 +109,14 @@ final class TestingOverlay {
         return windows.first(where: \.isKeyWindow) ?? windows.first { $0.windowLevel == .normal } ?? windows.first
     }
 
-    /// A picture of the app as it is now: sheets and live mode included, the testing button not.
+    /// A picture of the app as it is now: sheets and live mode included, the testing button not. Drawn
+    /// once at its final size (at most 2,000 pixels on the long side, at most twice the points) and
+    /// stored as it is.
     func screenshot() -> Data? {
-        guard let window = mainWindow, window.bounds.width > 0 else { return nil }
+        guard let window = mainWindow, window.bounds.width > 0, window.bounds.height > 0 else { return nil }
         let format = UIGraphicsImageRendererFormat(for: window.traitCollection)
-        format.scale = min(window.traitCollection.displayScale, 2)
+        let longSide = max(window.bounds.width, window.bounds.height)
+        format.scale = min(window.traitCollection.displayScale, 2, 2000 / longSide)
         let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: false)
         }
@@ -102,7 +131,7 @@ final class TestingOverlay {
 
     private func newNote(screenshot: Data?) {
         guard controller.presentedViewController == nil else { return }
-        let draft = store.draft(screenshot: screenshot)
+        let draft = store.draft(screenshot: screenshot, ready: true)
         present(TestingNoteSheet(note: draft, isNew: true) { [weak self] in self?.dismiss() }, modal: true)
     }
 
@@ -150,7 +179,7 @@ final class TestingOverlay {
     /// (the system's screenshot isn't George's to read).
     private func systemScreenshotTaken() {
         guard store.showsButton, controller.presentedViewController == nil, scene?.activationState == .foregroundActive,
-              let picture = screenshot() else { return }
+              TestingOverlay.front === self, let picture = screenshot() else { return }
         controller.offerScreenshot { [weak self] in self?.newNote(screenshot: picture) }
     }
 
@@ -239,6 +268,7 @@ final class TestingOverlayController: UIViewController, UIAdaptivePresentationCo
         offerConfig?.cornerStyle = .capsule
         offer.configuration = offerConfig
         offer.isHidden = true
+        offer.accessibilityHint = "Writes a testing note with this screen."
         offer.addAction(UIAction { [weak self] _ in
             let action = self?.offerAction
             self?.hideOffer()
@@ -262,7 +292,7 @@ final class TestingOverlayController: UIViewController, UIAdaptivePresentationCo
                 },
                 all,
                 UIMenu(options: .displayInline, children: [
-                    UIAction(title: "Hide for Now", subtitle: "Settings → Testing Notes turns it off",
+                    UIAction(title: "Hide for Now", subtitle: "Back when you return to George. Settings → Testing Notes turns it off.",
                              image: UIImage(systemName: "eye.slash")) { _ in self?.overlay?.hideForNow() },
                 ]),
             ])
@@ -307,11 +337,29 @@ final class TestingOverlayController: UIViewController, UIAdaptivePresentationCo
         layoutOffer()
     }
 
+    /// Beside the button, towards the middle; above or below it when there isn't room (large text).
+    /// Always inside the safe area.
     private func layoutOffer() {
-        let size = offer.sizeThatFits(CGSize(width: view.bounds.width - 40, height: 48))
-        let onLeft = store.buttonSpot.side == .trailing
-        let x = onLeft ? button.frame.minX - 10 - size.width : button.frame.maxX + 10
-        offer.frame = CGRect(x: x, y: button.center.y - size.height / 2, width: size.width, height: size.height)
+        let safe = view.safeAreaInsets
+        let minX = safe.left + 8, maxX = view.bounds.width - safe.right - 8
+        let minY = safe.top + 8, maxY = view.bounds.height - safe.bottom - 8
+        guard maxX > minX, maxY > minY else { return }
+        var size = offer.sizeThatFits(CGSize(width: maxX - minX, height: maxY - minY))
+        size.width = min(size.width, maxX - minX)
+        size.height = min(size.height, maxY - minY)
+        let towardsLeft = store.buttonSpot.side == .trailing
+        let room = towardsLeft ? button.frame.minX - 10 - minX : maxX - (button.frame.maxX + 10)
+        var origin: CGPoint
+        if size.width <= room {
+            origin = CGPoint(x: towardsLeft ? button.frame.minX - 10 - size.width : button.frame.maxX + 10,
+                             y: button.center.y - size.height / 2)
+        } else {
+            origin = CGPoint(x: button.center.x - size.width / 2, y: button.frame.minY - 10 - size.height)
+            if origin.y < minY { origin.y = button.frame.maxY + 10 }
+        }
+        origin.x = min(max(origin.x, minX), maxX - size.width)
+        origin.y = min(max(origin.y, minY), maxY - size.height)
+        offer.frame = CGRect(origin: origin, size: size)
     }
 
     @objc private func drag(_ pan: UIPanGestureRecognizer) {
@@ -346,10 +394,26 @@ final class TestingOverlayController: UIViewController, UIAdaptivePresentationCo
         offer.isHidden = false
         offer.alpha = 0
         UIView.animate(withDuration: 0.25) { self.offer.alpha = 1 }
-        UIAccessibility.post(notification: .announcement, argument: "Add this screen to a testing note?")
+        let assisted = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+        if assisted {
+            // VoiceOver goes to the offer (it is in another window, so swiping wouldn't reach it in time).
+            UIAccessibility.post(notification: .layoutChanged, argument: offer)
+        }
+        armOfferTimer(seconds: assisted ? 30 : 6)
+    }
+
+    /// Hides the offer after `seconds` – later while VoiceOver is on it.
+    private func armOfferTimer(seconds: TimeInterval) {
         offerTimer?.invalidate()
-        offerTimer = Timer.scheduledTimer(withTimeInterval: 6, repeats: false) { [weak self] _ in
-            MainActor.assumeIsolated { self?.hideOffer() }
+        offerTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.offer.accessibilityElementIsFocused() {
+                    self.armOfferTimer(seconds: 10)
+                } else {
+                    self.hideOffer()
+                }
+            }
         }
     }
 
@@ -363,14 +427,17 @@ final class TestingOverlayController: UIViewController, UIAdaptivePresentationCo
     // MARK: Following the app's window
 
     // A full-screen window above the app's own can take over the status bar, the home indicator and
-    // the rotation. This one hands them back: it answers with what the app's window shows now and,
-    // while it is on screen, checks twice a second whether that changed (live mode's full screen).
+    // the rotation. This one hands them back: it answers with what the app's window shows now, takes
+    // George's light or dark look (Settings → Appearance sets it on the app's window only) and, while it
+    // is on screen, checks twice a second whether that changed (live mode's full screen) – and right
+    // after a rotation.
 
     private struct SystemLook: Equatable {
         var style: UIStatusBarStyle
         var hidden: Bool
         var homeIndicatorHidden: Bool
         var orientations: UIInterfaceOrientationMask
+        var appearance: UIUserInterfaceStyle
     }
 
     private var lastLook: SystemLook?
@@ -396,20 +463,37 @@ final class TestingOverlayController: UIViewController, UIAdaptivePresentationCo
     }
 
     private var appLook: SystemLook {
-        let root = overlay?.mainWindow?.rootViewController
+        let appWindow = overlay?.mainWindow
+        let root = appWindow?.rootViewController
+        let appearance = appWindow?.traitCollection.userInterfaceStyle ?? .unspecified
+        let styleSource = appController { $0.childForStatusBarStyle }
+        var style = styleSource?.preferredStatusBarStyle ?? .default
+        if style == .default {
+            // `.default` would be read with this window's look, not the app's: say it outright.
+            let dark = (styleSource?.traitCollection.userInterfaceStyle ?? appearance) == .dark
+            style = dark ? .lightContent : .darkContent
+        }
         return SystemLook(
-            style: appController { $0.childForStatusBarStyle }?.preferredStatusBarStyle ?? .default,
+            style: style,
             hidden: appController { $0.childForStatusBarHidden }?.prefersStatusBarHidden ?? false,
             homeIndicatorHidden: appController { $0.childForHomeIndicatorAutoHidden }?.prefersHomeIndicatorAutoHidden ?? false,
-            orientations: root?.supportedInterfaceOrientations ?? .all)
+            orientations: root?.supportedInterfaceOrientations ?? .all,
+            appearance: appearance)
     }
 
-    override var preferredStatusBarStyle: UIStatusBarStyle { lastLook?.style ?? appLook.style }
-    override var prefersStatusBarHidden: Bool { presentedViewController == nil ? (lastLook?.hidden ?? appLook.hidden) : false }
-    override var prefersHomeIndicatorAutoHidden: Bool { lastLook?.homeIndicatorHidden ?? appLook.homeIndicatorHidden }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { lastLook?.orientations ?? appLook.orientations }
+    // Read fresh each time UIKit asks (a rotation asks at once); `lastLook` only notices changes.
+    override var preferredStatusBarStyle: UIStatusBarStyle { appLook.style }
+    override var prefersStatusBarHidden: Bool { presentedViewController == nil ? appLook.hidden : false }
+    override var prefersHomeIndicatorAutoHidden: Bool { appLook.homeIndicatorHidden }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { appLook.orientations }
 
-    /// On while the window is on screen.
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: { [weak self] _ in self?.syncLook() },
+                            completion: { [weak self] _ in self?.syncLook() })
+    }
+
+    /// On while the window is on screen and its scene isn't in the background.
     func followApp(_ on: Bool) {
         guard on else {
             lookTimer?.invalidate()
@@ -429,11 +513,14 @@ final class TestingOverlayController: UIViewController, UIAdaptivePresentationCo
     private func syncLook() {
         let look = appLook
         guard look != lastLook else { return }
-        let orientationsChanged = look.orientations != lastLook?.orientations
+        let previous = lastLook
         lastLook = look
+        if let window = view.window, window.overrideUserInterfaceStyle != look.appearance {
+            window.overrideUserInterfaceStyle = look.appearance
+        }
         setNeedsStatusBarAppearanceUpdate()
         setNeedsUpdateOfHomeIndicatorAutoHidden()
-        if orientationsChanged { setNeedsUpdateOfSupportedInterfaceOrientations() }
+        if look.orientations != previous?.orientations { setNeedsUpdateOfSupportedInterfaceOrientations() }
     }
 
     // MARK: UIAdaptivePresentationControllerDelegate
