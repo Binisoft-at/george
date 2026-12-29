@@ -616,6 +616,15 @@ final class Router {
             showCreate = true
         case "settings":
             showSettings = true
+        case "testing-button", "testing-notes", "testing-note":
+            // The testing button over Today, its notes list, a note being written (made-up notes).
+            show(.today)
+            #if os(iOS)
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1.2))
+                TestingOverlay.front?.showDemo(launch.screen ?? "")
+            }
+            #endif
         case "welcome":
             showWelcome = true
         default:

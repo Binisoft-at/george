@@ -65,6 +65,8 @@ struct GeorgeApp: App {
         let router = Router()
         _router = State(initialValue: router)
         Router.current = router
+        // A testing note's first guess of where it was written (TestFlight builds, docs/TESTING_NOTES.md).
+        TestingNotesStore.shared.placeProvider = { [router, live] in TestingPlace.describe(router: router, live: live) }
         // Siri, Shortcuts, widgets and Live Activity buttons reach the app through here.
         GeorgeIntents.register(store: store, live: live)
         // The watch link and the running workout come up at launch, not with the window: when iOS
@@ -251,6 +253,19 @@ struct GeorgeApp: App {
         .restorationBehavior(.disabled)
         .commandsRemoved()
 
+        // Testing notes (TestFlight builds): Help → New Testing Note… opens it with the window's screenshot.
+        Window("Testing Notes", id: TestingMacCapture.windowID) {
+            NavigationStack {
+                TestingNotesView()
+            }
+            .frame(minWidth: 460, minHeight: 480)
+            .appearanceFromSettings()
+        }
+        .defaultSize(width: 560, height: 700)
+        .defaultLaunchBehavior(.suppressed)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+
         Settings {
             NavigationStack {
                 SettingsView()
@@ -403,6 +418,11 @@ struct GeorgeCommands: Commands {
         CommandGroup(replacing: .help) {
             MainWindowMenuButton(title: "George Tour", router: router) { router.startTour() }
             MainWindowMenuButton(title: "Welcome & Setup…", router: router) { router.openWelcome() }
+            // TestFlight builds: a note with a screenshot of the window, and the list to send.
+            if TestingNotesStore.shared.offersNotes {
+                Divider()
+                TestingNoteMenuItems()
+            }
         }
     }
 

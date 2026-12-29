@@ -96,6 +96,9 @@ partners.
   against; Thalia and Hera get each workout's minutes, effort, energy and load; George AI can use your
   Nina calories and protein when you switch it on ([docs/THALIA.md](docs/THALIA.md),
   [docs/HEALTH.md](docs/HEALTH.md)).
+- **Testing notes** (TestFlight builds): the ladybug button on every screen writes down a bug or idea
+  with a screenshot; send them all at once as a zip or as text for the chat (Mac: Help → New Testing
+  Note…). They stay on the device until you send them ([docs/TESTING_NOTES.md](docs/TESTING_NOTES.md)).
 - Nothing new on the Apple Watch.
 
 ### New in 1.6
