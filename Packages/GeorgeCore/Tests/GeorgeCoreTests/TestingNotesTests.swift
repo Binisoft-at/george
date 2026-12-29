@@ -40,6 +40,11 @@ final class TestingNotesTests: XCTestCase {
         XCTAssertEqual(read.first?.context.appVersion, "?")
         XCTAssertEqual(read.last, good)
         XCTAssertEqual(TestingNotesFile.decode(Data("nonsense".utf8)), [])
+        // A damaged file is not an empty one (the app then keeps the pictures).
+        XCTAssertNil(TestingNotesFile.decodeIfValid(Data("nonsense".utf8)))
+        XCTAssertNil(TestingNotesFile.decodeIfValid(Data()))
+        XCTAssertEqual(TestingNotesFile.decodeIfValid(Data(#"{"v":1,"notes":[]}"#.utf8)), [])
+        XCTAssertEqual(TestingNotesFile.decodeIfValid(Data(broken.utf8))?.count, 2)
     }
 
     // MARK: The export
@@ -130,6 +135,12 @@ final class TestingNotesTests: XCTestCase {
         XCTAssertFalse(TestingButtonRule.shows(choice: nil, build: .testFlight, onInTestBuilds: false))
         XCTAssertTrue(TestingButtonRule.shows(choice: true, build: .testFlight, onInTestBuilds: false))
         XCTAssertTrue(TestingButtonRule.shows(choice: nil, build: .development, onInTestBuilds: false))
+        // There, the Mac (no switch) has no Help items or Settings row; iPhone and iPad keep the row for the switch.
+        XCTAssertFalse(TestingButtonRule.offersNotes(choice: nil, build: .testFlight, hasNotes: false, onInTestBuilds: false, hasSwitch: false))
+        XCTAssertTrue(TestingButtonRule.offersNotes(choice: nil, build: .testFlight, hasNotes: false, onInTestBuilds: false, hasSwitch: true))
+        XCTAssertTrue(TestingButtonRule.offersNotes(choice: nil, build: .testFlight, hasNotes: true, onInTestBuilds: false, hasSwitch: false))
+        XCTAssertTrue(TestingButtonRule.offersNotes(choice: nil, build: .testFlight, hasNotes: false, hasSwitch: false))
+        XCTAssertTrue(TestingButtonRule.offersNotes(choice: nil, build: .development, hasNotes: false, onInTestBuilds: false, hasSwitch: false))
     }
 
     func testAChoiceLikeTheStandardIsNotRemembered() {

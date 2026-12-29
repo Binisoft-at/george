@@ -34,7 +34,7 @@ final class TestingOverlay {
     /// the one whose app window is the key window, else a scene in front.
     static var front: TestingOverlay? {
         let all = Array(overlays.values)
-        return all.first { $0.mainWindow?.isKeyWindow == true }
+        return all.first { $0.window.isKeyWindow || $0.mainWindow?.isKeyWindow == true }
             ?? all.first { $0.scene?.activationState == .foregroundActive }
             ?? all.first
     }

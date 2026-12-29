@@ -26,14 +26,10 @@ final class TestingNotesStore {
     private(set) var notes: [TestingNote] = []
     /// The kind of build, once StoreKit has said (TestFlight, Xcode or the App Store).
     private(set) var build: TestingButtonRule.Build
-    /// The floating button's switch (Settings → Testing Notes); nil: the standard for this build. Set it
-    /// with `setButton(on:)`.
-    private(set) var buttonChoice: Bool? {
-        didSet {
-            guard !isDemo else { return }
-            if let buttonChoice { defaults.set(buttonChoice, forKey: Self.choiceKey) } else { defaults.removeObject(forKey: Self.choiceKey) }
-        }
-    }
+    /// The floating button's switch (Settings → Testing Notes) for this kind of build; nil: the
+    /// standard. Kept per kind of build, so a TestFlight choice never reaches the App Store build
+    /// installed over it. Set it with `setButton(on:)`.
+    private(set) var buttonChoice: Bool?
     /// Where the button rests (this device).
     var buttonSpot: TestingButtonSpot {
         didSet {
@@ -46,6 +42,9 @@ final class TestingNotesStore {
     /// Mac: a note with the window's screenshot that the Testing Notes window opens (Help → New Testing
     /// Note…), once no other note is open there.
     private(set) var pendingDraft: TestingNote?
+    /// The notes Copy as Text last put on the clipboard and not marked as sent yet (this launch only):
+    /// every list offers "Pasted? Mark … as Sent" for exactly these.
+    private(set) var copiedIDs: Set<UUID> = []
     /// Where in the app the person is, for a new note's place ("Today", "Live workout · Deadlift").
     @ObservationIgnored var placeProvider: () -> String? = { nil }
 
@@ -54,9 +53,14 @@ final class TestingNotesStore {
     /// The last note deleted by a swipe, until Undo or the next delete.
     private(set) var recentlyDeleted: (note: TestingNote, index: Int)?
     @ObservationIgnored private var demoImages: [String: Data] = [:]
-    @ObservationIgnored private var foregroundObserver: NSObjectProtocol?
+    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    /// The pictures of the notes open in an editor (by editor), which nothing may delete meanwhile.
+    @ObservationIgnored private var held: [UUID: Set<String>] = [:]
+    /// notes.json was read (or isn't there yet). Until then nothing is written over it and no picture is
+    /// cleared away – before the first unlock after a restart the file can't be read.
+    @ObservationIgnored private var loaded = false
 
-    private static let choiceKey = "testingNotes.button"
+    private static func choiceKey(_ build: TestingButtonRule.Build) -> String { "testingNotes.button.\(build.rawValue)" }
     private static let spotKey = "testingNotes.spot"
     private static let buildKey = "testingNotes.build"
 
@@ -71,24 +75,61 @@ final class TestingNotesStore {
             loadDemo()
             return
         }
-        buttonChoice = defaults.object(forKey: Self.choiceKey) as? Bool
         buttonSpot = (defaults.data(forKey: Self.spotKey)).flatMap { try? JSONDecoder().decode(TestingButtonSpot.self, from: $0) } ?? .standard
         #if DEBUG || targetEnvironment(simulator)
-        build = .development
+        let kind = TestingButtonRule.Build.development
         #else
         // The App Store until StoreKit says otherwise (a moment after launch), so the App Store build
         // never flashes the button – also when it was installed over a TestFlight build.
-        build = .appStore
+        let kind = TestingButtonRule.Build.appStore
         #endif
-        notes = Self.folder.map { TestingNotesFile.decode((try? Data(contentsOf: $0.appendingPathComponent("notes.json"))) ?? Data()) } ?? []
-        sweepLeftovers()
+        build = kind
+        buttonChoice = defaults.object(forKey: Self.choiceKey(kind)) as? Bool
+        if load() { sweepLeftovers() }
         #if os(iOS)
-        foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification,
-                                                                    object: nil, queue: .main) { [weak self] _ in
+        let center = NotificationCenter.default
+        observers.append(center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil,
+                                            queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.hiddenForNow = false }
-        }
+        })
+        // A launch in the background before the first unlock couldn't read the file: read it now.
+        observers.append(center.addObserver(forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil,
+                                            queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, !self.loaded else { return }
+                if self.load() { self.sweepLeftovers() }
+            }
+        })
         #endif
         Task { await resolveBuild() }
+    }
+
+    /// Reads notes.json, keeping any note already made this launch. True when the file was read cleanly
+    /// or isn't there yet (only then may leftovers be cleared). A file that isn't a notes file is moved
+    /// aside, never overwritten; its pictures stay.
+    @discardableResult
+    private func load() -> Bool {
+        guard let url = Self.notesURL else { return false }
+        let data: Data
+        do {
+            data = try Data(contentsOf: url)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            loaded = true
+            return true
+        } catch {
+            AppLog.error("Testing notes not read yet: \(error.localizedDescription)", category: "testing")
+            return false
+        }
+        loaded = true
+        guard let read = TestingNotesFile.decodeIfValid(data) else {
+            let aside = url.deletingLastPathComponent().appendingPathComponent("notes-unreadable-\(Int(Date().timeIntervalSince1970)).json")
+            try? FileManager.default.moveItem(at: url, to: aside)
+            AppLog.error("Testing notes file unreadable, kept as \(aside.lastPathComponent)", category: "testing")
+            return false
+        }
+        let known = Set(read.map(\.id))
+        notes = (read + notes.filter { !known.contains($0.id) }).sorted { $0.createdAt < $1.createdAt }
+        return true
     }
 
     // MARK: State
@@ -103,16 +144,25 @@ final class TestingNotesStore {
         TestingButtonRule.shows(choice: buttonChoice, build: build, onInTestBuilds: Self.onInTestBuilds)
     }
 
-    /// Switch the button on or off. A choice like the standard isn't kept, so it never carries over
-    /// into the App Store build.
+    /// Switch the button on or off, for this kind of build. A choice like the standard isn't kept.
     func setButton(on: Bool) {
-        buttonChoice = TestingButtonRule.choice(for: on, build: build, onInTestBuilds: Self.onInTestBuilds)
+        let choice = TestingButtonRule.choice(for: on, build: build, onInTestBuilds: Self.onInTestBuilds)
+        buttonChoice = choice
+        if !isDemo {
+            if let choice { defaults.set(choice, forKey: Self.choiceKey(build)) } else { defaults.removeObject(forKey: Self.choiceKey(build)) }
+        }
         if on { hiddenForNow = false }
     }
 
-    /// Settings → Testing Notes is there.
+    /// Settings → Testing Notes is there (and on the Mac the Help items, the only way in there).
     var offersNotes: Bool {
-        isDemo || TestingButtonRule.offersNotes(choice: buttonChoice, build: build, hasNotes: !notes.isEmpty)
+        #if os(iOS)
+        let hasSwitch = true
+        #else
+        let hasSwitch = false
+        #endif
+        return isDemo || TestingButtonRule.offersNotes(choice: buttonChoice, build: build, hasNotes: !notes.isEmpty,
+                                                      onInTestBuilds: Self.onInTestBuilds, hasSwitch: hasSwitch)
     }
 
     var unsent: [TestingNote] { notes.filter { !$0.isSent && $0.hasContent } }
@@ -124,7 +174,7 @@ final class TestingNotesStore {
         #if !(DEBUG || targetEnvironment(simulator))
         guard let result = try? await AppTransaction.shared else {
             if let cached = defaults.string(forKey: Self.buildKey).flatMap(TestingButtonRule.Build.init(rawValue:)) {
-                build = cached
+                use(cached)
             }
             return
         }
@@ -138,9 +188,16 @@ final class TestingNotesStore {
         case .xcode: kind = .development
         default: kind = .appStore
         }
-        build = kind
+        use(kind)
         defaults.set(kind.rawValue, forKey: Self.buildKey)
         #endif
+    }
+
+    /// The kind of build, and the switch's choice for it.
+    private func use(_ kind: TestingButtonRule.Build) {
+        guard kind != build else { return }
+        build = kind
+        buttonChoice = defaults.object(forKey: Self.choiceKey(kind)) as? Bool
     }
 
     // MARK: Notes
@@ -169,8 +226,9 @@ final class TestingNotesStore {
     }
 
     /// Adds or updates a note; an empty one is dropped. A sent note that was changed is to send again.
-    /// A note deleted elsewhere while it was being edited comes back.
-    func save(_ edited: TestingNote) {
+    /// A note deleted elsewhere while it was being edited comes back. `original`: the note as the
+    /// editor opened it.
+    func save(_ edited: TestingNote, original: TestingNote? = nil) {
         var note = edited
         var index = notes.firstIndex { $0.id == note.id }
         if index == nil, let stash = recentlyDeleted, stash.note.id == note.id {
@@ -178,7 +236,7 @@ final class TestingNotesStore {
             notes.insert(stash.note, at: min(stash.index, notes.count))
             index = notes.firstIndex { $0.id == note.id }
         }
-        let old = index.map { notes[$0] }
+        let old = index.map { notes[$0] } ?? original
         if let old, old.isSent, note.differsInContent(from: old) { note.exportedAt = nil }
         if let index {
             if note.hasContent { notes[index] = note } else { notes.remove(at: index) }
@@ -220,6 +278,7 @@ final class TestingNotesStore {
     func deleteSent() {
         let pictures = Set(sent.flatMap(\.images))
         notes.removeAll(where: \.isSent)
+        copiedIDs.formIntersection(notes.map(\.id))
         persist()
         dropUndo()
         purge(pictures)
@@ -231,7 +290,24 @@ final class TestingNotesStore {
         for index in notes.indices where set.contains(notes[index].id) && notes[index].exportedAt == nil {
             notes[index].exportedAt = date
         }
+        copiedIDs.subtract(set)
         persist()
+    }
+
+    /// Copy as Text put these notes on the clipboard.
+    func noteCopied(_ ids: [UUID]) {
+        copiedIDs = Set(ids)
+    }
+
+    // MARK: Editors
+
+    /// An editor opened: its note's pictures (and those it adds) stay until `release`.
+    func hold(_ names: Set<String>, for editor: UUID) {
+        held[editor, default: []].formUnion(names)
+    }
+
+    func release(_ editor: UUID) {
+        held[editor] = nil
     }
 
     // MARK: Pictures
@@ -262,11 +338,12 @@ final class TestingNotesStore {
     }
 
     /// Every picture something still points to: the notes, the deleted note Undo can bring back, the
-    /// Mac's waiting draft. An open editor's pictures are its own until it closes (`purge`).
+    /// Mac's waiting draft, the notes open in an editor.
     private var referencedImages: Set<String> {
         var names = Set(notes.flatMap(\.images))
         if let stash = recentlyDeleted { names.formUnion(stash.note.images) }
         if let pendingDraft { names.formUnion(pendingDraft.images) }
+        for pictures in held.values { names.formUnion(pictures) }
         return names
     }
 
@@ -282,14 +359,17 @@ final class TestingNotesStore {
         }
     }
 
-    /// At launch: pictures no note points to (an editor open when George was closed) and zips of earlier
-    /// exports in the temporary folder.
+    /// Once notes.json was read cleanly: pictures no note points to that are older than an hour (an
+    /// editor open when George was closed), and zips of earlier exports in the temporary folder.
     private func sweepLeftovers() {
+        let fm = FileManager.default
         if let folder = Self.imagesFolder,
-           let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path) {
-            let keep = Set(notes.flatMap(\.images))
-            for file in files where !keep.contains(file) {
-                try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+           let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) {
+            let keep = referencedImages
+            let cutoff = Date().addingTimeInterval(-3600)
+            for file in files where !keep.contains(file.lastPathComponent) {
+                let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantFuture
+                if modified < cutoff { try? fm.removeItem(at: file) }
             }
         }
         removeExportFiles()
@@ -347,11 +427,18 @@ final class TestingNotesStore {
     }()
 
     private static var imagesFolder: URL? { folder?.appendingPathComponent("images", isDirectory: true) }
+    private static var notesURL: URL? { folder?.appendingPathComponent("notes.json") }
 
+    /// Writes notes.json – never over a file that couldn't be read yet (it is read first).
     private func persist() {
-        guard !isDemo, let folder = Self.folder else { return }
+        guard !isDemo, let url = Self.notesURL else { return }
+        if !loaded { load() }
+        guard loaded else {
+            AppLog.error("Testing notes not saved: the file can't be read yet", category: "testing")
+            return
+        }
         do {
-            try TestingNotesFile.encode(notes).write(to: folder.appendingPathComponent("notes.json"), options: .atomic)
+            try TestingNotesFile.encode(notes).write(to: url, options: .atomic)
         } catch {
             AppLog.error("Testing notes not saved: \(error.localizedDescription)", category: "testing")
         }

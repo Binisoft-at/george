@@ -150,9 +150,15 @@ public enum TestingNotesFile {
 
     /// The notes in the file; none for a file that isn't one.
     public static func decode(_ data: Data) -> [TestingNote] {
+        decodeIfValid(data) ?? []
+    }
+
+    /// The notes, or nil when this isn't a notes file at all – so a damaged file is never taken for an
+    /// empty one (whose pictures could then be cleared away).
+    public static func decodeIfValid(_ data: Data) -> [TestingNote]? {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode(LossyEnvelope.self, from: data))?.notes ?? []
+        return (try? decoder.decode(LossyEnvelope.self, from: data))?.notes
     }
 }
 
@@ -177,15 +183,24 @@ public enum TestingButtonRule {
         }
     }
 
-    /// What to remember when the switch is set to `on`: nothing when that is the standard, so a choice
-    /// made in TestFlight never turns the button on in the App Store build installed over it.
+    /// What to remember when the switch is set to `on`: nothing when that is the standard. The app keeps
+    /// the choice per kind of build, so one made in TestFlight never reaches the App Store build
+    /// installed over it.
     public static func choice(for on: Bool, build: Build, onInTestBuilds: Bool = true) -> Bool? {
         on == standard(build: build, onInTestBuilds: onInTestBuilds) ? nil : on
     }
 
-    /// Settings → Testing Notes is there in test builds, or once the button was switched on.
-    public static func offersNotes(choice: Bool?, build: Build, hasNotes: Bool) -> Bool {
-        build != .appStore || choice == true || hasNotes
+    /// Settings → Testing Notes (and the Mac's Help items) are there: with notes or the button switched
+    /// on; otherwise in Xcode builds, and in TestFlight when the button is on there by standard or the
+    /// platform has the switch to turn it on (`hasSwitch`: iPhone and iPad).
+    public static func offersNotes(choice: Bool?, build: Build, hasNotes: Bool, onInTestBuilds: Bool = true,
+                                   hasSwitch: Bool = true) -> Bool {
+        if choice == true || hasNotes { return true }
+        switch build {
+        case .development: return true
+        case .testFlight: return onInTestBuilds || hasSwitch
+        case .appStore: return false
+        }
     }
 }
 

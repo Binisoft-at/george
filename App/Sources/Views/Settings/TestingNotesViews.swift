@@ -21,13 +21,10 @@ struct TestingNotesView: View {
     var receivesMenuNotes = false
 
     private var store: TestingNotesStore { .shared }
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var editing: EditedNote?
     @State private var shareURL: URL?
     @State private var shareIDs: [UUID] = []
     @State private var copied = false
-    /// The notes Copy as Text put on the clipboard, until they are marked as sent.
-    @State private var copiedIDs: [UUID] = []
     @State private var exportFailed = false
     @State private var confirmDeleteSent = false
     #if os(macOS)
@@ -39,10 +36,14 @@ struct TestingNotesView: View {
             #if os(iOS)
             if showsButtonSwitch {
                 Section {
-                    Toggle(isOn: Binding(
-                        get: { store.buttonIsOn && !store.hiddenForNow },
-                        set: { store.setButton(on: $0) })) {
+                    Toggle(isOn: Binding(get: { store.buttonIsOn }, set: { store.setButton(on: $0) })) {
                         Label("Testing Button", systemImage: "ladybug")
+                    }
+                    if store.buttonIsOn && store.hiddenForNow {
+                        // Hide for Now: on, but out of sight until George comes back to the front.
+                        LabeledContent("Hidden for now") {
+                            Button("Show Again") { store.hiddenForNow = false }
+                        }
                     }
                 } footer: {
                     Text("A small button on every screen: tap it for a note with a screenshot, hold it for more, drag it to the other edge.")
@@ -135,6 +136,9 @@ struct TestingNotesView: View {
         #if os(macOS)
         return "Help → New Testing Note… (⌃⌘T) writes down what you notice, with a screenshot of the window. Send them all from here when you're done."
         #else
+        if !store.buttonIsOn {
+            return "Switch on the Testing Button for notes with a screenshot of the screen you're on – or write one with New Note. Send them all from here when you're done."
+        }
         return "Tap the ladybug button for a note with a screenshot of the screen you're on – or hold it for more. Send them all from here when you're done."
         #endif
     }
@@ -155,33 +159,18 @@ struct TestingNotesView: View {
                         .font(.subheadline)
                         .foregroundStyle(Ink.secondary)
                 }
-                // Side by side; one above the other at the large text sizes.
-                let layout = dynamicTypeSize.isAccessibilitySize
-                    ? AnyLayout(VStackLayout(spacing: Space.xs)) : AnyLayout(HStackLayout(spacing: Space.xs))
-                layout {
-                    Button {
-                        export(includeSent: unsent.isEmpty)
-                    } label: {
-                        Label(unsent.isEmpty ? "Send All Again" : "Send as File", systemImage: "square.and.arrow.up")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SecondaryButtonStyle(shape: .rounded, prominent: true))
-                    Button {
-                        copyText(includeSent: unsent.isEmpty)
-                    } label: {
-                        Label(copied ? "Copied" : "Copy as Text", systemImage: copied ? "checkmark" : "doc.on.doc")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(SecondaryButtonStyle(shape: .rounded))
+                // Side by side while both labels fit, else one above the other.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.xs) { sendButton(all: unsent.isEmpty); copyButton(all: unsent.isEmpty) }
+                    VStack(spacing: Space.xs) { sendButton(all: unsent.isEmpty); copyButton(all: unsent.isEmpty) }
                 }
             }
             .padding(.vertical, Space.xxs)
-            let copiedUnsent = unsent.filter { copiedIDs.contains($0.id) }
+            let copiedUnsent = unsent.filter { store.copiedIDs.contains($0.id) }
             if !copiedUnsent.isEmpty {
                 // Copy as Text can't know whether the words were pasted: one tap once they were.
                 Button(copiedUnsent.count == 1 ? "Pasted? Mark the Copied Note as Sent" : "Pasted? Mark the \(copiedUnsent.count) Copied as Sent") {
                     store.markSent(copiedUnsent.map(\.id))
-                    copiedIDs = []
                 }
             } else if !unsent.isEmpty {
                 Button("Mark All as Sent") { store.markSent(unsent.map(\.id)) }
@@ -193,11 +182,31 @@ struct TestingNotesView: View {
 
     private var sendFooter: String {
         #if os(macOS)
-        let file = "Send as File saves one zip with NOTES.md and the screenshots – drag it into the Claude chat."
+        let file = "Send as File saves one zip with NOTES.md and the screenshots, to attach to a message or drag into a chat."
         #else
-        let file = "Send as File makes one zip with NOTES.md and the screenshots – save it to Files and attach it in the Claude chat, or send it by Mail or Messages."
+        let file = "Send as File makes one zip with NOTES.md and the screenshots – save it to Files and attach it to a chat, or send it by Mail or Messages."
         #endif
-        return file + " Copy as Text is the words alone, to paste into the chat. Screenshots show what was on the screen, Health values too – look at them before you send. Notes stay on this device until you send them."
+        return file + " Copy as Text is the words alone, to paste. Screenshots show what was on the screen, Health values too – look at them before you send. Notes stay on this device until you send them."
+    }
+
+    private func sendButton(all: Bool) -> some View {
+        Button {
+            export(includeSent: all)
+        } label: {
+            Label(all ? "Send All Again" : "Send as File", systemImage: "square.and.arrow.up")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(SecondaryButtonStyle(shape: .rounded, prominent: true))
+    }
+
+    private func copyButton(all: Bool) -> some View {
+        Button {
+            copyText(includeSent: all)
+        } label: {
+            Label(copied ? "Copied" : "Copy as Text", systemImage: copied ? "checkmark" : "doc.on.doc")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(SecondaryButtonStyle(shape: .rounded))
     }
 
     private func export(includeSent: Bool) {
@@ -223,7 +232,7 @@ struct TestingNotesView: View {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(package.text, forType: .string)
         #endif
-        copiedIDs = package.notes.map(\.id)
+        store.noteCopied(package.notes.map(\.id))
         copied = true
         Task {
             try? await Task.sleep(for: .seconds(2))
@@ -480,6 +489,7 @@ struct TestingNoteSheet: View {
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     if let data = try? Data(contentsOf: url), let name = store.storeImage(data) {
                         session.created.insert(name)
+                        store.hold([name], for: session.id)
                         note.images.append(name)
                     }
                 }
@@ -495,6 +505,7 @@ struct TestingNoteSheet: View {
         .frame(minWidth: 460, minHeight: 520)
         #endif
         .onAppear {
+            store.hold(Set(original.images), for: session.id)
             if isNew { textFocused = true }
         }
         .onDisappear {
@@ -533,6 +544,7 @@ struct TestingNoteSheet: View {
                 guard !session.finished, !Task.isCancelled else { return }
                 if let data, let name = store.storeImage(data) {
                     session.created.insert(name)
+                    store.hold([name], for: session.id)
                     note.images.append(name)
                 }
             }
@@ -550,7 +562,8 @@ struct TestingNoteSheet: View {
         guard !session.finished else { return }
         session.finished = true
         session.tasks.forEach { $0.cancel() }
-        if saving { store.save(note) }
+        if saving { store.save(note, original: original) }
+        store.release(session.id)
         store.purge(session.created.union(original.images).union(note.images))
     }
 }
@@ -559,6 +572,7 @@ struct TestingNoteSheet: View {
 @MainActor
 @Observable
 final class TestingEditSession {
+    let id = UUID()
     var loading = 0
     @ObservationIgnored var finished = false
     @ObservationIgnored var created: Set<String> = []
