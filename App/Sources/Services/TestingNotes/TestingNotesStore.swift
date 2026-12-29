@@ -124,14 +124,14 @@ final class TestingNotesStore {
             loaded = true
             return true
         } catch {
-            AppLog.error("Testing notes not read yet: \(error.localizedDescription)", category: "testing")
+            AppLog.error("Testing notes not read yet: \(Self.code(error))", category: "testing")
             return false
         }
         loaded = true
         guard let read = TestingNotesFile.decodeIfValid(data) else {
             let aside = url.deletingLastPathComponent().appendingPathComponent("notes-unreadable-\(Int(Date().timeIntervalSince1970)).json")
             try? FileManager.default.moveItem(at: url, to: aside)
-            AppLog.error("Testing notes file unreadable, kept as \(aside.lastPathComponent)", category: "testing")
+            AppLog.error("Testing notes file unreadable, kept aside", category: "testing")
             return false
         }
         let known = Set(read.map(\.id))
@@ -356,7 +356,7 @@ final class TestingNotesStore {
             try jpeg.write(to: folder.appendingPathComponent(name), options: .atomic)
             return name
         } catch {
-            AppLog.error("Testing note picture not saved: \(error.localizedDescription)", category: "testing")
+            AppLog.error("Testing note picture not saved: \(Self.code(error))", category: "testing")
             return nil
         }
     }
@@ -453,7 +453,7 @@ final class TestingNotesStore {
             values.isExcludedFromBackup = true
             try url.setResourceValues(values)
         } catch {
-            AppLog.error("Testing notes folder: \(error.localizedDescription)", category: "testing")
+            AppLog.error("Testing notes folder: \(Self.code(error))", category: "testing")
         }
         return url
     }()
@@ -472,7 +472,7 @@ final class TestingNotesStore {
         do {
             try TestingNotesFile.encode(notes).write(to: url, options: .atomic)
         } catch {
-            AppLog.error("Testing notes not saved: \(error.localizedDescription)", category: "testing")
+            AppLog.error("Testing notes not saved: \(Self.code(error))", category: "testing")
         }
     }
 
@@ -620,5 +620,11 @@ final class TestingNotesStore {
         #else
         return nil
         #endif
+    }
+
+    /// An error for the log: its domain and code, never its text (the log can go into a test-notes send).
+    nonisolated static func code(_ error: Error) -> String {
+        let error = error as NSError
+        return "\(error.domain) \(error.code)"
     }
 }

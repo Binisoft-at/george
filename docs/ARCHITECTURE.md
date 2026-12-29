@@ -344,10 +344,11 @@ zone-wide `CKShare`.
 ## Testing notes (2.0)
 
 TestFlight testers' notes with screenshots, collected on the device and sent by hand or, with Send to
-Claude, into a private GitHub inbox pull request the chat watches ([TESTING_NOTES.md](TESTING_NOTES.md)).
+Claude, into the private test-notes repository all Binisoft apps share, with a comment on George's
+inbox pull request the chat watches ([TESTING_NOTES.md](TESTING_NOTES.md)).
 GeorgeCore: `TestingNote`, `TestingNotesFile`, `TestingButtonRule`, `TestingButtonSpot`,
 `TestingNotesExport`, `ZipWriter` (from Nina), `TestingInbox`. App: `TestingInboxSender` (token in the
-Keychain),
+Keychain item the Binisoft apps share),
 `TestingNotesStore` (device-only, `Application Support/TestingNotes`, out of the backup; no SwiftData,
 no CloudKit), `TestingOverlay` (iPhone/iPad: a window above the app's own per window scene, attached by
 `GeorgeSceneDelegate`; only the button takes touches, the status bar and rotation follow the app's
@@ -364,7 +365,7 @@ window), `TestingNotesView`/`TestingNoteSheet`, the Mac's Testing Notes window a
 | | George AI's sharing switches, "Show token use", "Share with Hera" | UserDefaults |
 | | Partner sync cache, mutes, standings, notices shown | `Application Support/George/Partners`, not in backups; UserDefaults |
 | | Testing notes and their screenshots (TestFlight) | `Application Support/TestingNotes`, not in backups |
-| | Send to Claude: the inbox address and GitHub token | George's Keychain (synchronizable, iCloud Keychain) |
+| | Send to Claude: the test-notes repository and GitHub token | The Keychain item all Binisoft apps share (`at.binisoft.test-notes`, synchronizable) |
 | **Synced** (the person's own iCloud, George's private database) | Typed body values and sex, "Include body measurements"; George AI's reply language, cues, review switch and memory notes; the partner profile and sharing choices | `SettingsExtras` in `SyncedSettings.extrasData` |
 | | Saved tutorials; coach rules from George AI | `UserExercise.instructions`; the Smart Trainer's settings |
 | | The Anthropic key | iCloud Keychain, shared keychain group of the Binisoft apps |

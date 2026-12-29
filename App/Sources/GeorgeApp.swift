@@ -133,6 +133,7 @@ struct GeorgeApp: App {
         // A circle's notification tapped: Partners.
         NotificationDelegate.shared.onOpenPartners = { [router] in router.showPartners() }
         AppLog.info("Launch \(AppVersion.main.display), storage: \(opened.mode.title)", category: "app")
+        TestingInboxSender.shared.storageMode = opened.mode
     }
 
     var body: some Scene {

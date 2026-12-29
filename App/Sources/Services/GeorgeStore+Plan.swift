@@ -218,7 +218,7 @@ extension GeorgeStore {
         )
         context.insert(session)
         save()
-        AppLog.info("Activity logged (\(kind.rawValue), \(minutes) min)", category: "store")
+        AppLog.info("Activity logged", category: "store")
         return session
     }
 

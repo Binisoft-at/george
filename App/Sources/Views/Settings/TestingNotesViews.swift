@@ -147,8 +147,8 @@ struct TestingNotesView: View {
             // The result arrives seconds after the tap: VoiceOver hears it too.
             guard announcesResult else { return }
             switch state {
-            case .sent(let count, _):
-                AccessibilityNotification.Announcement(sentText(count)).post()
+            case .sent(let count, _, let reachedChat):
+                AccessibilityNotification.Announcement(sentText(count, reachedChat: reachedChat)).post()
                 announcesResult = false
             case .failed(let reason):
                 AccessibilityNotification.Announcement(reason).post()
@@ -165,13 +165,13 @@ struct TestingNotesView: View {
                 TestingInboxSetupView()
             } label: {
                 LabeledContent {
-                    Text(sender.address?.display ?? "Not Set Up")
+                    Text(sender.repository == nil ? "Not Connected" : "Connected")
                 } label: {
                     Label("Send to Claude", systemImage: "paperplane")
                 }
             }
         } footer: {
-            Text("For George's developer: notes go straight into the chat that builds George, through a private GitHub repository. Testers send them with Send as File.")
+            Text("For George's developer: notes go straight into the chat that builds George, through the private test-notes repository all Binisoft apps share. Testers send them with Send as File.")
         }
     }
 
@@ -202,7 +202,7 @@ struct TestingNotesView: View {
                         .font(.subheadline)
                         .foregroundStyle(Ink.secondary)
                 }
-                if sender.address != nil {
+                if sender.repository != nil {
                     claudeButton(all: unsent.isEmpty)
                 }
                 claudeStatus
@@ -233,7 +233,7 @@ struct TestingNotesView: View {
         #else
         let file = "Send as File makes one zip with NOTES.md and the screenshots – save it to Files and attach it to a chat, or send it by Mail or Messages."
         #endif
-        let claude = sender.address == nil ? "" : "Send to Claude puts the notes and screenshots into the inbox on GitHub, where the chat reads them. "
+        let claude = sender.repository == nil ? "" : "Send to Claude puts the notes, screenshots and George's log into the private test-notes repository on GitHub, where the chat reads them. "
         return claude + file + " Copy as Text is the words alone, to paste. Screenshots show what was on the screen, Health values too – look at them before you send. Notes stay on this device until you send them."
     }
 
@@ -269,18 +269,18 @@ struct TestingNotesView: View {
         switch sender.state {
         case .idle, .sending:
             EmptyView()
-        case .sent(let count, let url):
+        case .sent(let count, let url, let reachedChat):
             HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(Tone.accent)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(sentText(count))
+                    Text(sentText(count, reachedChat: reachedChat))
                         .foregroundStyle(Ink.primary)
                         .fixedSize(horizontal: false, vertical: true)
                     if let url {
                         Link(destination: url) {
-                            Text("Open on GitHub")
+                            Text(reachedChat ? "Open on GitHub" : "Open the Folder on GitHub")
                         }
                         .buttonStyle(.borderless)
                     }
@@ -300,8 +300,13 @@ struct TestingNotesView: View {
         }
     }
 
-    private func sentText(_ count: Int) -> String {
-        count == 1 ? "Sent – the note is in the chat." : "Sent – the \(count) notes are in the chat."
+    private func sentText(_ count: Int, reachedChat: Bool) -> String {
+        let notes = count == 1 ? "the note is" : "the \(count) notes are"
+        if reachedChat { return "Sent – \(notes) in the chat." }
+        // No inbox pull request open yet: the commit is there, the chat doesn't get a message.
+        let saved = count == 1 ? "The note is saved" : "The \(count) notes are saved"
+        let stays = count == 1 ? "It stays" : "They stay"
+        return "\(saved) in the test-notes repository, but the George chat doesn't watch it yet – tell it in the chat. \(stays) to send, so a later send reaches the chat."
     }
 
     private func sendButton(all: Bool) -> some View {
@@ -315,7 +320,7 @@ struct TestingNotesView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(SecondaryButtonStyle(shape: .rounded, prominent: sender.address == nil))
+        .buttonStyle(SecondaryButtonStyle(shape: .rounded, prominent: sender.repository == nil))
     }
 
     private func copyButton(all: Bool) -> some View {
@@ -341,7 +346,7 @@ struct TestingNotesView: View {
             exportDocument = ZipDocument(data: try store.zipData(for: package), fileName: package.fileName)
             #endif
         } catch {
-            AppLog.error("Testing notes zip: \(error.localizedDescription)", category: "testing")
+            AppLog.error("Testing notes zip: \(TestingNotesStore.code(error))", category: "testing")
             exportFailed = true
         }
     }
@@ -799,69 +804,63 @@ struct ZipDocument: FileDocument {
 
 // MARK: - Send to Claude
 
-/// Setting up Send to Claude: the inbox pull request's link and a GitHub token for just that
-/// repository, checked with GitHub before they are kept.
+/// Connecting Send to Claude: a GitHub token for the private test-notes repository all Binisoft apps
+/// share, checked with GitHub before it is kept (for every Binisoft app at once).
 struct TestingInboxSetupView: View {
     private var sender: TestingInboxSender { .shared }
-    @State private var link = ""
     @State private var token = ""
     @State private var checking = false
     @State private var problem: String?
     @State private var replacing = false
-    @State private var confirmRemove = false
+    @State private var confirmDisconnect = false
+
+    private var repository: TestingInbox.Repository { sender.repository ?? .standard }
 
     var body: some View {
         GroundedForm {
-            if let address = sender.address, !replacing {
+            if sender.repository != nil, !replacing {
                 Section {
-                    LabeledContent("Inbox", value: address.display)
-                    if let url = address.webURL {
+                    LabeledContent("Repository", value: repository.fullName)
+                    if let url = repository.webURL {
                         Link(destination: url) {
                             Label("Open on GitHub", systemImage: "arrow.up.right.square")
                         }
                     }
                 } footer: {
-                    Text("Send to Claude in Testing Notes puts the notes and their screenshots into this pull request, as one folder and a comment with the words. The chat watches the pull request and reads them like a message.")
+                    Text("Send to Claude in Testing Notes puts the notes, their screenshots and George's log into george/ there, with a comment on George's inbox pull request – the George chat watches it and reads them like a message. The connection is shared by all Binisoft apps.")
                 }
                 Section {
-                    Button("Change Inbox or Token…") {
-                        link = address.webURL?.absoluteString ?? address.display
+                    Button("Change Token…") {
                         token = ""
                         problem = nil
                         replacing = true
                     }
                     .disabled(sender.isSending)
-                    Button("Remove Send to Claude…", role: .destructive) { confirmRemove = true }
+                    Button("Disconnect All Apps…", role: .destructive) { confirmDisconnect = true }
                         .disabled(sender.isSending)
                 } footer: {
-                    Text("Remove takes the token out of the Keychain – here and, through iCloud Keychain, on your other devices. Delete the token on github.com too if you don't need it anymore.")
+                    Text("Disconnecting takes the token out of the Keychain for every Binisoft app – here and, through iCloud Keychain, on your other devices. Delete the token on github.com too if you don't need it anymore.")
                 }
             } else {
                 Section("How It Works") {
-                    step(1, "Ask Claude in the chat for the inbox: a private GitHub repository with one open pull request that the chat watches.")
-                    step(2, "On github.com: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Resource owner: the account or organization that owns the inbox. Expiration: a date (make a new token when it runs out). Repository access: Only select repositories → the inbox. Permissions: Contents and Pull requests, Read and write. If the organization asks to approve the token, approve it in its settings.")
-                    step(3, "Paste the pull request's link and the token below.")
+                    step(1, "Your private repository \(repository.fullName) is the inbox for the test notes of all Binisoft apps. Each app's chat watches its own pull request there.")
+                    step(2, "On github.com: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Resource owner: \(repository.owner). Expiration: a date (make a new token when it runs out). Repository access: Only select repositories → \(repository.name). Permissions: Contents and Pull requests, Read and write. If \(repository.owner) asks to approve the token, approve it in its settings.")
+                    step(3, "Paste the token below (it starts with github_pat_). Connected once, it works in every Binisoft app that uses the shared connection.")
                 }
                 Section {
-                    TextField("github.com/owner/repo/pull/1", text: $link)
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                        #endif
-                    SecureField(replacing ? "Token (empty: keep the current one)" : "Token (github_pat_…)", text: $token)
+                    SecureField("Token (github_pat_…)", text: $token)
                         .autocorrectionDisabled()
                         #if os(iOS)
                         .textInputAutocapitalization(.never)
                         #endif
                 } header: {
-                    Text("Inbox and Token")
+                    Text("Token for \(repository.fullName)")
                 } footer: {
                     if let problem {
                         Text(problem)
                             .foregroundStyle(Tone.cautionText)
                     } else {
-                        Text("The token stays in this device's Keychain (iCloud Keychain brings it to your other devices) and only goes to GitHub. The inbox must be private.")
+                        Text("The token stays in the Keychain the Binisoft apps share (iCloud Keychain brings it to your other devices) and only goes to GitHub. Nothing is sent while the repository isn't private.")
                     }
                 }
                 Section {
@@ -869,7 +868,7 @@ struct TestingInboxSetupView: View {
                         check()
                     } label: {
                         HStack(spacing: Space.xs) {
-                            Text(checking ? "Checking with GitHub…" : "Check and Save")
+                            Text(checking ? "Checking with GitHub…" : "Check and Connect")
                             if checking {
                                 Spacer(minLength: 0)
                                 ProgressView()
@@ -877,8 +876,7 @@ struct TestingInboxSetupView: View {
                             }
                         }
                     }
-                    .disabled(checking || sender.isSending || link.trimmingCharacters(in: .whitespaces).isEmpty
-                              || (token.isEmpty && !replacing))
+                    .disabled(checking || sender.isSending || token.trimmingCharacters(in: .whitespaces).isEmpty)
                     if replacing {
                         Button("Cancel") {
                             replacing = false
@@ -894,8 +892,10 @@ struct TestingInboxSetupView: View {
         .navigationTitle("Send to Claude")
         .inlineTitle()
         .onAppear { sender.refresh() }
-        .confirmationDialog("Remove Send to Claude from your devices?", isPresented: $confirmRemove, titleVisibility: .visible) {
-            Button("Remove", role: .destructive) { sender.remove() }
+        .confirmationDialog("Disconnect test notes in all Binisoft apps?", isPresented: $confirmDisconnect, titleVisibility: .visible) {
+            Button("Disconnect All Apps", role: .destructive) { sender.disconnect() }
+        } message: {
+            Text("Every Binisoft app that uses this shared connection stops sending test notes too, on all your devices, until it is connected again.")
         }
     }
 
@@ -917,16 +917,15 @@ struct TestingInboxSetupView: View {
         checking = true
         problem = nil
         Task {
-            let reason = await sender.setUp(link: link, token: token)
+            let reason = await sender.connect(token: token)
             problem = reason
             checking = false
             if let reason {
                 AccessibilityNotification.Announcement(reason).post()
             } else {
                 token = ""
-                link = ""
                 replacing = false
-                AccessibilityNotification.Announcement("Send to Claude is set up.").post()
+                AccessibilityNotification.Announcement("Send to Claude is connected.").post()
             }
         }
     }

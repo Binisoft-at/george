@@ -40,9 +40,9 @@ screenshot. A sent note that you change is to send again.
 
 Settings → Testing Notes (or the button's All Notes):
 
-- **Send to Claude** (once set up, below) sends the notes and screenshots straight into the chat that
+- **Send to Claude** (once connected, below) sends the notes and screenshots straight into the chat that
   builds George – one tap. They count as sent once GitHub has them (a note edited while it was on its
-  way stays to send); a failure says why (token, access, a public inbox, GitHub's rate limit, offline …)
+  way stays to send); a failure says why (token, access, a public repository, GitHub's rate limit, offline …)
   and the notes stay to send. iPhone/iPad: a send keeps going for a little while when George is left;
   when that time runs out it stops, and nothing is marked as sent.
 - **Send as File** makes one zip, `George-Testing-<date>-<time>.zip`, with `NOTES.md` and an
@@ -80,8 +80,8 @@ differs from now (another build, device, system version or language).
 
 Notes and screenshots stay on this device: `Application Support/TestingNotes` (`notes.json`,
 `images/`), left out of the device backup, never in iCloud, the exchange with Nina, Hera and Thalia,
-partners or George AI. They leave only when you send them yourself – Send to Claude puts them into
-the owner's private inbox repository on GitHub, nowhere else. Screenshots show what was on
+partners or George AI. They leave only when you send them yourself – Send to Claude puts them (and
+George's log) into the owner's private test-notes repository on GitHub, nowhere else. Screenshots show what was on
 screen – Apple Health values too if they were there – so look at them before you send (the list's
 footer says so too). Photos added from the library are drawn again, so their location and camera
 data stay behind. Pictures no note keeps are deleted – at the latest at a later launch, once they are
@@ -91,50 +91,63 @@ file can't be read; a damaged notes.json is kept aside as `notes-unreadable-….
 ## Send to Claude
 
 An app can't post into a Claude chat directly. The chat can watch a pull request on GitHub, though:
-every comment there reaches it as a message. So Send to Claude puts the notes into a pull request of
-a **private** repository of the owner's – the inbox:
+every comment there reaches it as a message. So Send to Claude uses the test-notes protocol all
+Binisoft apps share (version 1, `README.md` of the owner's **private** repository
+`Binisoft-at/test-notes`):
 
-1. One commit on the inbox pull request's branch: `sends/<date>-<time>-<random>/NOTES.md` and its
-   `images/` (the same files as the zip), made with GitHub's Git Data API (blobs, a tree, a commit,
-   the branch moved – never forced; when another device sent in between, it is built again on top,
-   once).
-2. A comment on the pull request: one line with what came and where, then `NOTES.md`, each screenshot
-   linked to its file in that commit (cut at 60,000 characters, pointing to `NOTES.md`).
+1. GitHub is asked whether the repository is private – before every send. If it isn't, nothing is
+   sent.
+2. One commit on the branch `inbox-george` (made from the default branch when it isn't there yet):
+   `george/<yyyy-MM-dd-HHmmss>/` with `notes.md` (the same text as the zip's), the screenshots in
+   `images/` and `log.txt` (George's log, as Settings → About & Diagnostics → App Log copies it). Made
+   with GitHub's Git Data API – a blob per screenshot, a tree (the two texts in it as they are), a
+   commit, the branch moved, never forced; when another device sent in between, it is built again on
+   top, once.
+3. A comment on the open draft pull request from `inbox-george` ("George: Testnotizen", the George
+   chat watches it; found by `GET /pulls?state=open&head=<owner>:inbox-george`): the first line
+   `<!-- binisoft-test-notes v1 app=george -->`, then the notes' text with each screenshot linked to its
+   file in the commit (every `@` followed by a zero-width space, so nobody is mentioned; 60,000
+   characters at most, then cut with a pointer to `notes.md`), then the folder.
 
-The chat reads the comment as a message and opens the screenshots from the repository.
+The chat reads the comment as a message and opens the screenshots from the repository. While no inbox
+pull request is open, the commit is all: George says the notes are saved there but the chat doesn't
+see them yet, links the folder, and keeps them to send – a later send reaches the chat.
 
-**Setting it up** (Testing Notes → Send to Claude, once – iCloud Keychain brings it to the other
-devices): the chat makes the inbox (a private repository with one open pull request it watches); the
-owner makes a fine-grained token on github.com (Settings → Developer settings → Personal access tokens
-→ Fine-grained tokens → Generate new token: resource owner = the inbox's owner, an expiry date, only
-the inbox repository, **Contents** and **Pull requests** Read and write; an organization may have to
-approve it) and pastes the pull request's link and the token into George. George checks both with
-GitHub before it keeps them: the pull request must be open, its branch in the inbox repository itself,
-and the repository **private** – checked again before every send, so an inbox made public later gets
-nothing more. Change Inbox or Token… replaces them (another pull request, a new token – leave the token empty to
-keep the current one).
+**Connecting** (Testing Notes → Send to Claude, once for all Binisoft apps and – through iCloud
+Keychain – all devices): a fine-grained token on github.com (Settings → Developer settings → Personal
+access tokens → Fine-grained tokens → Generate new token: resource owner Binisoft-at, an expiry date,
+only the test-notes repository, **Contents** and **Pull requests** Read and write; the organization may
+have to approve it), pasted into George. Only fine-grained tokens (`github_pat_…`) are taken – a
+classic token reaches all of the owner's repositories. George checks it with GitHub first (the
+repository readable and private). Change Token… puts in a new one.
 
-**The token** is kept in George's Keychain only (one synchronizable item with the inbox's address;
-never in UserDefaults, a file, a log or the screen) and is sent only to `api.github.com`. Remove Send
-to Claude takes it out of the Keychain everywhere; deleting the token on github.com ends it for good.
-Other TestFlight testers can't send to the owner's chat: they have no token for the inbox.
+**The token** is kept only in the Keychain item the Binisoft apps share: service
+`at.binisoft.test-notes`, account `github`, the shared keychain group (George's own group in unsigned
+builds), synchronizable, readable after the first unlock, value
+`{"repository":"Binisoft-at/test-notes","token":"…"}`; George's own group is read only where the shared
+group can't be used. Never in UserDefaults, a file, a log or on screen,
+and sent only to `api.github.com`. **Disconnect All Apps…** takes it out for every Binisoft app on every
+device (the app says so); deleting the token on github.com ends it for good. George's log only gets
+counts and status codes from this – and since `log.txt` is George's whole log, the lines that went
+along with it (testing-notes errors, a few workout lines) now hold no texts or values either. Other
+TestFlight testers can't send: they have no token.
 
-Not offered in a build for App Review (`onInTestBuilds` false) unless it was set up.
+Not offered in a build for App Review (`onInTestBuilds` false) unless it is connected.
 
 ## Code
 
 - GeorgeCore: `TestingNote` (+`Kind`, `Context`), `TestingNotesFile` (the notes file, a broken note is
   skipped), `TestingButtonRule` (on in TestFlight/Xcode builds unless switched off), `TestingButtonSpot`
   (where the button rests), `TestingNotesExport` (NOTES.md, the text to paste, the zip's picture names
-  and file name), `ZipWriter` and `CRC32` (copied unchanged from Nina), `TestingInbox` (Send to Claude:
-  the inbox link, the comment, the GitHub calls through BinisoftKit's `AITransport`). Tests:
+  and file name), `ZipWriter` and `CRC32` (copied unchanged from Nina), `TestingInbox` (Send to Claude by
+  the test-notes protocol v1: the folder, the comment, the GitHub calls through BinisoftKit's `AITransport`). Tests:
   `TestingNotesTests`, `TestingInboxTests` (a fake GitHub).
 - App: `Services/TestingNotes/TestingNotesStore.swift` (the device-only store, pictures as JPEG at most
   2,000 px, the build kind from StoreKit's `AppTransaction`, demo notes), `TestingOverlay.swift` (iPhone
   and iPad: the button's window, one per window scene from `GeorgeSceneDelegate`; it takes only the
   touches on the button and hands the status bar, home indicator and rotation back to the app's window),
   `TestingNotesApp.swift` (`TestingPlace`, the Help menu items, the Mac window capture),
-  `TestingInboxSender.swift` (Send to Claude: the Keychain item, one send at a time, a little background
+  `TestingInboxSender.swift` (Send to Claude: `TestNotesKeychain`, the shared item; one send at a time, a little background
   time on iPhone/iPad), `Views/Settings/TestingNotesViews.swift` (the list, the editor, the share sheet,
   the Mac file export, the Send to Claude setup).
 - Screens: `-Demo -DemoScreen testing-button | testing-notes | testing-note` (made-up notes, nothing

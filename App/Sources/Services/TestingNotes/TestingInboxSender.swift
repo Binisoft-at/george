@@ -8,9 +8,10 @@ import GeorgeCore
 import UIKit
 #endif
 
-/// Send to Claude (docs/TESTING_NOTES.md): the inbox pull request, the owner's GitHub token, and one
-/// send at a time. The token lives only in this app's Keychain (iCloud Keychain brings it to the
-/// owner's other devices) and is only ever sent to api.github.com. Demo: a made-up inbox, nothing sent.
+/// Send to Claude (docs/TESTING_NOTES.md): the connection to the owner's private test-notes repository
+/// (shared by all Binisoft apps) and one send at a time. The token lives only in the Keychain item all
+/// Binisoft apps share (iCloud Keychain brings it to the owner's other devices) and only ever goes to
+/// api.github.com. Logs hold counts and status codes only. Demo: a made-up connection, nothing sent.
 @MainActor
 @Observable
 final class TestingInboxSender {
@@ -19,13 +20,14 @@ final class TestingInboxSender {
     enum State: Equatable {
         case idle
         case sending
-        /// GitHub has them; the comment's page, when GitHub said.
-        case sent(count: Int, url: URL?)
+        /// GitHub has them. `reachedChat`: the comment is on the inbox pull request the chat watches;
+        /// else only the commit is there and the notes stay to send. `url`: the comment, or the folder.
+        case sent(count: Int, url: URL?, reachedChat: Bool)
         case failed(String)
     }
 
-    /// Where the notes go; nil: Send to Claude isn't set up on this device.
-    private(set) var address: TestingInbox.Address?
+    /// Where the notes go; nil: not connected (in any Binisoft app on this device).
+    private(set) var repository: TestingInbox.Repository?
     private(set) var state: State = .idle
     let isDemo: Bool
     /// GitHub answers in seconds: a short timeout, no cookies, no cache (the token is in the headers).
@@ -41,21 +43,22 @@ final class TestingInboxSender {
         return AIHTTPTransport(session: URLSession(configuration: configuration))
     }()
     @ObservationIgnored private var sending: Task<Void, Never>?
+    /// The storage George opened at launch, for the log's header (as Settings → App Log copies it).
+    @ObservationIgnored var storageMode: StorageMode?
     /// Lists showing the result: it is cleared once the last one closes.
     @ObservationIgnored private var openLists = 0
 
     init(demo: Bool) {
         isDemo = demo
-        address = demo ? TestingInbox.Address(owner: "Binisoft-at", repo: "george-inbox", pull: 1)
-                       : TestingInboxKeychain.read()?.address
+        repository = demo ? .standard : TestNotesKeychain.read()?.repository
     }
 
     var isSending: Bool { state == .sending }
 
-    /// Reads the Keychain again: set up or removed on another device meanwhile.
+    /// Reads the Keychain again: connected or disconnected in another app or on another device meanwhile.
     func refresh() {
         guard !isDemo, !isSending else { return }
-        address = TestingInboxKeychain.read()?.address
+        repository = TestNotesKeychain.read()?.repository
     }
 
     func listAppeared() {
@@ -68,55 +71,58 @@ final class TestingInboxSender {
         if openLists == 0, !isSending { state = .idle }
     }
 
-    /// The Send to Claude row in Testing Notes: in test builds, and wherever it is set up – not in a
-    /// build for App Review (`TestingNotesStore.onInTestBuilds` false) that nobody set up.
-    var isOffered: Bool { isDemo || address != nil || TestingNotesStore.onInTestBuilds }
+    /// The Send to Claude row in Testing Notes: in test builds, and wherever it is connected – not in a
+    /// build for App Review (`TestingNotesStore.onInTestBuilds` false) that nobody connected.
+    var isOffered: Bool { isDemo || repository != nil || TestingNotesStore.onInTestBuilds }
 
-    // MARK: Setting up
+    // MARK: Connecting
 
-    /// Checks the link and the token with GitHub, then keeps them. A reason for the person when it
-    /// didn't work.
-    func setUp(link: String, token: String) async -> String? {
-        guard let address = TestingInbox.Address.parse(link) else {
-            return "That isn't a pull request link. Copy it from the inbox pull request on github.com – it looks like github.com/owner/repo/pull/1."
+    /// Checks the token with GitHub (the repository must be readable and private), then keeps it for
+    /// all Binisoft apps. A reason for the person when it didn't work.
+    func connect(token entered: String) async -> String? {
+        let key = entered.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return "Paste the token." }
+        // Fine-grained tokens only: a classic token reaches all of the owner's repositories.
+        guard key.hasPrefix("github_pat_") else {
+            return "That isn't a fine-grained token (they start with github_pat_). Make one for the test-notes repository only – the steps are above."
         }
-        // Changing only the inbox: an empty field keeps the token already kept (GitHub shows a token once).
-        let entered = token.trimmingCharacters(in: .whitespacesAndNewlines)
-        let key = entered.isEmpty && !isDemo ? (TestingInboxKeychain.read()?.token ?? "") : entered
-        guard !key.isEmpty else { return "Paste the token too." }
+        // A new token for the repository already connected, else the standard one.
+        let target = repository ?? .standard
         guard !isDemo else {
-            self.address = address
+            repository = target
             return nil
         }
         do {
-            try await TestingInbox.check(address, token: key, transport: transport)
+            try await TestingInbox.check(target, token: key, transport: transport)
         } catch TestingInbox.Failure.noAccess {
-            // Setting up, a 404 is mostly a wrong link.
-            return "GitHub doesn't show that pull request to this token. Check the link (the inbox's open pull request), and that the token has access to the inbox repository with Contents and Pull requests set to Read and write."
+            return "GitHub doesn't show \(target.fullName) to this token. Make it with Resource owner \(target.owner) and Repository access: Only select repositories → \(target.name), and approve it if \(target.owner) asks."
+        } catch TestingInbox.Failure.badToken {
+            return "GitHub didn't accept this token. Check that you copied all of it, or make a new one (steps above)."
         } catch let failure as TestingInbox.Failure {
             return failure.message
         } catch {
             return TestingInbox.Failure.offline.message
         }
         do {
-            try TestingInboxKeychain.save(.init(address: address, token: key))
+            try TestNotesKeychain.save(.init(repository: target.fullName, token: key))
         } catch {
-            self.address = TestingInboxKeychain.read()?.address
+            repository = TestNotesKeychain.read()?.repository
             return "The token couldn't be saved in the Keychain. Restart the device and try again."
         }
-        self.address = address
+        repository = target
         if !isSending { state = .idle }
-        AppLog.info("Send to Claude set up: \(address.display)", category: "testing")
+        AppLog.info("Test notes connected", category: "testing")
         return nil
     }
 
-    /// Forgets the inbox and the token here (and, through iCloud Keychain, on the other devices).
-    func remove() {
+    /// Disconnects every Binisoft app (one Keychain item for all of them), here and, through iCloud
+    /// Keychain, on the other devices.
+    func disconnect() {
         guard !isSending else { return }
-        if !isDemo { TestingInboxKeychain.delete() }
-        address = nil
+        if !isDemo { TestNotesKeychain.delete() }
+        repository = nil
         state = .idle
-        AppLog.notice("Send to Claude removed", category: "testing")
+        AppLog.notice("Test notes disconnected (all Binisoft apps)", category: "testing")
     }
 
     // MARK: Sending
@@ -124,44 +130,53 @@ final class TestingInboxSender {
     /// Sends the unsent notes (all of them with `includeSent`) and marks them as sent once GitHub has
     /// them. Keeps going for a while when George goes to the background.
     func send(includeSent: Bool) {
-        guard !isSending, address != nil else { return }
+        guard !isSending, repository != nil else { return }
         let store = TestingNotesStore.shared
         guard let package = store.package(includeSent: includeSent) else { return }
         let sentNotes = package.notes
         if isDemo {
-            state = .sent(count: sentNotes.count, url: address?.webURL)
+            state = .sent(count: sentNotes.count, url: nil, reachedChat: true)
             return
         }
-        // The whole item, fresh: another device may have changed the inbox or the token.
-        guard let setup = TestingInboxKeychain.read() else {
-            state = .failed("Send to Claude isn't set up on this device anymore (the token is gone from the Keychain). Set it up again.")
-            self.address = nil
+        // The whole item, fresh: another app or device may have changed or removed it.
+        guard let item = TestNotesKeychain.read(), let target = item.repository else {
+            state = .failed("Send to Claude isn't connected anymore – it was disconnected in another Binisoft app or on another device. Connect it again.")
+            repository = nil
             return
         }
-        self.address = setup.address
-        let inbox = setup.address
+        repository = target
         var pictures: [String: Data] = [:]
         for picture in package.pictures {
             pictures[picture.path] = store.imageData(picture.file)
         }
+        let log = AppLog.exportText(appName: AppInfo.name, mode: storageMode)
         state = .sending
         let transport = transport
         let task = Task { [weak self] in
             do {
-                let receipt = try await TestingInbox.send(package, pictures: pictures, to: inbox, token: setup.token,
-                                                          transport: transport)
-                // Only the notes as they were sent: one edited meanwhile stays to send.
-                store.markSent(unchanged: sentNotes)
-                self?.state = .sent(count: sentNotes.count, url: receipt.commentURL)
-                AppLog.info("Testing notes sent: \(sentNotes.count) to \(inbox.display), \(receipt.folder)", category: "testing")
+                let receipt = try await TestingInbox.send(package, pictures: pictures, log: log, to: target,
+                                                          token: item.token, transport: transport)
+                if receipt.reachedChat {
+                    // Only the notes as they were sent: one edited meanwhile stays to send.
+                    store.markSent(unchanged: sentNotes)
+                    self?.state = .sent(count: sentNotes.count, url: receipt.commentURL, reachedChat: true)
+                } else {
+                    // No inbox pull request open: the commit is all, the chat gets no message. The notes
+                    // stay to send, so a send once the inbox is open reaches the chat.
+                    let folder = target.webURL?.appending(path: "tree/\(receipt.commit)/\(receipt.folder)")
+                    self?.state = .sent(count: sentNotes.count, url: folder, reachedChat: false)
+                }
+                AppLog.info("Test notes sent: \(sentNotes.count) notes, \(pictures.count) pictures, comment \(receipt.reachedChat ? "yes" : "no")",
+                            category: "testing")
             } catch is CancellationError {
                 self?.state = .failed("Sending stopped when George went to the background. Nothing is marked as sent – try again.")
+                AppLog.notice("Test notes not sent: cancelled", category: "testing")
             } catch let failure as TestingInbox.Failure {
                 self?.state = .failed(failure.message)
-                AppLog.error("Testing notes not sent: \(failure)", category: "testing")
+                AppLog.error("Test notes not sent: \(failure.logCode)", category: "testing")
             } catch {
                 self?.state = .failed(TestingInbox.Failure.offline.message)
-                AppLog.error("Testing notes not sent: \(error.localizedDescription)", category: "testing")
+                AppLog.error("Test notes not sent: other error", category: "testing")
             }
             self?.sending = nil
         }
@@ -200,72 +215,105 @@ private final class BackgroundTime {
 }
 #endif
 
-/// The inbox and the token as one Keychain item of this app (synchronizable: set up once for the
-/// owner's iPhone, iPad and Mac). Never logged, never shown.
-enum TestingInboxKeychain {
-    struct Setup: Codable {
-        var address: TestingInbox.Address
+/// The test-notes connection all Binisoft apps share (README.md of the test-notes repository): one
+/// Keychain item – service `at.binisoft.test-notes`, account `github`, the shared keychain group,
+/// synchronizable, readable after the first unlock – holding `{"repository": …, "token": …}`. Without
+/// the shared group (unsigned builds) George's own group is used. Never logged, never shown.
+enum TestNotesKeychain {
+    struct Item: Codable {
+        var repository: String
         var token: String
     }
 
-    private static let service = "at.binisoft.george.testing-inbox"
-    private static let account = "github"
+    static let service = "at.binisoft.test-notes"
+    static let account = "github"
 
-    static func read() -> Setup? {
-        var query = baseQuery
-        query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
-        guard status == errSecSuccess, let data = result as? Data else {
-            if status != errSecItemNotFound, status != errSecMissingEntitlement {
-                AppLog.warning("Send to Claude: Keychain read failed (\(status))", category: "testing")
+    /// The shared item; George's own group only where the shared group can't be used (so an item left
+    /// there never outlives a disconnect in another app).
+    static func read(identifiers: AppIdentifiers = .main) -> (repository: TestingInbox.Repository?, token: String)? {
+        if let group = identifiers.sharedKeychainGroup {
+            let shared = copy(group: group)
+            guard shared.status == errSecMissingEntitlement else {
+                return shared.item.map { (TestingInbox.Repository($0.repository), $0.token) }
             }
-            return nil
         }
-        return try? JSONDecoder().decode(Setup.self, from: data)
+        return copy(group: nil).item.map { (TestingInbox.Repository($0.repository), $0.token) }
     }
 
     struct SaveError: Error {
         let status: OSStatus
     }
 
-    /// Replaces the item in place (a failed save leaves the old one, here and on the other devices).
-    static func save(_ setup: Setup) throws {
-        let data = try JSONEncoder().encode(setup)
-        var query = baseQuery
-        query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
-        var status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
-        if status == errSecItemNotFound {
-            var attributes = baseQuery
-            attributes[kSecValueData as String] = data
-            attributes[kSecAttrSynchronizable as String] = true
-            attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-            attributes[kSecAttrLabel as String] = "George testing inbox (GitHub token)"
-            status = SecItemAdd(attributes as CFDictionary, nil)
+    /// Replaces the item in place (a failed save leaves the old one, here, in the other apps and on the
+    /// other devices).
+    static func save(_ item: Item, identifiers: AppIdentifiers = .main) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        let data = try encoder.encode(item)
+        if let group = identifiers.sharedKeychainGroup {
+            let status = write(data, group: group)
+            if status == errSecSuccess { return }
+            // Only a build without the shared group falls back to George's own (read() does the same).
+            guard status == errSecMissingEntitlement else {
+                AppLog.error("Test notes: Keychain save failed (\(status))", category: "testing")
+                throw SaveError(status: status)
+            }
+            AppLog.notice("Test notes: shared keychain group unavailable, this app only", category: "testing")
         }
+        let status = write(data, group: nil)
         guard status == errSecSuccess else {
-            AppLog.error("Send to Claude: Keychain save failed (\(status))", category: "testing")
+            AppLog.error("Test notes: Keychain save failed (\(status))", category: "testing")
             throw SaveError(status: status)
         }
     }
 
+    /// Removes the item from every group George can reach – for all Binisoft apps.
     static func delete() {
-        var query = baseQuery
+        var query = baseQuery(group: nil)
         query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
         let status = SecItemDelete(query as CFDictionary)
         if status != errSecSuccess, status != errSecItemNotFound {
-            AppLog.warning("Send to Claude: Keychain delete failed (\(status))", category: "testing")
+            AppLog.warning("Test notes: Keychain delete failed (\(status))", category: "testing")
         }
     }
 
-    private static var baseQuery: [String: Any] {
-        [
+    private static func copy(group: String?) -> (item: Item?, status: OSStatus) {
+        var query = baseQuery(group: group)
+        query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: AnyObject?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        guard status == errSecSuccess, let data = result as? Data else {
+            if status != errSecItemNotFound, status != errSecMissingEntitlement, status != errSecSuccess {
+                AppLog.warning("Test notes: Keychain read failed (\(status))", category: "testing")
+            }
+            return (nil, status)
+        }
+        return ((try? JSONDecoder().decode(Item.self, from: data)), status)
+    }
+
+    private static func write(_ data: Data, group: String?) -> OSStatus {
+        var query = baseQuery(group: group)
+        query[kSecAttrSynchronizable as String] = kSecAttrSynchronizableAny
+        let status = SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        guard status == errSecItemNotFound else { return status }
+        var attributes = baseQuery(group: group)
+        attributes[kSecValueData as String] = data
+        attributes[kSecAttrSynchronizable as String] = true
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        attributes[kSecAttrLabel as String] = "Binisoft test notes (GitHub token)"
+        return SecItemAdd(attributes as CFDictionary, nil)
+    }
+
+    private static func baseQuery(group: String?) -> [String: Any] {
+        var query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecAttrAccount as String: account,
             kSecUseDataProtectionKeychain as String: true,
         ]
+        if let group { query[kSecAttrAccessGroup as String] = group }
+        return query
     }
 }

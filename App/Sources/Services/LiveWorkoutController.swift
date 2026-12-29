@@ -1708,7 +1708,7 @@ final class LiveWorkoutController {
         updateSet(target) { set in
             if set.targetRIR != nil { set.rir = rir } else { set.rpe = EffortPrompt.rpe(forRepsInReserve: rir) }
         }
-        AppLog.info("Effort logged: \(rir) reps in reserve", category: "workout")
+        AppLog.info("Effort logged", category: "workout")
         request.repsInReserve = rir
         Haptics.tap()
         if request.asksFatigue && request.fatigue == nil {
@@ -2103,7 +2103,7 @@ final class LiveWorkoutController {
         // The weight only: the drop set is the lifter's call, George doesn't push it.
         VoiceCoach.shared.say("Down to \(Format.number(unit.fromKilograms(newWeightKg))) \(unit == .kg ? "kilos" : "pounds") for the drop set.",
                               cue: .setUp, context: dropID, priority: .high)
-        AppLog.info("Dropped weight mid-set (\(repsDone) reps done)", category: "workout")
+        AppLog.info("Dropped weight mid-set", category: "workout")
         persist()
     }
 
@@ -2146,7 +2146,7 @@ final class LiveWorkoutController {
         var line = "Off plan: \(item.name)."
         if let planned { line += " Next on plan: \(planned.name)." }
         VoiceCoach.shared.say(line, cue: .offPlan, context: currentSet?.id)
-        AppLog.info("Set done off plan (\(item.name))", category: "workout")
+        AppLog.info("Set done off plan", category: "workout")
         offPlanTask?.cancel()
         offPlanTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 20_000_000_000)
