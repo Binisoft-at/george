@@ -40,6 +40,11 @@ screenshot. A sent note that you change is to send again.
 
 Settings → Testing Notes (or the button's All Notes):
 
+- **Send to Claude** (once set up, below) sends the notes and screenshots straight into the chat that
+  builds George – one tap. They count as sent once GitHub has them (a note edited while it was on its
+  way stays to send); a failure says why (token, access, a public inbox, GitHub's rate limit, offline …)
+  and the notes stay to send. iPhone/iPad: a send keeps going for a little while when George is left;
+  when that time runs out it stops, and nothing is marked as sent.
 - **Send as File** makes one zip, `George-Testing-<date>-<time>.zip`, with `NOTES.md` and an
   `images/` folder. iPhone/iPad: the share sheet – Save to Files, then attach the zip in the Claude chat
   (the paper clip), or send it by Mail or Messages. Mac: save it, then drag it into the chat. When the
@@ -75,31 +80,62 @@ differs from now (another build, device, system version or language).
 
 Notes and screenshots stay on this device: `Application Support/TestingNotes` (`notes.json`,
 `images/`), left out of the device backup, never in iCloud, the exchange with Nina, Hera and Thalia,
-partners or George AI. They leave only when you send them yourself. Screenshots show what was on
+partners or George AI. They leave only when you send them yourself – Send to Claude puts them into
+the owner's private inbox repository on GitHub, nowhere else. Screenshots show what was on
 screen – Apple Health values too if they were there – so look at them before you send (the list's
 footer says so too). Photos added from the library are drawn again, so their location and camera
 data stay behind. Pictures no note keeps are deleted – at the latest at a later launch, once they are
 an hour old, notes.json was read cleanly and no damaged file is kept aside (never before the first unlock after a restart, when the
 file can't be read; a damaged notes.json is kept aside as `notes-unreadable-….json`, never overwritten).
 
-## Automatic delivery – not built
+## Send to Claude
 
-An app can't post into a Claude chat. The one route that would work: George posts the notes as
-comments on a pull request in a **private** GitHub repository that the chat watches. It needs a
-private repository and an access token from the owner, entered in George. Not built until the owner
-says so (owner question).
+An app can't post into a Claude chat directly. The chat can watch a pull request on GitHub, though:
+every comment there reaches it as a message. So Send to Claude puts the notes into a pull request of
+a **private** repository of the owner's – the inbox:
+
+1. One commit on the inbox pull request's branch: `sends/<date>-<time>-<random>/NOTES.md` and its
+   `images/` (the same files as the zip), made with GitHub's Git Data API (blobs, a tree, a commit,
+   the branch moved – never forced; when another device sent in between, it is built again on top,
+   once).
+2. A comment on the pull request: one line with what came and where, then `NOTES.md`, each screenshot
+   linked to its file in that commit (cut at 60,000 characters, pointing to `NOTES.md`).
+
+The chat reads the comment as a message and opens the screenshots from the repository.
+
+**Setting it up** (Testing Notes → Send to Claude, once – iCloud Keychain brings it to the other
+devices): the chat makes the inbox (a private repository with one open pull request it watches); the
+owner makes a fine-grained token on github.com (Settings → Developer settings → Personal access tokens
+→ Fine-grained tokens → Generate new token: resource owner = the inbox's owner, an expiry date, only
+the inbox repository, **Contents** and **Pull requests** Read and write; an organization may have to
+approve it) and pastes the pull request's link and the token into George. George checks both with
+GitHub before it keeps them: the pull request must be open, its branch in the inbox repository itself,
+and the repository **private** – checked again before every send, so an inbox made public later gets
+nothing more. Change Inbox or Token… replaces them (another pull request, a new token – leave the token empty to
+keep the current one).
+
+**The token** is kept in George's Keychain only (one synchronizable item with the inbox's address;
+never in UserDefaults, a file, a log or the screen) and is sent only to `api.github.com`. Remove Send
+to Claude takes it out of the Keychain everywhere; deleting the token on github.com ends it for good.
+Other TestFlight testers can't send to the owner's chat: they have no token for the inbox.
+
+Not offered in a build for App Review (`onInTestBuilds` false) unless it was set up.
 
 ## Code
 
 - GeorgeCore: `TestingNote` (+`Kind`, `Context`), `TestingNotesFile` (the notes file, a broken note is
   skipped), `TestingButtonRule` (on in TestFlight/Xcode builds unless switched off), `TestingButtonSpot`
   (where the button rests), `TestingNotesExport` (NOTES.md, the text to paste, the zip's picture names
-  and file name), `ZipWriter` and `CRC32` (copied unchanged from Nina). Tests: `TestingNotesTests`.
+  and file name), `ZipWriter` and `CRC32` (copied unchanged from Nina), `TestingInbox` (Send to Claude:
+  the inbox link, the comment, the GitHub calls through BinisoftKit's `AITransport`). Tests:
+  `TestingNotesTests`, `TestingInboxTests` (a fake GitHub).
 - App: `Services/TestingNotes/TestingNotesStore.swift` (the device-only store, pictures as JPEG at most
   2,000 px, the build kind from StoreKit's `AppTransaction`, demo notes), `TestingOverlay.swift` (iPhone
   and iPad: the button's window, one per window scene from `GeorgeSceneDelegate`; it takes only the
   touches on the button and hands the status bar, home indicator and rotation back to the app's window),
   `TestingNotesApp.swift` (`TestingPlace`, the Help menu items, the Mac window capture),
-  `Views/Settings/TestingNotesViews.swift` (the list, the editor, the share sheet, the Mac file export).
+  `TestingInboxSender.swift` (Send to Claude: the Keychain item, one send at a time, a little background
+  time on iPhone/iPad), `Views/Settings/TestingNotesViews.swift` (the list, the editor, the share sheet,
+  the Mac file export, the Send to Claude setup).
 - Screens: `-Demo -DemoScreen testing-button | testing-notes | testing-note` (made-up notes, nothing
   read or written).

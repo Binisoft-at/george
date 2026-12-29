@@ -305,6 +305,15 @@ final class TestingNotesStore {
         removeExportFiles()
     }
 
+    /// Send to Claude: marks the notes as sent that are still as they were sent (one edited while it
+    /// was on its way stays to send).
+    func markSent(unchanged sent: [TestingNote], at date: Date = Date()) {
+        let ids = sent.filter { sentNote in
+            notes.first { $0.id == sentNote.id }.map { !$0.differsInContent(from: sentNote) } ?? false
+        }.map(\.id)
+        markSent(ids, at: date)
+    }
+
     func markSent(_ ids: [UUID], at date: Date = Date()) {
         let set = Set(ids)
         for index in notes.indices where set.contains(notes[index].id) && notes[index].exportedAt == nil {

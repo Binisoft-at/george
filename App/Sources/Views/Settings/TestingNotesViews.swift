@@ -21,6 +21,10 @@ struct TestingNotesView: View {
     var receivesMenuNotes = false
 
     private var store: TestingNotesStore { .shared }
+    private var sender: TestingInboxSender { .shared }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// This list started the send in flight: it alone announces the result (several lists can be open).
+    @State private var announcesResult = false
     @State private var editing: EditedNote?
     @State private var shareURL: URL?
     @State private var shareIDs: [UUID] = []
@@ -82,6 +86,10 @@ struct TestingNotesView: View {
                     }
                 }
             }
+
+            if sender.isOffered {
+                inboxSection
+            }
         }
         .formStyle(.grouped)
         .navigationTitle("Testing Notes")
@@ -130,7 +138,41 @@ struct TestingNotesView: View {
             }
         }
         #endif
-        .onDisappear { store.dropUndo() }
+        .onAppear { sender.listAppeared() }
+        .onDisappear {
+            store.dropUndo()
+            sender.listDisappeared()
+        }
+        .onChange(of: sender.state) { _, state in
+            // The result arrives seconds after the tap: VoiceOver hears it too.
+            guard announcesResult else { return }
+            switch state {
+            case .sent(let count, _):
+                AccessibilityNotification.Announcement(sentText(count)).post()
+                announcesResult = false
+            case .failed(let reason):
+                AccessibilityNotification.Announcement(reason).post()
+                announcesResult = false
+            case .idle, .sending:
+                break
+            }
+        }
+    }
+
+    private var inboxSection: some View {
+        Section {
+            NavigationLink {
+                TestingInboxSetupView()
+            } label: {
+                LabeledContent {
+                    Text(sender.address?.display ?? "Not Set Up")
+                } label: {
+                    Label("Send to Claude", systemImage: "paperplane")
+                }
+            }
+        } footer: {
+            Text("For George's developer: notes go straight into the chat that builds George, through a private GitHub repository. Testers send them with Send as File.")
+        }
     }
 
     private var emptyText: String {
@@ -160,6 +202,10 @@ struct TestingNotesView: View {
                         .font(.subheadline)
                         .foregroundStyle(Ink.secondary)
                 }
+                if sender.address != nil {
+                    claudeButton(all: unsent.isEmpty)
+                }
+                claudeStatus
                 // Side by side while both labels fit, else one above the other.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: Space.xs) { sendButton(all: unsent.isEmpty); copyButton(all: unsent.isEmpty) }
@@ -187,7 +233,75 @@ struct TestingNotesView: View {
         #else
         let file = "Send as File makes one zip with NOTES.md and the screenshots – save it to Files and attach it to a chat, or send it by Mail or Messages."
         #endif
-        return file + " Copy as Text is the words alone, to paste. Screenshots show what was on the screen, Health values too – look at them before you send. Notes stay on this device until you send them."
+        let claude = sender.address == nil ? "" : "Send to Claude puts the notes and screenshots into the inbox on GitHub, where the chat reads them. "
+        return claude + file + " Copy as Text is the words alone, to paste. Screenshots show what was on the screen, Health values too – look at them before you send. Notes stay on this device until you send them."
+    }
+
+    private func claudeButton(all: Bool) -> some View {
+        Button {
+            announcesResult = true
+            sender.send(includeSent: all)
+        } label: {
+            HStack(spacing: Space.xs) {
+                if sender.isSending {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Sending…")
+                } else {
+                    Label {
+                        // Two lines at the accessibility sizes rather than cut off.
+                        Text(all ? "Send All to Claude Again" : "Send to Claude")
+                            .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                            .multilineTextAlignment(.center)
+                    } icon: {
+                        Image(systemName: "paperplane.fill")
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(SecondaryButtonStyle(shape: .rounded, prominent: true))
+        .disabled(sender.isSending)
+    }
+
+    @ViewBuilder
+    private var claudeStatus: some View {
+        switch sender.state {
+        case .idle, .sending:
+            EmptyView()
+        case .sent(let count, let url):
+            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Tone.accent)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: Space.xxs) {
+                    Text(sentText(count))
+                        .foregroundStyle(Ink.primary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let url {
+                        Link(destination: url) {
+                            Text("Open on GitHub")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+            .font(.subheadline)
+        case .failed(let reason):
+            HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(Tone.warning)
+                    .accessibilityHidden(true)
+                Text(reason)
+                    .foregroundStyle(Ink.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .font(.subheadline)
+        }
+    }
+
+    private func sentText(_ count: Int) -> String {
+        count == 1 ? "Sent – the note is in the chat." : "Sent – the \(count) notes are in the chat."
     }
 
     private func sendButton(all: Bool) -> some View {
@@ -201,7 +315,7 @@ struct TestingNotesView: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(SecondaryButtonStyle(shape: .rounded, prominent: true))
+        .buttonStyle(SecondaryButtonStyle(shape: .rounded, prominent: sender.address == nil))
     }
 
     private func copyButton(all: Bool) -> some View {
@@ -682,3 +796,138 @@ struct ZipDocument: FileDocument {
     }
 }
 #endif
+
+// MARK: - Send to Claude
+
+/// Setting up Send to Claude: the inbox pull request's link and a GitHub token for just that
+/// repository, checked with GitHub before they are kept.
+struct TestingInboxSetupView: View {
+    private var sender: TestingInboxSender { .shared }
+    @State private var link = ""
+    @State private var token = ""
+    @State private var checking = false
+    @State private var problem: String?
+    @State private var replacing = false
+    @State private var confirmRemove = false
+
+    var body: some View {
+        GroundedForm {
+            if let address = sender.address, !replacing {
+                Section {
+                    LabeledContent("Inbox", value: address.display)
+                    if let url = address.webURL {
+                        Link(destination: url) {
+                            Label("Open on GitHub", systemImage: "arrow.up.right.square")
+                        }
+                    }
+                } footer: {
+                    Text("Send to Claude in Testing Notes puts the notes and their screenshots into this pull request, as one folder and a comment with the words. The chat watches the pull request and reads them like a message.")
+                }
+                Section {
+                    Button("Change Inbox or Token…") {
+                        link = address.webURL?.absoluteString ?? address.display
+                        token = ""
+                        problem = nil
+                        replacing = true
+                    }
+                    .disabled(sender.isSending)
+                    Button("Remove Send to Claude…", role: .destructive) { confirmRemove = true }
+                        .disabled(sender.isSending)
+                } footer: {
+                    Text("Remove takes the token out of the Keychain – here and, through iCloud Keychain, on your other devices. Delete the token on github.com too if you don't need it anymore.")
+                }
+            } else {
+                Section("How It Works") {
+                    step(1, "Ask Claude in the chat for the inbox: a private GitHub repository with one open pull request that the chat watches.")
+                    step(2, "On github.com: Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token. Resource owner: the account or organization that owns the inbox. Expiration: a date (make a new token when it runs out). Repository access: Only select repositories → the inbox. Permissions: Contents and Pull requests, Read and write. If the organization asks to approve the token, approve it in its settings.")
+                    step(3, "Paste the pull request's link and the token below.")
+                }
+                Section {
+                    TextField("github.com/owner/repo/pull/1", text: $link)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        .keyboardType(.URL)
+                        #endif
+                    SecureField(replacing ? "Token (empty: keep the current one)" : "Token (github_pat_…)", text: $token)
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                        .textInputAutocapitalization(.never)
+                        #endif
+                } header: {
+                    Text("Inbox and Token")
+                } footer: {
+                    if let problem {
+                        Text(problem)
+                            .foregroundStyle(Tone.cautionText)
+                    } else {
+                        Text("The token stays in this device's Keychain (iCloud Keychain brings it to your other devices) and only goes to GitHub. The inbox must be private.")
+                    }
+                }
+                Section {
+                    Button {
+                        check()
+                    } label: {
+                        HStack(spacing: Space.xs) {
+                            Text(checking ? "Checking with GitHub…" : "Check and Save")
+                            if checking {
+                                Spacer(minLength: 0)
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                        }
+                    }
+                    .disabled(checking || sender.isSending || link.trimmingCharacters(in: .whitespaces).isEmpty
+                              || (token.isEmpty && !replacing))
+                    if replacing {
+                        Button("Cancel") {
+                            replacing = false
+                            token = ""
+                            problem = nil
+                        }
+                        .disabled(checking)
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Send to Claude")
+        .inlineTitle()
+        .onAppear { sender.refresh() }
+        .confirmationDialog("Remove Send to Claude from your devices?", isPresented: $confirmRemove, titleVisibility: .visible) {
+            Button("Remove", role: .destructive) { sender.remove() }
+        }
+    }
+
+    private func step(_ number: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Text("\(number)")
+                .font(.headline)
+                .foregroundStyle(Tone.accent)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.subheadline)
+                .foregroundStyle(Ink.primary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func check() {
+        checking = true
+        problem = nil
+        Task {
+            let reason = await sender.setUp(link: link, token: token)
+            problem = reason
+            checking = false
+            if let reason {
+                AccessibilityNotification.Announcement(reason).post()
+            } else {
+                token = ""
+                link = ""
+                replacing = false
+                AccessibilityNotification.Announcement("Send to Claude is set up.").post()
+            }
+        }
+    }
+}
