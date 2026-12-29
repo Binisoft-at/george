@@ -124,7 +124,7 @@ final class TestingNotesStore {
             loaded = true
             return true
         } catch {
-            AppLog.error("Testing notes not read yet: \(Self.code(error))", category: "testing")
+            AppLog.error("Testing notes not read yet: \(TestingNotesStore.code(error))", category: "testing")
             return false
         }
         loaded = true
@@ -356,7 +356,7 @@ final class TestingNotesStore {
             try jpeg.write(to: folder.appendingPathComponent(name), options: .atomic)
             return name
         } catch {
-            AppLog.error("Testing note picture not saved: \(Self.code(error))", category: "testing")
+            AppLog.error("Testing note picture not saved: \(TestingNotesStore.code(error))", category: "testing")
             return nil
         }
     }
@@ -453,7 +453,7 @@ final class TestingNotesStore {
             values.isExcludedFromBackup = true
             try url.setResourceValues(values)
         } catch {
-            AppLog.error("Testing notes folder: \(Self.code(error))", category: "testing")
+            AppLog.error("Testing notes folder: \(TestingNotesStore.code(error))", category: "testing")
         }
         return url
     }()
@@ -472,7 +472,7 @@ final class TestingNotesStore {
         do {
             try TestingNotesFile.encode(notes).write(to: url, options: .atomic)
         } catch {
-            AppLog.error("Testing notes not saved: \(Self.code(error))", category: "testing")
+            AppLog.error("Testing notes not saved: \(TestingNotesStore.code(error))", category: "testing")
         }
     }
 
