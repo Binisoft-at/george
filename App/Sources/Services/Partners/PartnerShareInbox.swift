@@ -46,10 +46,19 @@ final class GeorgeAppDelegate: NSObject, UIApplicationDelegate {
 }
 
 /// Receives a circle invitation the person tapped: while George runs, and on a launch from the link.
+/// Also puts the testing button's window on each app window (`TestingOverlay`, TestFlight builds).
 final class GeorgeSceneDelegate: NSObject, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let windowScene = scene as? UIWindowScene, session.role == .windowApplication {
+            MainActor.assumeIsolated { TestingOverlay.attach(to: windowScene) }
+        }
         guard let metadata = connectionOptions.cloudKitShareMetadata else { return }
         MainActor.assumeIsolated { PartnerShareInbox.shared.deliver(metadata) }
+    }
+
+    func sceneDidDisconnect(_ scene: UIScene) {
+        guard let windowScene = scene as? UIWindowScene else { return }
+        MainActor.assumeIsolated { TestingOverlay.detach(windowScene) }
     }
 
     func windowScene(_ windowScene: UIWindowScene, userDidAcceptCloudKitShareWith cloudKitShareMetadata: CKShare.Metadata) {

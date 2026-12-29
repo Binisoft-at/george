@@ -113,6 +113,12 @@ struct SettingsView: View {
                 NavigationLink { aboutPage } label: {
                     SettingsIndexRow(title: "About & Diagnostics", symbol: "info.circle", value: AppVersion.main.display)
                 }
+                // TestFlight builds (or once the button was switched on): notes for Claude, with screenshots.
+                if TestingNotesStore.shared.offersNotes {
+                    NavigationLink { TestingNotesView(showsButtonSwitch: true) } label: {
+                        SettingsIndexRow(title: "Testing Notes", symbol: "ladybug", value: testingNotesValue)
+                    }
+                }
             }
         }
         .formStyle(.grouped)
@@ -437,6 +443,12 @@ struct SettingsView: View {
     }
 
     // MARK: Pieces
+
+    /// "3 to send", or nothing.
+    private var testingNotesValue: String? {
+        let count = TestingNotesStore.shared.unsent.count
+        return count == 0 ? nil : "\(count) to send"
+    }
 
     /// "3 days a week · Kilograms · Build muscle" – the goal only once one is picked.
     private func trainingSummary(_ settings: SyncedSettings) -> String {

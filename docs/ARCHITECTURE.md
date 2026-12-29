@@ -341,6 +341,16 @@ zone-wide `CKShare`.
   `PartnerStore.supportAddress` is nil for now (owner question in PARTNERS.md).
 - Demo: `PartnerStore(demo: true)` – a made-up circle of three, nothing synced.
 
+## Testing notes (2.0)
+
+TestFlight testers' notes with screenshots, collected on the device and sent by hand
+([TESTING_NOTES.md](TESTING_NOTES.md)). GeorgeCore: `TestingNote`, `TestingNotesFile`,
+`TestingButtonRule`, `TestingButtonSpot`, `TestingNotesExport`, `ZipWriter` (from Nina). App:
+`TestingNotesStore` (device-only, `Application Support/TestingNotes`, out of the backup; no SwiftData,
+no CloudKit), `TestingOverlay` (iPhone/iPad: a window above the app's own per window scene, attached by
+`GeorgeSceneDelegate`; only the button takes touches, the status bar and rotation follow the app's
+window), `TestingNotesView`/`TestingNoteSheet`, the Mac's Testing Notes window and Help menu items.
+
 ## Where 2.0's data lives
 
 | | What | Where |
@@ -351,6 +361,7 @@ zone-wide `CKShare`.
 | | George AI chats | `Application Support/George/Chats`, not in backups |
 | | George AI's sharing switches, "Show token use", "Share with Hera" | UserDefaults |
 | | Partner sync cache, mutes, standings, notices shown | `Application Support/George/Partners`, not in backups; UserDefaults |
+| | Testing notes and their screenshots (TestFlight) | `Application Support/TestingNotes`, not in backups |
 | **Synced** (the person's own iCloud, George's private database) | Typed body values and sex, "Include body measurements"; George AI's reply language, cues, review switch and memory notes; the partner profile and sharing choices | `SettingsExtras` in `SyncedSettings.extrasData` |
 | | Saved tutorials; coach rules from George AI | `UserExercise.instructions`; the Smart Trainer's settings |
 | | The Anthropic key | iCloud Keychain, shared keychain group of the Binisoft apps |
