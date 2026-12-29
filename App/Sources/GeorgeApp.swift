@@ -419,7 +419,7 @@ struct GeorgeCommands: Commands {
             MainWindowMenuButton(title: "George Tour", router: router) { router.startTour() }
             MainWindowMenuButton(title: "Welcome & Setup…", router: router) { router.openWelcome() }
             // TestFlight builds: a note with a screenshot of the window, and the list to send.
-            if TestingNotesStore.shared.offersNotes {
+            if TestingNotesStore.shared.offersMenuItems {
                 Divider()
                 TestingNoteMenuItems()
             }

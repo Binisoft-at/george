@@ -23,7 +23,7 @@ Claude chat that builds George.
   switch it off – and not in the App Store build, where Settings → Testing Notes isn't there either.
   StoreKit can't tell App Review from TestFlight, so a build for App Review is made with the button off
   (`TestingNotesStore.onInTestBuilds`, docs/PUBLISHING.md §4): on iPhone and iPad Settings → Testing
-  Notes stays, to switch it on; the Mac has no Help items in that build. The switch is kept per kind of
+  Notes stays, to switch it on; the Help menu (Mac, iPad with a keyboard) has no testing items there. The switch is kept per kind of
   build, so a TestFlight choice never reaches the App Store build. After Hide for Now, Settings → Testing
   Notes shows "Hidden for now" with Show Again. Nothing on the Apple Watch.
 
@@ -79,7 +79,7 @@ partners or George AI. They leave only when you send them yourself. Screenshots 
 screen – Apple Health values too if they were there – so look at them before you send (the list's
 footer says so too). Photos added from the library are drawn again, so their location and camera
 data stay behind. Pictures no note keeps are deleted – at the latest at a later launch, once they are
-an hour old and notes.json was read cleanly (never before the first unlock after a restart, when the
+an hour old, notes.json was read cleanly and no damaged file is kept aside (never before the first unlock after a restart, when the
 file can't be read; a damaged notes.json is kept aside as `notes-unreadable-….json`, never overwritten).
 
 ## Automatic delivery – not built

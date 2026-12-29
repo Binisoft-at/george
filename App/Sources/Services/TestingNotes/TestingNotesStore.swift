@@ -26,6 +26,9 @@ final class TestingNotesStore {
     private(set) var notes: [TestingNote] = []
     /// The kind of build, once StoreKit has said (TestFlight, Xcode or the App Store).
     private(set) var build: TestingButtonRule.Build
+    /// StoreKit has said (or can't): until then the switch waits, so a choice is never kept for the wrong
+    /// kind of build.
+    private(set) var buildResolved = false
     /// The floating button's switch (Settings → Testing Notes) for this kind of build; nil: the
     /// standard. Kept per kind of build, so a TestFlight choice never reaches the App Store build
     /// installed over it. Set it with `setButton(on:)`.
@@ -72,6 +75,7 @@ final class TestingNotesStore {
             buttonChoice = nil
             buttonSpot = .standard
             build = .development
+            buildResolved = true
             loadDemo()
             return
         }
@@ -84,6 +88,9 @@ final class TestingNotesStore {
         let kind = TestingButtonRule.Build.appStore
         #endif
         build = kind
+        #if DEBUG || targetEnvironment(simulator)
+        buildResolved = true
+        #endif
         buttonChoice = defaults.object(forKey: Self.choiceKey(kind)) as? Bool
         if load() { sweepLeftovers() }
         #if os(iOS)
@@ -146,6 +153,7 @@ final class TestingNotesStore {
 
     /// Switch the button on or off, for this kind of build. A choice like the standard isn't kept.
     func setButton(on: Bool) {
+        guard buildResolved else { return }
         let choice = TestingButtonRule.choice(for: on, build: build, onInTestBuilds: Self.onInTestBuilds)
         buttonChoice = choice
         if !isDemo {
@@ -165,6 +173,13 @@ final class TestingNotesStore {
                                                       onInTestBuilds: Self.onInTestBuilds, hasSwitch: hasSwitch)
     }
 
+    /// Help → New Testing Note… and Testing Notes (Mac, and iPad with a keyboard): like the Mac's
+    /// Settings row – not in a build for App Review unless the button is on or there are notes.
+    var offersMenuItems: Bool {
+        isDemo || buttonIsOn || TestingButtonRule.offersNotes(choice: buttonChoice, build: build, hasNotes: !notes.isEmpty,
+                                                             onInTestBuilds: Self.onInTestBuilds, hasSwitch: false)
+    }
+
     var unsent: [TestingNote] { notes.filter { !$0.isSent && $0.hasContent } }
     var sent: [TestingNote] { notes.filter(\.isSent) }
 
@@ -172,6 +187,7 @@ final class TestingNotesStore {
     /// The last answer is kept for a launch where StoreKit can't say (offline).
     private func resolveBuild() async {
         #if !(DEBUG || targetEnvironment(simulator))
+        defer { buildResolved = true }
         guard let result = try? await AppTransaction.shared else {
             if let cached = defaults.string(forKey: Self.buildKey).flatMap(TestingButtonRule.Build.init(rawValue:)) {
                 use(cached)
@@ -237,7 +253,11 @@ final class TestingNotesStore {
             index = notes.firstIndex { $0.id == note.id }
         }
         let old = index.map { notes[$0] } ?? original
-        if let old, old.isSent, note.differsInContent(from: old) { note.exportedAt = nil }
+        if let old, note.differsInContent(from: old) {
+            // Changed: to send again, and no longer what Copy as Text put on the clipboard.
+            if old.isSent { note.exportedAt = nil }
+            copiedIDs.remove(note.id)
+        }
         if let index {
             if note.hasContent { notes[index] = note } else { notes.remove(at: index) }
         } else if note.hasContent {
@@ -363,7 +383,10 @@ final class TestingNotesStore {
     /// editor open when George was closed), and zips of earlier exports in the temporary folder.
     private func sweepLeftovers() {
         let fm = FileManager.default
-        if let folder = Self.imagesFolder,
+        // A damaged notes file kept aside still points to its pictures: then nothing is cleared.
+        let keptAside = (Self.folder.flatMap { try? fm.contentsOfDirectory(atPath: $0.path) } ?? [])
+            .contains { $0.hasPrefix("notes-unreadable-") }
+        if !keptAside, let folder = Self.imagesFolder,
            let files = try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey]) {
             let keep = referencedImages
             let cutoff = Date().addingTimeInterval(-3600)

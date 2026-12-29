@@ -74,8 +74,8 @@ Never put an API key into review notes, screenshots or demo data.
 sandbox), so a reviewer would see the ladybug button on every screen. The build you submit for review is
 made with `TestingNotesStore.onInTestBuilds = false` (one line; ask the chat for that build): the button
 is then off in it, in TestFlight too, unless someone switches it on in Settings → Testing Notes
-([TESTING_NOTES.md](TESTING_NOTES.md)). A reviewer still sees that Settings row on iPhone and iPad; the Mac
-shows no testing items. The App Store build never shows the button (the switch is kept per kind of
+([TESTING_NOTES.md](TESTING_NOTES.md)). A reviewer still sees that Settings row on iPhone and iPad; the Help
+menu (Mac, iPad with a keyboard) shows no testing items. The App Store build never shows the button (the switch is kept per kind of
 build).
 
 ### 5. Friends on TestFlight: an external group

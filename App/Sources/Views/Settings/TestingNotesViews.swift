@@ -39,6 +39,7 @@ struct TestingNotesView: View {
                     Toggle(isOn: Binding(get: { store.buttonIsOn }, set: { store.setButton(on: $0) })) {
                         Label("Testing Button", systemImage: "ladybug")
                     }
+                    .disabled(!store.buildResolved)
                     if store.buttonIsOn && store.hiddenForNow {
                         // Hide for Now: on, but out of sight until George comes back to the front.
                         LabeledContent("Hidden for now") {
@@ -193,8 +194,12 @@ struct TestingNotesView: View {
         Button {
             export(includeSent: all)
         } label: {
-            Label(all ? "Send All Again" : "Send as File", systemImage: "square.and.arrow.up")
-                .frame(maxWidth: .infinity)
+            // Sized by the longer title, so the pair doesn't jump between side by side and stacked.
+            ZStack {
+                Label("Send All Again", systemImage: "square.and.arrow.up").hidden().accessibilityHidden(true)
+                Label(all ? "Send All Again" : "Send as File", systemImage: "square.and.arrow.up")
+            }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(SecondaryButtonStyle(shape: .rounded, prominent: true))
     }
@@ -203,8 +208,11 @@ struct TestingNotesView: View {
         Button {
             copyText(includeSent: all)
         } label: {
-            Label(copied ? "Copied" : "Copy as Text", systemImage: copied ? "checkmark" : "doc.on.doc")
-                .frame(maxWidth: .infinity)
+            ZStack {
+                Label("Copy as Text", systemImage: "doc.on.doc").hidden().accessibilityHidden(true)
+                Label(copied ? "Copied" : "Copy as Text", systemImage: copied ? "checkmark" : "doc.on.doc")
+            }
+            .frame(maxWidth: .infinity)
         }
         .buttonStyle(SecondaryButtonStyle(shape: .rounded))
     }
